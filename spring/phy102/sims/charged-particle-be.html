@@ -450,7 +450,7 @@
           </div>
           <div class="rich-card">
             <h3>Computation Method</h3>
-            <p>Trajectories are integrated numerically using <strong>4th-order Runge-Kutta (RK4)</strong> on the coupled 4-state ODE <math><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><msub><mi>v</mi><mi>x</mi></msub><mo>,</mo><msub><mi>v</mi><mi>y</mi></msub><mo>)</mo></math> with adaptive time step <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mfrac><msub><mi>T</mi><mi>c</mi></msub><mn>400</mn></mfrac></math>. RK4 has local error <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> and global error <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math>, conserving kinetic energy and cyclotron radius to well under 0.5% under <math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math> refinement.</p>
+            <p>Trajectories are integrated numerically using <strong>4th-order Runge-Kutta (RK4)</strong> on the coupled 4-state ODE <math><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><msub><mi>v</mi><mi>x</mi></msub><mo>,</mo><msub><mi>v</mi><mi>y</mi></msub><mo>)</mo></math> with adaptive time step <math><mi>Δ</mi><mi>t</mi><mo>=</mo><mfrac><msub><mi>T</mi><mi>c</mi></msub><mn>400</mn></mfrac></math>. RK4 has local error <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> and global error <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math>, RK4 is not exactly energy conserving. For a pure magnetic field, compare numerical speed and orbit closure errors under <math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math> refinement.</p>
           </div>
         </div>
 
@@ -491,8 +491,8 @@
 
           <div class="rich-card">
             <h3>Approximation Error: RK4 Step Convergence</h3>
-            <p>Percent radius error of RK4 after one full cyclotron orbit versus normalized time step <math><mi>Δ</mi><mi>t</mi><mo>/</mo><msub><mi>T</mi><mi>c</mi></msub></math> (log X). At default <math><mi>Δ</mi><mi>t</mi><mo>=</mo><msub><mi>T</mi><mi>c</mi></msub><mo>/</mo><mn>400</mn></math>, error is far below the 5% threshold.</p>
-            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 numerical radius error versus step size"></canvas>
+            <p>Maximum of relative speed error and orbit-closure displacement divided by the exact radius after one full pure-B orbit versus normalized time step <math><mi>Δ</mi><mi>t</mi><mo>/</mo><msub><mi>T</mi><mi>c</mi></msub></math> (log X). At default <math><mi>Δ</mi><mi>t</mi><mo>=</mo><msub><mi>T</mi><mi>c</mi></msub><mo>/</mo><mn>400</mn></math>, error is far below the 5% threshold.</p>
+            <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 speed and orbit closure error versus step size"></canvas>
           </div>
         </div>
 
@@ -618,10 +618,11 @@
     const absB = Math.abs(B);
     const rCyclotron = absB > 1e-12 ? (m * v0) / (Math.abs(q) * absB) : 0;
     const Tc = absB > 1e-12 ? (2 * Math.PI * m) / (Math.abs(q) * absB) : 0;
-    const vSelect = absB > 1e-12 ? Math.abs(E / B) : 0;
+    const vSelect = absB > 1e-12 ? E / B : NaN;
     const KE0 = 0.5 * m * v0 * v0;
     const KE0_eV = KE0 / E_CHARGE;
-    const Fmax = Math.abs(q) * (Math.abs(E) + v0 * absB);
+    const angle = Number(overrides.angleDeg ?? state.angleDeg) * Math.PI/180;
+    const Fmax = Math.abs(q) * Math.hypot(v0*Math.sin(angle)*B, E-v0*Math.cos(angle)*B);
     return { particle, q, m, B, E, v0, rCyclotron, Tc, vSelect, KE0, KE0_eV, Fmax };
   }
 
@@ -1776,9 +1777,9 @@
   const SWEEP_OUTPUTS = [
     { key: "rCyclotron", optLabel: "Cyclotron radius", htmlLabel: "r<sub>c</sub>", label: "r_{c}", unit: "m" },
     { key: "Tc", optLabel: "Cyclotron period", htmlLabel: "T<sub>c</sub>", label: "T_{c}", unit: "s" },
-    { key: "vSelect", optLabel: "Selector speed", htmlLabel: "v<sub>sel</sub>", label: "v_{sel}", unit: "m/s" },
+    { key: "vSelect", optLabel: "Selector signed x velocity", htmlLabel: "v<sub>sel</sub>", label: "v_{sel}", unit: "m/s" },
     { key: "KE0_eV", optLabel: "Kinetic energy KE₀", htmlLabel: "KE<sub>0</sub>", label: "KE_{0}", unit: "eV" },
-    { key: "Fmax", optLabel: "Peak Lorentz force", htmlLabel: "F<sub>max</sub>", label: "F_{max}", unit: "N" }
+    { key: "Fmax", optLabel: "Initial Lorentz force magnitude", htmlLabel: "|F<sub>0</sub>|", label: "|F_{0}|", unit: "N" }
   ];
 
   const exXEl = document.getElementById("exX");
@@ -1826,10 +1827,12 @@
   }
 
   function rk4OrbitErrPct(dtFrac) {
-    const nSteps = Math.max(3, Math.round(1 / dtFrac));
-    const h = (2 * Math.PI) / nSteps;
+    const nSteps = Math.floor(1 / dtFrac);
+    const h = 2 * Math.PI * dtFrac;
     const st = { x: 0, y: 0, vx: 1, vy: 0 };
     for (let i = 0; i < nSteps; i++) rk4One(st, 1, 1, 0, h);
+    const rem = Math.max(0,2*Math.PI-nSteps*h);
+    if(rem>0) rk4One(st,1,1,0,rem);
     const spdErr = Math.abs(Math.hypot(st.vx, st.vy) - 1);
     const posErr = Math.hypot(st.x, st.y);
     return Math.max(spdErr, posErr) * 100;
