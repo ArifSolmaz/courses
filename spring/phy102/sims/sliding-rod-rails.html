@@ -471,7 +471,7 @@
             <h3>Validity Limits</h3>
             <ul>
               <li><strong>Zero field limit (<math><mi>B</mi><mo>→</mo><mn>0</mn></math>):</strong> Electromagnetic damping vanishes (<math><mi>k</mi><mo>→</mo><mn>0</mn></math>); a nonzero <math><msub><mi>F</mi><mtext>app</mtext></msub></math> accelerates the rod linearly without reaching a finite terminal speed.</li>
-              <li><strong>High current &amp; self-inductance:</strong> For very small <math><mi>R</mi></math> or rapid changes, loop self-inductance <math><msub><mi>L</mi><mtext>loop</mtext></msub></math> introduces a second-order RLC-like lag when <math><msub><mi>L</mi><mtext>loop</mtext></msub><mo>/</mo><mi>R</mi></math> becomes comparable to <math><mi>τ</mi></math>.</li>
+              <li><strong>High current &amp; self-inductance:</strong> For very small <math><mi>R</mi></math> or rapid changes, loop self-inductance <math><msub><mi>L</mi><mtext>loop</mtext></msub></math> introduces coupled electrical and mechanical dynamics when <math><msub><mi>L</mi><mtext>loop</mtext></msub><mo>/</mo><mi>R</mi></math> becomes comparable to <math><mi>τ</mi></math>.</li>
               <li><strong>Long rails:</strong> Real copper rails add resistance <math><mn>2</mn><mi>ρ</mi><mi>x</mi><mo>/</mo><msub><mi>A</mi><mi>w</mi></msub></math> proportional to displacement <math><mi>x</mi></math>, gradually raising <math><msub><mi>v</mi><mi>t</mi></msub></math> as the rod moves away from <math><mi>R</mi></math>.</li>
             </ul>
           </div>
@@ -480,7 +480,7 @@
             <p>The rod position and velocity satisfy <math><mi>d</mi><mi>x</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mi>v</mi></math> and <math><mi>m</mi><mo>(</mo><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>F</mi><mtext>app</mtext></msub><mo>−</mo><mo>(</mo><msup><mi>B</mi><mn>2</mn></msup><msup><mi>L</mi><mn>2</mn></msup><mo>/</mo><mi>R</mi><mo>)</mo><mi>v</mi></math>, integrated numerically with a <strong>4th-order Runge-Kutta (RK4)</strong> scheme.</p>
             <p>The step size scales automatically with the electromagnetic time constant:</p>
             <math display="block"><mtable class="eq-align" displaystyle="true"><mtr><mtd><mi>Δ</mi><mi>t</mi></mtd><mtd><mo>=</mo><mo>max</mo><mo>(</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup><mspace width="0.2em"/><mtext>s</mtext><mo>,</mo></mtd></mtr><mtr><mtd></mtd><mtd><mspace width="1.8em"/><mo>min</mo><mo>(</mo><mn>5</mn><mspace width="0.2em"/><mtext>ms</mtext><mo>,</mo><mspace width="0.2em"/><mi>τ</mi><mo>/</mo><mn>100</mn><mo>)</mo><mo>)</mo></mtd></mtr></mtable></math>
-            <p>With <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global error, RK4 converges within <strong>&lt; 0.5%</strong> under step halving (<math><mi>Δ</mi><mi>t</mi><mo>→</mo><mi>Δ</mi><mi>t</mi><mo>/</mo><mn>2</mn></math>) and matches the exact exponential solution to better than one part in <math><msup><mn>10</mn><mn>8</mn></msup></math> at default <math><mi>Δ</mi><mi>t</mi></math>.</p>
+            <p>With <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>5</mn></msup><mo>)</mo></math> local and <math><mi>O</mi><mo>(</mo><mi>Δ</mi><msup><mi>t</mi><mn>4</mn></msup><mo>)</mo></math> global error, RK4 accuracy depends on step size; use the exact solution and step-size convergence checks to assess numerical error.</p>
           </div>
         </div>
 
@@ -534,7 +534,7 @@
 
           <div class="rich-card">
             <h3>RK4 Accuracy: Error vs Step Ratio Δt / τ</h3>
-            <p>Relative error between RK4 numerical <math><mi>v</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> and the exact exponential solution as <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi></math> grows.</p>
+            <p>Error normalized by the initial-to-terminal velocity difference between RK4 numerical <math><mi>v</mi><mo>(</mo><mi>τ</mi><mo>)</mo></math> and the exact exponential solution as <math><mi>Δ</mi><mi>t</mi><mo>/</mo><mi>τ</mi></math> grows.</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="RK4 numerical error versus step ratio"></canvas>
           </div>
         </div>
@@ -593,7 +593,7 @@
               <p><strong>Try it:</strong> Lower <em>Resistance R</em> from <math><mn>5.0</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> down to <math><mn>0.2</mn><mspace width="0.2em"/><mtext>Ω</mtext></math> and watch <math><msub><mi>v</mi><mi>t</mi></msub></math> and <math><mi>I</mi></math>.</p>
               <details class="exp-ans">
                 <summary>Reveal expected observation</summary>
-                <p>Smaller <math><mi>R</mi></math> makes the rod much <strong>harder</strong> to move (<math><msub><mi>v</mi><mi>t</mi></msub></math> plummets linearly with <math><mi>R</mi></math>) because a smaller load permits larger induced current <math><mi>I</mi><mo>=</mo><mi>B</mi><mi>L</mi><mi>v</mi><mo>/</mo><mi>R</mi></math> and stronger opposing braking force <math><msub><mi>F</mi><mi>B</mi></msub></math>. That is why shorting a DC motor's terminals locks its shaft into strong dynamic braking!</p>
+                <p>Smaller <math><mi>R</mi></math> makes the rod much <strong>harder</strong> to move (<math><msub><mi>v</mi><mi>t</mi></msub></math> plummets linearly with <math><mi>R</mi></math>) because a smaller load permits larger induced current <math><mi>I</mi><mo>=</mo><mi>B</mi><mi>L</mi><mi>v</mi><mo>/</mo><mi>R</mi></math> and stronger opposing braking force <math><msub><mi>F</mi><mi>B</mi></msub></math>. A suitably rated dynamic-braking circuit can slow a DC motor, but this does not lock its shaft at zero speed or justify shorting its terminals.</p>
               </details>
             </div>
           </div>
@@ -603,7 +603,7 @@
             <ul>
               <li><strong>Myth:</strong> Magnetic forces do work to create the electrical energy in the resistor. → <strong>Reality:</strong> The magnetic Lorentz force does zero net work on charges; the external pulling agent (<math><msub><mi>F</mi><mtext>app</mtext></msub></math>) supplies all mechanical energy, and the magnetic field merely redirects force to transfer energy into the circuit.</li>
               <li><strong>Myth:</strong> Higher load resistance <math><mi>R</mi></math> slows the rod down more. → <strong>Reality:</strong> Higher <math><mi>R</mi></math> reduces induced current <math><mi>I</mi></math> and weakens braking; an open circuit (<math><mi>R</mi><mo>→</mo><mi>∞</mi></math>) produces zero braking force!</li>
-              <li><strong>Myth:</strong> <math><msub><mi>P</mi><mtext>mech</mtext></msub></math> always equals <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> at every instant. → <strong>Reality:</strong> During acceleration, <math><msub><mi>P</mi><mtext>mech</mtext></msub><mo>&gt;</mo><msub><mi>P</mi><mtext>elec</mtext></msub></math> because part of the input power builds kinetic energy; exact equality holds only at terminal speed (<math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mn>0</mn></math>).</li>
+              <li><strong>Myth:</strong> <math><msub><mi>P</mi><mtext>mech</mtext></msub></math> always equals <math><msub><mi>P</mi><mtext>elec</mtext></msub></math> at every instant. → <strong>Reality:</strong> During acceleration from rest under a positive applied force, <math><msub><mi>P</mi><mtext>mech</mtext></msub><mo>&gt;</mo><msub><mi>P</mi><mtext>elec</mtext></msub></math> because part of the input power builds kinetic energy; equality also holds at zero instantaneous speed; at nonzero speed it holds when acceleration is zero (<math><mi>d</mi><mi>v</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>=</mo><mn>0</mn></math>).</li>
             </ul>
           </div>
 
@@ -1227,9 +1227,9 @@
     const k2 = dampingK(state.B * 2, state.L, state.R);
     const tau2 = k2 > 1e-12 ? state.m / k2 : 1e9;
     const vt2 = k2 > 1e-12 ? state.Fapp / k2 : 0;
-    const vAt = (tt, vt, tau) => vt + (state.v0 - vt) * Math.exp(-tt / tau);
+    const vAt = (tt, vt, tau) => tau===1e9 ? state.v0+state.Fapp/state.m*tt : state.v0+(vt-state.v0)*(-Math.expm1(-tt/tau));
 
-    let vMax = Math.max(0.5, state.v0, vt1, Math.abs(state.v)) * 1.18;
+    let vMax = Math.max(0.5, state.v0, vAt(plotSpan(),vt1,tau1), vAt(plotSpan(),vt2,tau2), Math.abs(state.v)) * 1.18;
     let pMax = Math.max(0.2, state.Fapp * vMax, k1 * vMax * vMax) * 1.05;
     if (state.Fapp === 0 && state.v0 > 0) pMax = Math.max(0.2, k1 * state.v0 * state.v0 * 1.15);
 
@@ -1411,11 +1411,11 @@
     const t = Math.max(0, overrides.t !== undefined ? Number(overrides.t) : state.t);
 
     const k = (B * B * L * L) / R;
-    const tau = k > 1e-12 ? m / k : 1e9;
-    const vTerminal = k > 1e-12 ? Fapp / k : 0;
+    const tau = k > 0 ? m / k : Infinity;
+    const vTerminal = k > 0 ? Fapp / k : NaN;
     const v = overrides.v !== undefined
       ? Number(overrides.v)
-      : (k > 1e-12 ? vTerminal + (v0 - vTerminal) * Math.exp(-t / tau) : v0 + (Fapp / m) * t);
+      : (k > 0 ? v0 + (vTerminal-v0)*(-Math.expm1(-t/tau)) : v0 + (Fapp / m) * t);
     const emf = B * L * v;
     const I = emf / R;
     const Fb = B * L * I;
@@ -1864,27 +1864,13 @@
   }
 
   function rk4LinearErrPct(hRatio) {
-    const k = dampingK();
-    const tau = k > 1e-12 ? state.m / k : 1.0;
-    const vt = k > 1e-12 ? state.Fapp / k : 0;
-    const useUnit = Math.abs(state.v0 - vt) < 1e-9;
-    const vStart = useUnit ? 0 : state.v0;
-    const vInf = useUnit ? 1 : vt;
-    const scale = Math.abs(vInf - vStart);
-    const nSteps = hRatio <= 1.0 ? Math.max(1, Math.round(1.0 / hRatio)) : 1;
-    const dt = hRatio * tau;
-    const tEnd = nSteps * dt;
-    const acc = vv => (vInf - vv) / tau;
-    let v = vStart;
-    for (let i = 0; i < nSteps; i++) {
-      const k1 = acc(v);
-      const k2 = acc(v + 0.5 * dt * k1);
-      const k3 = acc(v + 0.5 * dt * k2);
-      const k4 = acc(v + dt * k3);
-      v += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
-    }
-    const vExact = vInf + (vStart - vInf) * Math.exp(-tEnd / tau);
-    return Math.min(100, (Math.abs(v - vExact) / scale) * 100);
+    // Dimensionless relaxation y'= -y, y(0)=1; compare at exactly t/tau=1.
+    if (!(hRatio>0)) return NaN;
+    const factor = h => 1-h+h*h/2-h*h*h/6+h*h*h*h/24;
+    const n = Math.floor(1/hRatio);
+    const rem = Math.max(0,1-n*hRatio);
+    const y = Math.pow(factor(hRatio),n)*factor(rem);
+    return 100*Math.abs(y-Math.exp(-1));
   }
 
   function computeAutoLogY(ys, logXOn) {
@@ -2011,7 +1997,7 @@
   function updateUI() {
     const m = evalMetrics();
     document.getElementById("roV").textContent = fmtSI(state.v, "m/s");
-    document.getElementById("roVt").textContent = fmtSI(m.vTerminal, "m/s");
+    document.getElementById("roVt").textContent = m.k===0 ? "No unique terminal speed" : fmtSI(m.vTerminal, "m/s");
     document.getElementById("roEmf").textContent = fmtSI(m.emf, "V");
     document.getElementById("roI").textContent = fmtSI(m.I, "A");
     document.getElementById("roPm").textContent = fmtSI(m.Pmech, "W");
