@@ -360,7 +360,7 @@
       <div class="ro"><span class="ro-k">Dipole μ=NIA</span><span class="ro-v" id="roMu">—</span></div>
       <div class="ro"><span class="ro-k">Torque τ</span><span class="ro-v" id="roTau">—</span></div>
       <div class="ro"><span class="ro-k">Peak τ<sub>max</sub></span><span class="ro-v" id="roTmax">—</span></div>
-      <div class="ro"><span class="ro-k">Energy U</span><span class="ro-v" id="roU">—</span></div>
+      <div class="ro"><span class="ro-k">Fixed-current reference U</span><span class="ro-v" id="roU">—</span></div>
       <div class="ro"><span class="ro-k">Comm τ<sub>avg</sub></span><span class="ro-v" id="roTavg">—</span></div>
       <div class="ro"><span class="ro-k">Angle θ</span><span class="ro-v" id="roAng">—</span></div>
     </section>
@@ -440,7 +440,7 @@
           <div class="rich-card">
             <h3>1. Physical Model</h3>
             <p>Current flowing in opposite directions along the two active sides of the coil experiences equal and opposite Lorentz forces in the uniform stator field <math><mi>B</mi></math>. Because the perpendicular lever arm scales with <math><mi>sin</mi><mi>θ</mi></math>, the force couple generates a torque <math><mi>τ</mi><mo>=</mo><mi>μ</mi><mi>B</mi><mi>sin</mi><mi>θ</mi></math> that tries to align the magnetic dipole moment <math><mi>μ</mi><mo>=</mo><mi>N</mi><mi>I</mi><mi>A</mi></math> with <math><mi>B</mi></math>.</p>
-            <p>A split-ring commutator reverses coil current every half-turn at <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math>, rectifying the sinusoid into unidirectional torque <math><mo>|</mo><mi>τ</mi><mo>|</mo></math> with positive average <math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><msub><mi>τ</mi><mtext>max</mtext></msub></math>.</p>
+            <p>A split-ring commutator reverses coil current every half-turn at <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math>, rectifying the sinusoid into unidirectional torque <math><mo>|</mo><mi>τ</mi><mo>|</mo></math> with positive angular average <math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>=</mo><mfrac><mn>2</mn><mi>π</mi></mfrac><msub><mi>τ</mi><mtext>max</mtext></msub></math>.</p>
           </div>
           <div class="rich-card">
             <h3>2. Assumptions &amp; Idealizations</h3>
@@ -462,7 +462,7 @@
           <div class="rich-card">
             <h3>4. Computation Method</h3>
             <p>All electromagnetic outputs (<math><mi>μ</mi></math>, <math><mi>τ</mi></math>, <math><msub><mi>τ</mi><mtext>max</mtext></msub></math>, <math><mi>U</mi></math>, <math><msub><mi>τ</mi><mtext>avg</mtext></msub></math>) are evaluated via exact closed-form algebraic and trigonometric equations inside pure <code>window.demo.model(inputs)</code>.</p>
-            <p>Values with <math><mo>|</mo><mi>sin</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> or <math><mo>|</mo><mi>cos</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> are snapped to exact zero to eliminate floating-point noise at cardinal angles. In Spin mode, angle updates kinematically per frame (steady rotation with commutator ON, oscillation around <math><mn>0</mn><mo>°</mo></math> when OFF).</p>
+            <p>Values with <math><mo>|</mo><mi>sin</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> or <math><mo>|</mo><mi>cos</mi><mi>θ</mi><mo>|</mo><mo>&lt;</mo><msup><mn>10</mn><mn>−12</mn></msup></math> are snapped to exact zero to eliminate floating-point noise at cardinal angles. In Spin mode, the animation prescribes angle kinematically, without integrating torque, inertia or load (steady rotation with commutator ON, illustrative oscillation around <math><mn>0</mn><mo>°</mo></math> when OFF).</p>
           </div>
         </div>
 
@@ -534,7 +534,7 @@
               <li><strong>Commutator ON / OFF:</strong> Toggle split-ring current reversal every 180° versus slip rings.</li>
               <li><strong>Spin / Reset:</strong> Animate rotation or restore factory defaults.</li>
               <li><strong>N, I, A, B sliders:</strong> Scale turns, coil current, loop area, and stator magnetic field.</li>
-              <li><strong>Angle θ slider:</strong> Manually inspect torque and energy at any angle between <math><mi>μ</mi></math> and <math><mi>B</mi></math>.</li>
+              <li><strong>Angle θ slider:</strong> Manually inspect torque and the uncommutated fixed-current reference energy at the mechanical angle between <math><mi>μ</mi></math> and <math><mi>B</mi></math>.</li>
             </ul>
           </div>
 
@@ -550,7 +550,7 @@
               <p><strong>Setup:</strong> Reset to defaults, then switch to <em>Commutator OFF</em>.</p>
               <div class="exp-pred"><strong>Predict first:</strong> If you press <em>Spin</em> with Commutator OFF, will the coil rotate continuously or oscillate?</div>
               <p><strong>Try it:</strong> Click <em>Spin</em> with Commutator OFF, watch the operating dot on the orange curve, then switch to <em>Commutator ON</em>.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>With Commutator OFF, torque flips sign across <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>, trapping the coil in back-and-forth oscillation around stable equilibrium. Turning Commutator ON reverses coil current at <math><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math> so torque stays positive and the shaft spins continuously.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>With Commutator OFF, torque flips sign across <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>, illustrating possible back-and-forth oscillation about stable equilibrium. The animation prescribes motion rather than solving rotor dynamics. Turning Commutator ON reverses coil current at <math><mn>0</mn><mo>°</mo></math> and <math><mn>180</mn><mo>°</mo></math> so ideal torque is nonnegative in the chosen rotation convention. Continuous rotation depends on inertia, starting position, load and losses; a single coil has dead points.</p></details>
             </div>
 
             <div class="exp-card">
@@ -575,7 +575,7 @@
             <ul>
               <li><strong>Myth:</strong> Torque is largest when the coil faces the poles (<math><mi>μ</mi><mo>∥</mo><mi>B</mi></math>, <math><mi>θ</mi><mo>=</mo><mn>0</mn><mo>°</mo></math>). <strong>Reality:</strong> At <math><mn>0</mn><mo>°</mo></math> the forces stretch the loop with zero lever arm; peak torque occurs at <math><mn>90</mn><mo>°</mo></math> when the loop plane lies parallel to <math><mi>B</mi></math>.</li>
               <li><strong>Myth:</strong> A split-ring commutator makes torque steady. <strong>Reality:</strong> A single coil still drops to zero torque twice per revolution (<math><msub><mi>τ</mi><mtext>avg</mtext></msub><mo>≈</mo><mn>63.7</mn><mo>%</mo></math> of peak); practical motors add extra armature poles to smooth ripple.</li>
-              <li><strong>Myth:</strong> Reversing current with a commutator wastes magnetic energy. <strong>Reality:</strong> Switching keeps mechanical work <math><mi>τ</mi><mspace width="0.12em"/><mi>d</mi><mi>θ</mi><mo>&gt;</mo><mn>0</mn></math> every half-turn, continuously converting battery electrical power into shaft power.</li>
+              <li><strong>Myth:</strong> Reversing current with a commutator wastes magnetic energy. <strong>Reality:</strong> Switching keeps mechanical work <math><mi>τ</mi><mspace width="0.12em"/><mi>d</mi><mi>θ</mi><mo>&gt;</mo><mn>0</mn></math> every half-turn, allowing positive mechanical work during rotation. Electrical input, back EMF, switching losses and load determine actual shaft power.</li>
             </ul>
           </div>
 
@@ -1459,7 +1459,7 @@
         <h3>Magnetic Potential Energy (U)</h3>
         ${mBlock(`<mi>U</mi><mo>=</mo><mo>−</mo><mi>μ</mi><mi>B</mi><mi>cos</mi><mi>θ</mi>`)}
         <dl class="sym-list">
-          <dt>U</dt><dd>Dipole orientation energy (J; minimum at θ = 0°)</dd>
+          <dt>U</dt><dd>Uncommutated fixed-current orientation energy (J; minimum at θ = 0°); not the energy of the switched motor over a full cycle</dd>
         </dl>
         <div class="work-sub">${mAlign([
           [`<mi>U</mi>`, `<mo>=</mo><mo>−</mo>${muB}<mo>⋅</mo>${bB}`],
