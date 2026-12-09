@@ -261,7 +261,7 @@
           tag: "Interactive lab 7.1",
           title: "Lorentz Force Trajectory & Cyclotron Orbit Explorer",
           description: "Switch particle species and adjust speed v and magnetic field B (into page) to see how curvature sign and cyclotron radius r = mv/(|q|B) respond.",
-          caption: "B points into the page (x). Positive charges curve upward (CCW); electrons curve downward (CW)."
+          caption: "B points into the page (⊗), with the beam initially along +x. Positive charges curve upward (CCW); electrons curve downward (CW). Nonrelativistic circular-orbit model; the plot auto-scales with particle species and radius."
         });
         var segPart = w.segmented({
           label: "Particle",
@@ -287,7 +287,7 @@
           var v = slV.value() * 1e6;
           var B = slB.value();
           var q = sp === "electron" ? -E_Q : (sp === "alpha" ? 2 * E_Q : E_Q);
-          var m = sp === "electron" ? M_E : (sp === "alpha" ? 4 * M_P : M_P);
+          var m = sp === "electron" ? M_E : (sp === "alpha" ? 6.644657e-27 : M_P);
           var r = m * v / (Math.abs(q) * B);
           var T = 2 * Math.PI * m / (Math.abs(q) * B);
           var Fb = Math.abs(q) * v * B;
@@ -303,11 +303,11 @@
           var scale = isElec ? 1e3 : 1e2; // mm or cm
           var unitStr = isElec ? "mm" : "cm";
           var rDisp = r * scale;
-          var lim = Math.max(2, Math.ceil(rDisp * 2.5));
+          var lim = 2.5 * rDisp;
           var p = s.plot({
-            xlim: [-lim * 0.3, lim * 1.15], ylim: [-lim * 0.65, lim * 0.65],
+            xlim: [-lim * 0.3, lim * 1.15], ylim: [-lim * 0.92, lim * 0.92],
             xticks: [0, Number((lim * 0.5).toFixed(1)), Number(lim.toFixed(1))],
-            yticks: [Number((-lim * 0.5).toFixed(1)), 0, Number((lim * 0.5).toFixed(1))],
+            yticks: [-2*rDisp, -rDisp, 0, rDisp, 2*rDisp],
             xlabel: "x (" + unitStr + ")", ylabel: "y (" + unitStr + ")",
             title: "Trajectory entering B (into page) at (0, 0) along +x"
           });
@@ -325,17 +325,13 @@
           // Semicircle inside x >= 0: for q>0, F = q v x B points +y so center is (0, +rDisp)
           var sign = q > 0 ? 1 : -1;
           var cy = sign * rDisp;
-          var pts = SpringPhy.linspace(-Math.PI / 2, Math.PI / 2, 90).map(function (ang) {
-            var a = sign > 0 ? ang : -ang;
-            return [rDisp * Math.cos(a), cy + sign * rDisp * Math.sin(a)];
-          });
-          // Wait: at ang = -pi/2: x=0, y = cy + sign*r*(-1) = 0 (starts at origin!)
+          // At a = -pi/2 the trajectory starts at the origin for either charge sign.
           var arcPts = SpringPhy.linspace(-Math.PI / 2, Math.PI / 2, 100).map(function (a) {
             return [rDisp * Math.cos(a), cy + sign * rDisp * Math.sin(a)];
           });
           p.curve(arcPts, { color: s.col("--accent", "#0369a1"), width: 2.6 });
           p.dot(0, 0, { color: s.col("--accent-2", "#c2410c"), r: 4.5, label: "entry" });
-          p.dot(0, 2 * cy, { color: s.col("--accent", "#0369a1"), r: 4.5, label: "2r=" + SpringPhy.fmt(2 * rDisp, 1) + " " + unitStr });
+          p.dot(0, 2 * cy, { color: s.col("--accent", "#0369a1"), r: 4.5, label: "2r=" + SpringPhy.fmtSI(2*r, "m", 3) });
         });
         w.update();
       });
@@ -348,7 +344,7 @@
           tag: "Interactive lab 7.2",
           title: "DC Motor Coil Torque & Magnetic Potential Energy Lab",
           description: "Adjust coil turns N, current I, field B, and angle theta to inspect torque tau(theta) = N I A B sin(theta).",
-          caption: "Dashed curve shows potential energy U(theta) = -mu B cos(theta); torque peaks at theta = 90 deg."
+          caption: "Fixed-current ideal coil: dashed curve shows U/(μB) = -cos(theta); solid curve shows |τ|/(μB) = sin(theta) on 0–180°. These are dimensionless quantities; signed torque toward increasing theta is -μB sin(theta). Not an actual shaft-torque model."
         });
         var slN = w.slider({ label: "Turns N", min: 20, max: 200, step: 10, value: 80, unit: "", digits: 0 });
         var slI = w.slider({ label: "Current I", min: 0.5, max: 6.0, step: 0.5, value: 2.5, unit: "A", digits: 1 });
@@ -357,7 +353,7 @@
         w.button("Reset", function () { w.reset(); });
 
         var roMu  = w.readout("Dipole \u03bc", "");
-        var roTau = w.readout("Torque \u03c4(\u03b8)", "");
+        var roTau = w.readout("Torque magnitude |\u03c4|", "");
         var roMax = w.readout("Peak \u03c4_max", "");
         var roU   = w.readout("Energy U(\u03b8)", "");
 
@@ -377,24 +373,24 @@
           roMax.set(SpringPhy.fmt(tauMax, 3) + " N\u00b7m");
           roU.set(SpringPhy.fmt(U, 3) + " J");
 
-          var lim = Math.max(0.1, tauMax * 1.18);
+          var lim = 1.18;
           var p = s.plot({
             xlim: [0, 180], ylim: [-lim, lim],
             xticks: [0, 45, 90, 135, 180],
-            yticks: [Number((-tauMax).toFixed(2)), 0, Number(tauMax.toFixed(2))],
+            yticks: [-1, -0.5, 0, 0.5, 1],
             xlabel: "Angle \u03b8 between coil normal and B (deg)",
-            ylabel: "\u03c4 (N\u00b7m) & U (J)",
+            ylabel: "Normalized torque and energy",
             title: "Coil torque \u03c4(\u03b8) and energy U(\u03b8) for A = 24 cm\u00b2"
           });
           p.frame();
           var ds = SpringPhy.linspace(0, 180, 120);
-          p.curve(ds.map(function (d) { return [d, tauMax * Math.sin(d * Math.PI / 180)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
-          p.curve(ds.map(function (d) { return [d, -tauMax * Math.cos(d * Math.PI / 180)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
+          p.curve(ds.map(function (d) { return [d, Math.sin(d * Math.PI / 180)]; }), { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.curve(ds.map(function (d) { return [d, -Math.cos(d * Math.PI / 180)]; }), { color: s.col("--muted", "#57534d"), width: 1.6, dash: [5, 4] });
           p.vline(deg, { color: s.col("--accent-2", "#c2410c") });
-          p.dot(deg, tau, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03c4" });
+          p.dot(deg, tau / tauMax, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03c4" });
           p.legend([
-            { label: "Torque \u03c4(\u03b8)", color: s.col("--accent", "#0369a1") },
-            { label: "Energy U(\u03b8)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
+            { label: "|τ|/(μB)", color: s.col("--accent", "#0369a1") },
+            { label: "U/(μB)", color: s.col("--muted", "#57534d"), dash: [5, 4] }
           ]);
         });
         w.update();
