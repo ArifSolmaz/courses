@@ -297,7 +297,7 @@
           tag: "Interactive lab 8.1",
           title: "Two Parallel Wires: 2D Magnetic Field & Force Explorer",
           description: "Set currents I1 and I2 (+ out of page, - into page) and move probe P(xp, yp) to inspect curling B vectors and wire force.",
-          caption: "Same-sign currents attract and cancel B at the midpoint; opposite-sign currents repel and reinforce B between them."
+          caption: "Same-sign nonzero currents attract; equal same-sign currents cancel B at the midpoint. Opposite-sign currents repel and reinforce B between them. Ideal line currents: the field is undefined on a nonzero-current filament."
         });
         var slI1 = w.slider({ label: "I1 (+out/-in)", min: -50, max: 50, step: 5, value: 30, unit: "A", digits: 0 });
         var slI2 = w.slider({ label: "I2 (+out/-in)", min: -50, max: 50, step: 5, value: -30, unit: "A", digits: 0 });
@@ -324,7 +324,8 @@
             for (var i = 0; i < wires.length; i++) {
               var dx = x - wires[i][0], dy = y - wires[i][1];
               var r2 = dx * dx + dy * dy;
-              if (r2 < 2.2e-4) return [NaN, NaN];
+              if (wires[i][2] === 0) continue;
+              if (r2 < 1e-24) return [NaN, NaN];
               // Current along +z produces B along (-y, +x) / r^2
               var fac = (MU0 * wires[i][2]) / (2 * Math.PI * r2);
               bx += -fac * dy;
@@ -334,15 +335,14 @@
           }
 
           var bp = bAt(xp, yp);
-          var bx = isFinite(bp[0]) ? bp[0] : 0;
-          var by = isFinite(bp[1]) ? bp[1] : 0;
+          var bx = bp[0], by = bp[1];
           var bm = Math.hypot(bx, by);
           var fl = (MU0 * Math.abs(I1 * I2)) / (2 * Math.PI * (2 * a));
           var kind = I1 * I2 === 0 ? "none" : (I1 * I2 > 0 ? "attract" : "repel");
 
-          roBx.set(SpringPhy.fmtSI(bx, "T", 3));
-          roBy.set(SpringPhy.fmtSI(by, "T", 3));
-          roBm.set(SpringPhy.fmtSI(bm, "T", 3));
+          roBx.set(Number.isFinite(bx) ? SpringPhy.fmtSI(bx, "T", 3) : "Undefined at filament");
+          roBy.set(Number.isFinite(by) ? SpringPhy.fmtSI(by, "T", 3) : "Undefined at filament");
+          roBm.set(Number.isFinite(bm) ? SpringPhy.fmtSI(bm, "T", 3) : "Undefined at filament");
           roFL.set(SpringPhy.fmtSI(fl, "N/m", 3) + " (" + kind + ")");
 
           var p = s.plot({
@@ -353,9 +353,9 @@
             title: "Magnetic field B(x, y) around wires at x = \u00b1a"
           });
           p.frame();
-          p.vectorField(bAt, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
-          p.dot(-a, 0, { r: 7, color: I1 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I1 >= 0 ? "I1\u2299" : "I1\u2297" });
-          p.dot( a, 0, { r: 7, color: I2 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I2 >= 0 ? "I2\u2299" : "I2\u2297" });
+          p.vectorField(function(x,y){ if ((I1!==0 && Math.hypot(x+a,y)<0.012)||(I2!==0 && Math.hypot(x-a,y)<0.012)) return [NaN,NaN]; return bAt(x,y); }, { nx: 15, ny: 9, color: s.col("--accent", "#0369a1") });
+          p.dot(-a, 0, { r: 7, color: I1 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I1 === 0 ? "I1=0" : (I1 > 0 ? "I1\u2299" : "I1\u2297") });
+          p.dot( a, 0, { r: 7, color: I2 >= 0 ? s.col("--red", "#b91c1c") : s.col("--blue", "#1d4ed8"), label: I2 === 0 ? "I2=0" : (I2 > 0 ? "I2\u2299" : "I2\u2297") });
           p.dot(xp, yp, { r: 5, color: s.col("--accent-2", "#c2410c"), label: "P" });
           if (bm > 1e-9) {
             p.arrow(xp, yp, xp + (bx / bm) * 0.045, yp + (by / bm) * 0.045, { color: s.col("--accent-2", "#c2410c"), width: 2.5 });
@@ -373,7 +373,7 @@
           tag: "Interactive lab 8.2",
           title: "Amp\u00e8re's Law & Circular Loop Field Profile Lab",
           description: "Switch between a thick wire, coaxial cable, toroid, and circular coil to inspect how B varies with radial or axial position.",
-          caption: "Vertical dashed markers indicate conductor boundaries R (or a, b for coax/toroid)."
+          caption: "Ideal vacuum geometries. The coax has a uniform solid inner conductor of radius a=0.4R and an infinitesimally thin return-current sheet at b. The toroid uses ideal surface windings. Fields at current sheets are shown by one-sided limits, not interpolated across jumps."
         });
         var segGeom = w.segmented({
           label: "Geometry",
@@ -387,7 +387,7 @@
         });
         var slI = w.slider({ label: "Current I", min: 1, max: 30, step: 1, value: 10, unit: "A", digits: 0 });
         var slR = w.slider({ label: "Radius R", min: 2, max: 8, step: 0.5, value: 4, unit: "cm", digits: 1 });
-        var slP = w.slider({ label: "Probe r / x", min: 0.2, max: 14, step: 0.2, value: 3, unit: "cm", digits: 1 });
+        var slP = w.slider({ label: "Probe r / x", min: 0, max: 14, step: 0.2, value: 3, unit: "cm", digits: 1 });
         w.button("Reset", function () { w.reset(); });
 
         var roB   = w.readout("Field B", "");
@@ -409,9 +409,11 @@
             } else if (geom === "coax") {
               var aM = Rm * 0.4;
               if (rv < aM) return MU0 * I * rv / (2 * Math.PI * aM * aM);
+              if (Math.abs(rv-bm)<1e-12) return NaN;
               if (rv < bm) return MU0 * I / (2 * Math.PI * rv);
               return 0;
             } else if (geom === "toroid") {
+              if (Math.abs(rv-Rm)<1e-12 || Math.abs(rv-bm)<1e-12) return NaN;
               if (rv > Rm && rv < bm) return MU0 * 200 * I / (2 * Math.PI * rv);
               return 0;
             } else {
@@ -421,15 +423,21 @@
           }
 
           var Bcur = evalB(pcm);
-          roB.set(SpringPhy.fmtSI(Bcur, "T", 3));
+          roB.set(Number.isFinite(Bcur) ? SpringPhy.fmtSI(Bcur, "T", 3) : "Current sheet: use limits");
           if (geom === "wire") roEnc.set(pm < Rm ? "Inside wire: B \u221d r" : "Outside wire: B \u221d 1/r");
-          else if (geom === "coax") roEnc.set(pm > bm ? "Outside shield: I_enc = 0 \u2192 B = 0" : "Between core & shield: B \u221d 1/r");
-          else if (geom === "toroid") roEnc.set(pm > Rm && pm < bm ? "Inside core: B = \u03bc0 N I/(2\u03c0r)" : "Outside windings: B = 0");
+          else if (geom === "coax") roEnc.set(!Number.isFinite(Bcur) ? "At return-current sheet: B(b−) ≠ B(b+)" : pm < 0.4*Rm ? "Inside core: B ∝ r" : pm > bm ? "Outside ideal balanced shield: B=0" : "Between core and shield: B ∝ 1/r");
+          else if (geom === "toroid") roEnc.set(!Number.isFinite(Bcur) ? "At ideal winding sheet: use one-sided limits" : pm > Rm && pm < bm ? "Inside core: B = μ0 N I/(2πr)" : "Outside ideal windings: B = 0");
           else roEnc.set("On-axis Biot-Savart: peaks at x = 0");
 
-          var xs = SpringPhy.linspace(0.2, 14, 180);
-          var ys = xs.map(function (v) { return evalB(v) * 1e3; });
-          var ymax = Math.max.apply(null, ys) * 1.18;
+          var cuts = geom === "coax" ? [0, Rcm*0.4, bCm, 14] : geom === "toroid" ? [0,Rcm,bCm,14] : geom === "wire" ? [0,Rcm,14] : [0,14];
+          var segments = [];
+          for(var j=0;j<cuts.length-1;j++){
+            var lo=cuts[j], hi=cuts[j+1];
+            if((geom==="coax" && lo===bCm)||(geom==="toroid" && (lo===Rcm||lo===bCm))) lo+=1e-7;
+            if((geom==="coax" && hi===bCm)||(geom==="toroid" && (hi===Rcm||hi===bCm))) hi-=1e-7;
+            segments.push(SpringPhy.linspace(lo,hi,100).map(function(v){return [v,evalB(v)*1e3];}));
+          }
+          var ymax = Math.max.apply(null, segments.flat().map(function(p){return p[1];}).filter(Number.isFinite)) * 1.18;
           if (ymax < 0.05) ymax = 0.05;
 
           var p = s.plot({
@@ -441,13 +449,11 @@
             title: "Magnetic field profile (" + geom + ")"
           });
           p.frame();
-          var pts = xs.map(function (v, i) { return [v, ys[i]]; });
-          p.fillUnder(pts);
-          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 });
+          segments.forEach(function(pts){ p.fillUnder(pts); p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.3 }); });
           if (geom === "wire") p.vline(Rcm, { color: s.col("--muted", "#57534d") });
           if (geom === "coax") { p.vline(Rcm * 0.4, { color: s.col("--red", "#b91c1c") }); p.vline(bCm, { color: s.col("--blue", "#1d4ed8") }); }
           if (geom === "toroid") { p.vline(Rcm, { color: s.col("--muted", "#57534d") }); p.vline(bCm, { color: s.col("--muted", "#57534d") }); }
-          p.dot(pcm, Bcur * 1e3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
+          if(Number.isFinite(Bcur)) p.dot(pcm, Bcur * 1e3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "probe" });
         });
         w.update();
       });
