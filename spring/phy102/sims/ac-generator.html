@@ -483,7 +483,7 @@
 
           <div class="rich-card">
             <h3>Approximation Error: Small-Angle EMF</h3>
-            <p>Relative error of linearizing <math><mi>sin</mi><mi>θ</mi><mo>≈</mo><mi>θ</mi></math> versus the exact sinusoidal EMF across phase angle <math><mi>θ</mi><mo>∈</mo><mo>[</mo><mn>1</mn><mo>°</mo><mo>,</mo><mn>90</mn><mo>°</mo><mo>]</mo></math> (5% limit at <math><mi>θ</mi><mo>≈</mo><mn>31</mn><mo>°</mo></math>).</p>
+            <p>Relative error of linearizing <math><mi>sin</mi><mi>θ</mi><mo>≈</mo><mi>θ</mi></math> versus the exact sinusoidal EMF across phase angle <math><mi>θ</mi><mo>∈</mo><mo>[</mo><mn>1</mn><mo>°</mo><mo>,</mo><mn>90</mn><mo>°</mo><mo>]</mo></math> (relative error uses the exact sine as denominator; 5% limit at <math><mi>θ</mi><mo>≈</mo><mn>30.85</mn><mo>°</mo></math>).</p>
             <canvas id="errCv" class="ex-cv err" width="300" height="165" aria-label="Small-angle linear approximation error versus coil angle"></canvas>
           </div>
         </div>
@@ -528,19 +528,19 @@
               <p><strong>Setup:</strong> Reset to defaults (<math><mi>R</mi><mo>=</mo><mn>20</mn><mspace width="0.2em"/><mtext>Ω</mtext></math>, <math><msub><mi>P</mi><mtext>avg</mtext></msub><mo>=</mo><mn>222</mn><mspace width="0.2em"/><mtext>W</mtext></math>).</p>
               <div class="exp-pred"><strong>Predict first:</strong> If you halve load resistance <math><mi>R</mi></math> from 20 Ω to 10 Ω, does Peak <math><msub><mi>ε</mi><mtext>max</mtext></msub></math> change, and what happens to <math><msub><mi>P</mi><mtext>avg</mtext></msub></math>?</div>
               <p><strong>Try it:</strong> Lower Load resistance <math><mi>R</mi></math> to 10 Ω and check all six readouts.</p>
-              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Ideal induced EMF depends only on <math><mi>N</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>A</mi><mo>,</mo><mi>ω</mi></math>, so <math><msub><mi>ε</mi><mtext>max</mtext></msub></math> stays 94.2 V, while current and average power double (4.71 A to 9.42 A; 222 W to 444 W), requiring twice the mechanical torque on the shaft.</p></details>
+              <details class="exp-ans"><summary>Reveal expected observation</summary><p>Ideal induced EMF depends only on <math><mi>N</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>A</mi><mo>,</mo><mi>ω</mi></math>, so <math><msub><mi>ε</mi><mtext>max</mtext></msub></math> stays 94.2 V, while peak current and average power double (4.71 A to 9.42 A; 222 W to 444 W), requiring twice the average driving torque at fixed speed in this lossless model.</p></details>
             </div>
           </div>
           <div class="rich-card">
             <h3>Common Misconceptions</h3>
             <ul>
               <li><strong>Myth:</strong> Maximum flux means maximum induced voltage. <strong>Reality:</strong> Faraday's law depends on the <em>rate of change</em> of flux; EMF is largest when flux crosses zero.</li>
-              <li><strong>Myth:</strong> Average AC power is zero because voltage averages to zero. <strong>Reality:</strong> Current reverses whenever voltage reverses, so <math><mi>P</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msup><mi>ε</mi><mn>2</mn></msup><mo>(</mo><mi>t</mi><mo>)</mo></mrow><mi>R</mi></mfrac><mo>≥</mo><mn>0</mn></math> always delivers positive energy with mean <math><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>P</mi><mtext>peak</mtext></msub></math>.</li>
+              <li><strong>Myth:</strong> Average AC power is zero because voltage averages to zero. <strong>Reality:</strong> Current reverses whenever voltage reverses, so <math><mi>P</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><mfrac><mrow><msup><mi>ε</mi><mn>2</mn></msup><mo>(</mo><mi>t</mi><mo>)</mo></mrow><mi>R</mi></mfrac><mo>≥</mo><mn>0</mn></math> delivers nonnegative instantaneous power with mean <math><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>P</mi><mtext>peak</mtext></msub></math>.</li>
             </ul>
           </div>
           <div class="rich-card">
             <h3>Mechatronics &amp; Engineering Link</h3>
-            <p>Every permanent-magnet synchronous motor (PMSM / BLDC) in a robot joint or electric vehicle acts as an AC generator whenever it coasts or decelerates — its generated back-EMF (<math><msub><mi>K</mi><mi>e</mi></msub><mi>ω</mi></math>) feeds power back through the inverter during regenerative braking and doubles as a shaft-speed sensor.</p>
+            <p>A rotating permanent-magnet synchronous motor (PMSM / BLDC) develops back-EMF — its generated back-EMF (<math><msub><mi>K</mi><mi>e</mi></msub><mi>ω</mi></math>) can return power through an appropriately controlled inverter to a receptive DC bus during regenerative braking; it can also support speed estimation.</p>
           </div>
         </div>
       </div>
@@ -1045,8 +1045,8 @@
     const pPeak = Math.max(1e-6, (m.emfMax * m.emfMax) / state.R);
     const pLim = pPeak * 1.15;
 
-    const ePosLbl = fmtSI(emfLim, "V", { sig: 3, plus: true });
-    const eNegLbl = fmtSI(-emfLim, "V", { sig: 3 });
+    const ePosLbl = state.compare ? "+2.15" : "+1.18";
+    const eNegLbl = state.compare ? "−2.15" : "−1.18";
     const pTopLbl = fmtSI(pLim, "W", { sig: 3 });
 
     ctx.font = tickFont;
@@ -1073,9 +1073,10 @@
 
     // Plot 1: EMF ε(t) & Flux Φ(t)
     const midY1 = pTop1 + pH / 2;
-    const emfToY = ev => midY1 - (ev / emfLim) * (pH * 0.45);
+    const normLim = state.compare ? 2.15 : 1.18;
+    const emfToY = ev => midY1 - (m.emfMax>0 ? ev/m.emfMax : 0)/normLim*(pH/2);
     const phiMax = Math.max(1e-12, state.B * state.A);
-    const phiToY = pv => midY1 - (pv / phiMax) * (pH * 0.40);
+    const phiToY = pv => midY1 - (state.B*state.A>0 ? pv/(state.B*state.A) : 0)/normLim*(pH/2);
 
     ctx.fillStyle = "#fcfbf9";
     ctx.fillRect(rx0, pTop1, rw, pH);
@@ -1134,7 +1135,7 @@
     ctx.fillStyle = "#c2410c";
     ctx.beginPath(); ctx.arc(txNow, emfToY(m.emf), 4.8, 0, Math.PI * 2); ctx.fill();
 
-    placer.place(stacked ? "ε(t) & Φ_{B}(t)" : "ε(t) & Φ_{B}(t) (90° shift)", rx0, pTop1 - 11, {
+    placer.place(stacked ? "Normalized waves" : "Normalized EMF & flux (90° shift)", rx0, pTop1 - 11, {
       align: "left", font: titleFont, color: "#1e1c1a", bg: null, padX: 1, padY: 1, offsets: [[0, 0]]
     });
     {
@@ -1145,14 +1146,14 @@
         placer.place(s2f, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#6d28d9", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
         lx -= measureRich(ctx, s2f, tickFont) + gapL;
       }
-      const sPhi = state.compare ? "--Φ_{B}" : "--Φ_{B}(t)";
+      const sPhi = "--Φ/Φmax";
       placer.place(sPhi, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#0369a1", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
       lx -= measureRich(ctx, sPhi, tickFont) + gapL;
-      const sEmf = state.compare ? "—ε" : "—ε(t)";
+      const sEmf = "—ε/εmax";
       placer.place(sEmf, lx, pTop1 - 11, { align: "right", font: tickFont, color: "#c2410c", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     }
     placer.place(ePosLbl, rx0 - 5, pTop1 + 8, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
-    placer.place("0 V", rx0 - 5, midY1, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
+    placer.place("0", rx0 - 5, midY1, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
     placer.place(eNegLbl, rx0 - 5, pBot1 - 7, { align: "right", font: tickFont, color: "#58544e", bg: null, padX: 1, padY: 1, offsets: [[0, 0]] });
 
     // Plot 2: Load Power P(t) & P_avg
@@ -1556,20 +1557,20 @@
     });
 
     // Approximation error: small-angle sin(theta) ≈ theta vs exact sin(theta) across 1..90 deg
-    const errXs = [], errYs = [];
+    const errXs = [0], errYs = [0];
     for (let i = 1; i <= 90; i++) {
       const r = i * Math.PI / 180;
       errXs.push(i);
       errYs.push(Math.abs(r - Math.sin(r)) / Math.sin(r) * 100);
     }
     const rawDeg = ((curM.theta * 180 / Math.PI) % 180 + 180) % 180;
-    const foldDeg = Math.max(1, Math.min(90, rawDeg > 90 ? 180 - rawDeg : rawDeg));
+    const foldDeg = rawDeg > 90 ? 180 - rawDeg : rawDeg;
     const curR = foldDeg * Math.PI / 180;
-    const curErr = Math.abs(curR - Math.sin(curR)) / Math.sin(curR) * 100;
+    const curErr = curR===0 ? 0 : Math.abs(curR - Math.sin(curR)) / Math.sin(curR) * 100;
     drawExplorePlot(document.getElementById("errCv"), {
       xs: errXs, ys: errYs,
       curX: foldDeg, curY: curErr,
-      xLabel: "Phase angle θ (deg)", yLabel: "Linear err",
+      xLabel: "Angle to nearest EMF zero (deg)", yLabel: "Linear err",
       xUnit: "°", yUnit: "%",
       logX: false, logY: false,
       threshY: 5, threshLabel: "5% limit"
