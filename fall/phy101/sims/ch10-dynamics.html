@@ -36,7 +36,7 @@ h2{margin:2px 0 2px;font-size:20px;font-weight:650}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:14px;align-items:start}
 @media (max-width:1400px){.grid{grid-template-columns:1fr}}
 @media (max-width:980px){nav{width:220px}}
-@media (max-width:760px){.ctrl{grid-template-columns:120px 1fr 96px}.wrap{display:block}nav{width:auto;max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:760px){.wrap{display:block}nav{width:auto;max-height:none;position:static;border-right:0;border-bottom:1px solid var(--line)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 canvas{width:100%;display:block;border-radius:6px;background:#fff;touch-action:none}
 .ctrl{display:grid;grid-template-columns:170px 1fr 112px;align-items:center;gap:8px;font-size:13.5px;min-height:30px}
@@ -56,12 +56,22 @@ table.ro tr.with td{color:var(--mute);font-size:13px;background:#f6f9fa;text-ali
 .ok{color:var(--green);font-weight:650}
 .foot{font-size:12.5px;color:var(--mute);margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
 
+/* phones: label and value on one line, the slider full width below (declared after the desktop .ctrl rule so it wins) */
+@media (max-width:600px){.ctrl{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-bottom:8px}
+ .ctrl label{grid-column:1;grid-row:1}.ctrl output,.ctrl>span{grid-column:2;grid-row:1}
+ .ctrl input[type=range],.ctrl select{grid-column:1/-1;grid-row:2;min-width:0;min-height:30px}
+ main{padding:10px}.map{overflow-x:auto}}
+.predict{border-left:4px solid var(--teal);background:#fff;border-radius:6px;padding:6px 12px;margin:0 0 10px;font-size:14.5px;line-height:1.6}
+.predict summary{cursor:pointer;color:var(--teal);font-weight:600;margin-top:4px}
+#bPause{margin-right:6px}
+.simerr{background:#fde8ea;color:#8a1020;border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13.5px}
+
 </style>
 </head>
 <body>
 <header>
-  <h1>PHY101 · Chapter 10 simulations</h1>
-  <span class="sub">Dynamics of rotational motion — every worked example of Chapter 10 · works offline</span>
+  <h1 data-tr="PHY101 · Bölüm 10 simülasyonları">PHY101 · Chapter 10 simulations</h1>
+  <span class="sub" data-tr="Dönme hareketinin dinamiği — Bölüm 10'un tüm çözümlü örnekleri · internetsiz çalışır">Dynamics of rotational motion — every worked example of Chapter 10 · works offline</span>
   <div class="lang"><button id="bEN" class="on">EN</button><button id="bTR">TR</button></div>
 </header>
 <div class="wrap">
@@ -104,9 +114,10 @@ function makeCanvas(parent,h=360){
   return [c,ctx];
 }
 /* label: text with $…$; unit: shown after the value */
+let SLID=0;
 function slider(parent,label,min,max,step,val,unit,cb,dec){
   const d=el('div',{class:'ctrl'});
-  const l=el('label',{},md(label));const r=el('input',{type:'range',min,max,step,value:val});const o=el('output');
+  const id='s'+(++SLID);const l=el('label',{for:id},md(label));const r=el('input',{type:'range',min,max,step,value:val,id});const o=el('output');
   const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
@@ -239,6 +250,7 @@ const DEG=Math.PI/180, G=9.80;
 const SIMS=[];
 function sim(o){SIMS.push(o);}
 
+const GTR={"Examples 10.1–10.3 · torque and rotational dynamics": "Örnek 10.1–10.3 · tork ve dönme dinamiği", "Examples 10.4–10.7 · rolling (translation + rotation)": "Örnek 10.4–10.7 · yuvarlanma (öteleme + dönme)", "Examples 10.8–10.13 · work, power, angular momentum": "Örnek 10.8–10.13 · iş, güç, açısal momentum"};
 const CHAP={en:"Chapter 10",tr:"Bölüm 10"};
 const GA='Examples 10.1–10.3 · torque and rotational dynamics', GB='Examples 10.4–10.7 · rolling (translation + rotation)', GC='Examples 10.8–10.13 · work, power, angular momentum';
 
@@ -522,18 +534,24 @@ sim({id:'ex1013',grp:GC,title:'Ex 10.13 · A precessing gyroscope',tr:'Örnek 10
      [T('precession period $2\\pi/\\Omega$','yalpalama periyodu $2\\pi/\\Omega$'),q(2*Math.PI/Om,'s')],[R`$\omega$ `+T('in','biriminde')+R` $\mathrm{rev/min}$`,q(w*60/(2*Math.PI),'rev/min')],[R`$\Omega/\omega$ `+T('(slow precession if small)','(küçükse yavaş yalpalama)'),q(100*Om/w,'%',2)],
      [T('Book (4.0 s per turn)','Kitap (turda 4,0 s)'),B(R`\Omega=1.57\,\mathrm{rad/s}`,R`\omega=\dfrac{2gr}{R^2\Omega}=280\,\mathrm{rad/s}=2600\,\mathrm{rev/min}`,T(R`\text{clockwise from above}`,R`\text{üstten saat yönünde}`)),'book']]);}};}});
 /* ================= app ================= */
-let cur=null,last=0;
-function buildNav(){const nav=$('#nav');nav.innerHTML='';let g='';SIMS.forEach(s=>{if(s.grp!==g){g=s.grp;nav.appendChild(el('div',{class:'grp'},g));}const a=el('a',{href:'#'+s.id},`${md(s.title)}<small>${md(s.tr)}</small>`);nav.appendChild(a);});}
+let cur=null,last=0,paused=false,errShown=false;
+const GL=g=>T(g,typeof GTR!=='undefined'&&GTR[g]||g); /* group label in the current language */
+function buildNav(){const nav=$('#nav');nav.innerHTML='';let g='';SIMS.forEach(s=>{if(s.grp!==g){g=s.grp;nav.appendChild(el('div',{class:'grp'},md(GL(g))));}const a=el('a',{href:'#'+s.id},`${md(s.title)}<small>${md(s.tr)}</small>`);nav.appendChild(a);});}
 function open(id){const s=SIMS.find(x=>x.id===id)||SIMS[0];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+s.id));
  const m=$('#main');m.innerHTML='';m.appendChild(el('h2',{},md(s.title)));m.appendChild(el('p',{class:'tr'},md(s.tr)));m.appendChild(el('div',{class:'task'},md(s.task())));
+ if(s.predict){const [qq,aa]=s.predict();m.appendChild(el('div',{class:'predict'},md(T('<b>Predict first:</b> ','<b>Önce tahmin edin:</b> ')+qq)+`<details><summary>${T('Show the answer','Cevabı göster')}</summary>${md(aa)}</details>`));}
+ errShown=false;
  const g=el('div',{class:'grid'});m.appendChild(g);cur=s.build(g);
+ g.querySelectorAll('canvas').forEach(cv=>{cv.setAttribute('role','img');cv.setAttribute('aria-label',T('Drawing for: ','Çizim: ')+s.title.replace(/\$/g,''));});
  m.appendChild(el('div',{class:'foot'},md(T(R`Values in <span style="color:#006d77;font-weight:650">teal</span> are the textbook answers (Young &amp; Freedman, ${CHAP.en}). Every slider can be moved beyond them. $g=9.80\ \mathrm{m/s^2}$. This page is a single file with its maths fonts inside: save it (Ctrl/Cmd + S) and it runs without internet.`,
   R`<span style="color:#006d77;font-weight:650">Yeşil-mavi</span> değerler kitabın cevaplarıdır (Young &amp; Freedman, ${CHAP.tr}). Kaydırıcılarla bu değerlerin ötesine geçebilirsiniz. $g=9{,}80\ \mathrm{m/s^2}$. Bu sayfa matematik yazı tipleriyle birlikte tek bir dosyadır: kaydedin (Ctrl/Cmd + S), internetsiz çalışır.`))));
  window.scrollTo(0,0);}
-function loop(ts){const dt=Math.min(0.05,(ts-last)/1000||0);last=ts;if(cur&&cur.step)try{cur.step(dt);}catch(e){console.error(e);}requestAnimationFrame(loop);}
+function loop(ts){const dt=paused?0:Math.min(0.05,(ts-last)/1000||0);last=ts;if(cur&&cur.step)try{cur.step(dt);}catch(e){console.error(e);if(!errShown){errShown=true;const b=el('div',{class:'simerr'},T('This simulation hit an error. Please reload the page; if it happens again, tell your instructor which settings you used.','Bu simülasyonda bir hata oluştu. Sayfayı yenileyin; yeniden olursa hangi ayarları kullandığınızı hocanıza bildirin.'));$('#main').prepend(b);}}requestAnimationFrame(loop);}
 window.addEventListener('hashchange',()=>open(location.hash.slice(1)));
 window.addEventListener('resize',()=>document.querySelectorAll('canvas').forEach(c=>c.fit&&c.fit()));
-function setLang(l){LANG=l;$('#bEN').classList.toggle('on',l==='en');$('#bTR').classList.toggle('on',l==='tr');open(location.hash.slice(1));}
+function setLang(l){LANG=l;document.documentElement.lang=l;document.querySelectorAll('[data-tr]').forEach(e=>{if(!e.dataset.en)e.dataset.en=e.innerHTML;e.innerHTML=l==='tr'?e.dataset.tr:e.dataset.en;});buildNav();pb();$('#bEN').classList.toggle('on',l==='en');$('#bTR').classList.toggle('on',l==='tr');open(location.hash.slice(1));}
+/* one pause button for every simulation on the page: time stops, sliders and readouts still work */
+const bP=el('button',{id:'bPause'});const pb=()=>{bP.innerHTML=paused?T('▶ Play','▶ Oynat'):T('⏸ Pause','⏸ Duraklat');bP.classList.toggle('on',paused);};bP.onclick=()=>{paused=!paused;pb();};pb();$('.lang').prepend(bP);
 $('#bEN').onclick=()=>setLang('en');$('#bTR').onclick=()=>setLang('tr');
 /* load the maths fonts for the canvas before the first frames */
 if(document.fonts&&document.fonts.load)['14px KaTeX_Main','italic 14px KaTeX_Math','italic 14px KaTeX_Main'].forEach(f=>document.fonts.load(f).catch(()=>{}));

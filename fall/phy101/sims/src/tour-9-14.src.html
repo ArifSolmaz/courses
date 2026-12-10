@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PHY101 · Chapters 9–14 in one week — a guided tour</title>
+<title>PHY101 · Chapters 9, 10, 11 and 14 in one week — a guided tour</title>
 <!-- Self-contained: no fonts, scripts or styles are loaded from the internet.
      KaTeX (MIT licence, katex.org) and its fonts are embedded below, so every
      formula is typeset offline. Built by sims/src/build_sims.py; edit the .src.html. -->
@@ -22,8 +22,8 @@
 </head>
 <body>
 <header>
-  <h1>PHY101 · Chapters 9–14 in one week</h1>
-  <span class="sub">A guided tour of rotation, rotational dynamics, equilibrium and elasticity, and oscillations — five linked simulations · works offline</span>
+  <h1 data-tr="PHY101 · Bölüm 9, 10, 11 ve 14 bir haftada">PHY101 · Chapters 9, 10, 11 and 14 in one week</h1>
+  <span class="sub" data-tr="Dönme, dönme dinamiği, denge ve esneklik ile salınımlar için rehberli tur — birbirine bağlı beş simülasyon · internetsiz çalışır">A guided tour of rotation, rotational dynamics, equilibrium and elasticity, and oscillations — five linked simulations · works offline</span>
   <div class="lang"><button id="bEN" class="on">EN</button><button id="bTR">TR</button></div>
 </header>
 <div class="wrap">
@@ -35,44 +35,47 @@
 /*@COMMON@*/
 const CHAP={en:"Chapters 9, 10, 11 and 14",tr:"Bölüm 9, 10, 11 ve 14"};
 const G0='Start here', G1='Rotation, torque and balance (Ch 9 → 10 → 11)', G2='Conservation, elasticity and oscillation (Ch 10 → 11 → 14)';
+const GTR={[G0]:'Buradan başlayın',[G1]:'Dönme, tork ve denge (Bölüm 9 → 10 → 11)',[G2]:'Korunum, esneklik ve salınım (Bölüm 10 → 11 → 14)'};
+const RED=s=>'<span style="color:#d7263d;font-weight:650">'+s+'</span>';
 
 /* ---------- 0 · the map ---------- */
 sim({id:'map',grp:G0,title:'The map: four chapters, one idea',tr:'Harita: dört bölüm, tek fikir',
- task:()=>T(R`Chapters 9–14 tell one story. Chapter 9 describes rotation with new variables ($\theta,\omega,\alpha$) and a new "mass", the moment of inertia $I$. Chapter 10 gives rotation its own Newton's law, $\sum\tau=I\alpha$, and its own conserved quantity, $L=I\omega$. Chapter 11 asks when nothing happens: $\sum\vec F=0$ and $\sum\tau=0$, and how real materials stretch, $Y=\text{stress}/\text{strain}$. Chapter 14 asks what happens near a stable equilibrium: a restoring force or torque proportional to the displacement gives simple harmonic motion. The five simulations below each join two or three of these chapters.`,
-  R`9–14. bölümler tek bir hikâye anlatır. Bölüm 9 dönmeyi yeni değişkenlerle ($\theta,\omega,\alpha$) ve yeni bir "kütle" olan eylemsizlik momenti $I$ ile betimler. Bölüm 10 dönmeye kendi Newton yasasını, $\sum\tau=I\alpha$, ve kendi korunan niceliğini, $L=I\omega$, verir. Bölüm 11 hiçbir şeyin olmadığı durumu sorar: $\sum\vec F=0$ ve $\sum\tau=0$; ayrıca gerçek malzemelerin nasıl uzadığını: $Y=\text{gerilme}/\text{birim uzama}$. Bölüm 14 kararlı bir dengenin yakınında ne olduğunu sorar: yer değiştirmeyle orantılı bir geri çağırıcı kuvvet ya da tork basit harmonik hareket verir. Aşağıdaki beş simülasyonun her biri bu bölümlerden ikisini ya da üçünü birleştirir.`),
+ task:()=>T(R`Chapters 9, 10, 11 and 14 tell one story. Chapter 9 describes rotation about a fixed axis with new variables ($\theta,\omega_z,\alpha_z$) and a new "mass", the moment of inertia $I$. Chapter 10 gives rotation its own Newton's law, $\sum\tau_z=I\alpha_z$, and angular momentum $L_z=I\omega_z$, which is conserved when the net external torque about the axis is zero. Chapter 11 asks when a body does not accelerate at all, $\sum\vec F=0$ and $\sum\tau_z=0$ (static equilibrium if it is also at rest), and how real materials stretch, $Y=\text{stress}/\text{strain}$. Chapter 14 asks what happens after a small displacement from a stable equilibrium: a restoring force or torque proportional to the displacement gives simple harmonic motion. Each of the five simulations joins two or three of these chapters.`,
+  R`9, 10, 11 ve 14. bölümler tek bir hikâye anlatır. Bölüm 9 sabit bir eksen etrafındaki dönmeyi yeni değişkenlerle ($\theta,\omega_z,\alpha_z$) ve yeni bir "kütle" olan eylemsizlik momenti $I$ ile betimler. Bölüm 10 dönmeye kendi Newton yasasını, $\sum\tau_z=I\alpha_z$, ve açısal momentumu, $L_z=I\omega_z$, verir; eksene göre net dış tork sıfırsa $L_z$ korunur. Bölüm 11 bir cismin hiç ivmelenmediği durumu sorar, $\sum\vec F=0$ ve $\sum\tau_z=0$ (cisim ayrıca durgunsa statik denge), ve gerçek malzemelerin nasıl uzadığını: $Y=\text{gerilme}/\text{birim uzama}$. Bölüm 14 kararlı bir dengeden küçük bir yer değiştirmeden sonra ne olduğunu sorar: yer değiştirmeyle orantılı bir geri çağırıcı kuvvet ya da tork basit harmonik hareket verir. Beş simülasyonun her biri bu bölümlerden ikisini ya da üçünü birleştirir.`),
  build(box){const C=el('div',{class:'card map'});box.appendChild(C);
   const row=(a,b,c,d)=>`<tr><td>${md(a)}</td><td>${md(b)}</td><td>${md(c)}</td><td class="n">${d}</td></tr>`;
   const link=(id,t)=>`<a href="#${id}">${md(t)}</a>`;
   C.innerHTML=
   `<h3>${T('1 · The dictionary: every linear idea has a rotational partner','1 · Sözlük: her doğrusal kavramın bir dönme karşılığı vardır')}</h3>
-  <table><tr><th>${T('linear','doğrusal')}</th><th>${T('rotational','dönme')}</th><th>${T('link / chapter','bağlantı / bölüm')}</th><th>${T('tour','tur')}</th></tr>
-  ${row('$x$','$\\theta$ (rad)',R`$s=r\theta$ · 9`,'1')}
-  ${row('$v$','$\\omega$',R`$v=r\omega$ · 9`,'1, 3')}
-  ${row('$a$','$\\alpha$',R`$a_\mathrm{tan}=r\alpha,\ a_\mathrm{rad}=\omega^2r$ · 9`,'1, 2')}
-  ${row('$m$',R`$I=\sum m_ir_i^2$`,R`$I_P=I_\mathrm{cm}+Md^2$ · 9`,'1, 2, 3, 5')}
-  ${row('$\\vec F$',R`$\tau=rF\sin\phi$`,T('lever arm · 10','moment kolu · 10'),'2, 5')}
-  ${row(R`$\sum F=ma$`,R`$\sum\tau=I\alpha$`,T('same form · 10','aynı biçim · 10'),'1, 2, 5')}
+  <table><tr><th>${T('linear','doğrusal')}</th><th>${md(T('rotational (fixed axis $z$)','dönme (sabit $z$ ekseni)'))}</th><th>${T('link, condition · chapter','bağlantı, koşul · bölüm')}</th><th>${T('tour','tur')}</th></tr>
+  ${row('$x$','$\\theta$ (rad)',T(R`$s=r\theta$, $r$ = distance from the axis · 9`,R`$s=r\theta$, $r$ = eksene uzaklık · 9`),'1')}
+  ${row('$v$','$\\omega_z$',T(R`tangential speed $v=r\omega$ at fixed $r$ · 9`,R`teğetsel hız $v=r\omega$, sabit $r$ · 9`),'1, 3')}
+  ${row('$a$','$\\alpha_z$',R`$a_\mathrm{tan}=r\alpha,\ a_\mathrm{rad}=\omega^2r$ · 9`,'1, 2')}
+  ${row('$m$',R`$I=\sum m_ir_i^2$`,T(R`$r_i$ = perpendicular distance from the axis; $I_P=I_\mathrm{cm}+Md^2$ · 9`,R`$r_i$ = eksene dik uzaklık; $I_P=I_\mathrm{cm}+Md^2$ · 9`),'1, 2, 3, 5')}
+  ${row('$\\vec F$',R`$\tau=rF\sin\phi$`,T('magnitude; sign of $\\tau_z$ from the right-hand rule · 10','büyüklük; $\\tau_z$\'nin işareti sağ el kuralından · 10'),'2, 5')}
+  ${row(R`$\sum F_x=ma_x$`,R`$\sum\tau_z=I\alpha_z$`,T('rigid body, fixed axis · 10','katı cisim, sabit eksen · 10'),'1, 2, 5')}
   ${row(R`$\tfrac12mv^2$`,R`$\tfrac12I\omega^2$`,T('rolling: both at once · 9, 10','yuvarlanma: ikisi birden · 9, 10'),'1, 3, 5')}
-  ${row('$p=mv$',R`$L=I\omega$`,T('conserved when $\\sum\\tau_\\mathrm{ext}=0$ · 10','$\\sum\\tau_\\text{dış}=0$ ise korunur · 10'),'3')}
-  ${row(R`$\sum\vec F=0$`,R`$\sum\vec F=0$ ${T('and','ve')} $\sum\tau=0$`,T('equilibrium · 11','denge · 11'),'2')}
-  ${row(R`$F=-kx$`,R`$Y=\dfrac{F_\perp/A}{\Delta l/l_0}\Rightarrow k=\dfrac{YA}{l_0}$`,T('a wire is a spring · 11 → 14','tel bir yaydır · 11 → 14'),'4')}
-  ${row(R`$\omega=\sqrt{k/m}$`,R`$\omega=\sqrt{mgd/I_P}$`,T('restoring force or torque · 14','geri çağırıcı kuvvet ya da tork · 14'),'4, 5')}
+  ${row('$p_x=mv_x$',R`$L_z=I\omega_z$`,T('conserved when $\\sum\\tau_{z,\\mathrm{ext}}=0$ · 10','$\\sum\\tau_{z,\\text{dış}}=0$ ise korunur · 10'),'3')}
+  ${row(R`$\sum\vec F=0$`,R`$\sum\vec F=0$ ${T('and','ve')} $\sum\tau_z=0$`,T('no linear or angular acceleration; static if also at rest · 11','doğrusal ve açısal ivme yok; ayrıca durgunsa statik · 11'),'2')}
+  ${row(R`$F_x=-kx$`,R`$Y=\dfrac{F_\perp/A}{\Delta l/l_0}\Rightarrow k=\dfrac{YA}{l_0}$`,T('linear elastic region only · 11 → 14','yalnızca doğrusal elastik bölge · 11 → 14'),'4')}
+  ${row(R`$\omega=\sqrt{k/m}$`,R`$\omega=\sqrt{mgd/I_P}$`,T('small angles, $\\sin\\theta\\approx\\theta$ · 14','küçük açılar, $\\sin\\theta\\approx\\theta$ · 14'),'4, 5')}
   </table>
   <h3>${T('2 · The tour','2 · Tur')}</h3>
   <table><tr><th>#</th><th>${T('simulation','simülasyon')}</th><th>${T('sections','kısımlar')}</th><th>${T('question to open with','açılış sorusu')}</th></tr>
   <tr><td class="n">1</td><td>${link('roll',T('Rolling race','Yuvarlanma yarışı'))}</td><td>9.3–9.4, 9.6, 10.3</td><td>${md(T('A heavy hoop and a light ball roll down the same slope. Which wins, and does the mass matter?','Ağır bir çember ve hafif bir top aynı eğimden yuvarlanıyor. Hangisi kazanır, kütle önemli mi?'))}</td></tr>
   <tr><td class="n">2</td><td>${link('lever',T('Torque on a beam','Kiriş üzerinde tork'))}</td><td>9.5, 10.1–10.2, 11.1–11.3</td><td>${md(T('Where must the second child sit so the seesaw stays level, and what does the pivot push with?','Tahterevalli yatay kalsın diye ikinci çocuk nereye oturmalı, destek ne kadar iter?'))}</td></tr>
   <tr><td class="n">3</td><td>${link('spin',T('Spinning platform','Dönen platform'))}</td><td>9.4, 10.4–10.6</td><td>${md(T('She pulls her arms in and spins faster. Where does the extra kinetic energy come from?','Kollarını çekince hızlanıyor. Fazladan kinetik enerji nereden geliyor?'))}</td></tr>
-  <tr><td class="n">4</td><td>${link('wire',T('A wire is a spring','Tel bir yaydır'))}</td><td>11.4, 14.1–14.4</td><td>${md(T('Why does a machine hanging on a steel rod vibrate at about 12 Hz?','Çelik çubuğa asılı bir makine neden yaklaşık 12 Hz ile titreşir?'))}</td></tr>
+  <tr><td class="n">4</td><td>${link('wire',T('A wire is a spring','Tel bir yaydır'))}</td><td>11.4–11.5, 14.1–14.4</td><td>${md(T('Why does a machine hanging on a steel rod vibrate at about 12 Hz, and when does the spring picture fail?','Çelik çubuğa asılı bir makine neden yaklaşık 12 Hz ile titreşir ve yay modeli ne zaman bozulur?'))}</td></tr>
   <tr><td class="n">5</td><td>${link('pend',T('One pendulum, three chapters','Tek sarkaç, üç bölüm'))}</td><td>9.5, 10.2, 11.1, 14.5–14.6</td><td>${md(T('A meter stick hung near its middle swings more slowly than one hung at its end. Why?','Ortasına yakın asılmış bir metre çubuğu, ucundan asılmış olandan daha yavaş salınır. Neden?'))}</td></tr>
   </table>
   <h3>${T('3 · Not in this tour (see the chapter pages)','3 · Bu turda olmayanlar (bölüm sayfalarına bakın)')}</h3>
   <table>
   <tr><td>${md(T('Constant-$\\alpha$ kinematics worked in full; the CD and the discus','Sabit $\\alpha$ kinematiği ayrıntılı; CD ve disk atma'))}</td><td><a href="ch9-rotation.html">${T('Chapter 9 page','Bölüm 9 sayfası')}</a></td></tr>
-  <tr><td>${md(T('Pulleys with massive wheels, the yo-yo, power $P=\\tau\\omega$, gyroscopes','Kütleli makaralar, yoyo, güç $P=\\tau\\omega$, jiroskoplar'))}</td><td><a href="ch10-dynamics.html">${T('Chapter 10 page','Bölüm 10 sayfası')}</a></td></tr>
+  <tr><td>${md(T('Pulleys with massive wheels, the yo-yo, rolling that slips, power $P=\\tau_z\\omega_z$, gyroscopes','Kütleli makaralar, yoyo, kayarak yuvarlanma, güç $P=\\tau_z\\omega_z$, jiroskoplar'))}</td><td><a href="ch10-dynamics.html">${T('Chapter 10 page','Bölüm 10 sayfası')}</a></td></tr>
   <tr><td>${md(T('The ladder, the arm, bulk and shear moduli, plasticity and fracture','Merdiven, kol, hacim ve kayma modülleri, plastiklik ve kopma'))}</td><td><a href="ch11-equilibrium.html">${T('Chapter 11 page','Bölüm 11 sayfası')}</a></td></tr>
   <tr><td>${md(T('Phase and initial conditions, molecular vibrations, damping and resonance','Faz ve başlangıç koşulları, molekül titreşimleri, sönüm ve rezonans'))}</td><td><a href="ch14-oscillations.html">${T('Chapter 14 page','Bölüm 14 sayfası')}</a></td></tr>
-  </table>`;
+  </table>
+  <p style="font-size:13px;color:#6b7a86;margin:8px 0 0">${T('The chapter links work offline only if those pages are saved in the same folder.','Bölüm bağlantıları internetsiz yalnızca o sayfalar aynı klasöre kaydedildiyse çalışır.')}</p>`;
   return {};}});
 
 /* ---------- 1 · rolling race ---------- */
@@ -82,15 +85,17 @@ function drawBody(ctx,k,x,y,r,phi,col,b){
  const sx=x+r*Math.cos(phi),sy=y+r*Math.sin(phi);
  if(k===0){circle(ctx,x,y,r,col);line(ctx,x,y,sx,sy,'#fff',2);}
  else if(k===1){circle(ctx,x,y,r,col+'99',col,2);line(ctx,x,y,sx,sy,'#17324a',2);circle(ctx,x,y,2.5,'#17324a');}
- else if(k===2){circle(ctx,x,y,r,'#ffffff',col,3);circle(ctx,x,y,r-5,null,col+'55',1);line(ctx,x,y,sx,sy,col,2);}
+ else if(k===2){circle(ctx,x,y,r,'#ffffff',col,3);circle(ctx,x,y,Math.max(1,r-5),null,col+'55',1);line(ctx,x,y,sx,sy,col,2);}
  else {circle(ctx,x,y,r,null,col,4);line(ctx,x,y,sx,sy,col,1.5);}
 }
 sim({id:'roll',grp:G1,title:'1 · Rolling race: the linear–rotational dictionary',tr:'1 · Yuvarlanma yarışı: doğrusal–dönme sözlüğü',
- task:()=>T(R`Chapters 9 and 10 in one experiment. A body of mass $M$ and radius $R$ with $I_\mathrm{cm}=cMR^2$ rolls without slipping, so $v_\mathrm{cm}=R\omega$ and $a_\mathrm{cm}=R\alpha$ (Ch 9). Newton's law for the center of mass, $Mg\sin\beta-f_s=Ma_\mathrm{cm}$, and for the rotation, $f_sR=I_\mathrm{cm}\alpha$ (Ch 10), give $a_\mathrm{cm}=g\sin\beta/(1+c)$. $M$ and $R$ cancel: only $c$, how far the mass sits from the axis, decides the race. The energy bar shows $Mgh$ turning into $\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2$. Press race, then pick a body to read its numbers.`,
-  R`Bölüm 9 ve 10 tek deneyde. Kütlesi $M$, yarıçapı $R$ ve $I_\mathrm{cm}=cMR^2$ olan bir cisim kaymadan yuvarlanıyor; dolayısıyla $v_\mathrm{cm}=R\omega$ ve $a_\mathrm{cm}=R\alpha$ (Bölüm 9). Kütle merkezi için Newton yasası, $Mg\sin\beta-f_s=Ma_\mathrm{cm}$, ve dönme için $f_sR=I_\mathrm{cm}\alpha$ (Bölüm 10), $a_\mathrm{cm}=g\sin\beta/(1+c)$ verir. $M$ ve $R$ sadeleşir: yarışı yalnızca $c$, yani kütlenin eksenden ne kadar uzakta olduğu belirler. Enerji çubuğu $Mgh$'nin $\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2$'ye dönüşümünü gösterir. Yarışı başlatın, sonra sayılarını okumak için bir cisim seçin.`),
+ task:()=>T(R`Chapters 9 and 10 in one experiment. A body of mass $M$ and radius $R$ with $I_\mathrm{cm}=cMR^2$ rolls without slipping, so $v_\mathrm{cm}=R\omega$ and $a_\mathrm{cm}=R\alpha$ (Ch 9). Newton's law for the center of mass, $Mg\sin\beta-f_s=Ma_\mathrm{cm}$, and for the rotation, $f_sR=I_\mathrm{cm}\alpha$ (Ch 10), give $a_\mathrm{cm}=g\sin\beta/(1+c)$. $M$ and $R$ cancel: only $c$, how far the mass sits from the axis, decides the race. All of this assumes the surface can supply the static friction $f_s$, that is $\mu_s\ge(\mu_s)_\mathrm{min}$; with less friction the body slides while it rolls (Chapter 10 page, Example 10.7). The energy bar shows $Mgh$ turning into $\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2$.`,
+  R`Bölüm 9 ve 10 tek deneyde. Kütlesi $M$, yarıçapı $R$ ve $I_\mathrm{cm}=cMR^2$ olan bir cisim kaymadan yuvarlanıyor; dolayısıyla $v_\mathrm{cm}=R\omega$ ve $a_\mathrm{cm}=R\alpha$ (Bölüm 9). Kütle merkezi için Newton yasası, $Mg\sin\beta-f_s=Ma_\mathrm{cm}$, ve dönme için $f_sR=I_\mathrm{cm}\alpha$ (Bölüm 10), $a_\mathrm{cm}=g\sin\beta/(1+c)$ verir. $M$ ve $R$ sadeleşir: yarışı yalnızca $c$, yani kütlenin eksenden ne kadar uzakta olduğu belirler. Bunların hepsi yüzeyin $f_s$ statik sürtünmesini sağlayabildiğini, yani $\mu_s\ge(\mu_s)_\mathrm{min}$ olduğunu varsayar; sürtünme daha azsa cisim yuvarlanırken kayar (Bölüm 10 sayfası, Örnek 10.7). Enerji çubuğu $Mgh$'nin $\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2$'ye dönüşümünü gösterir.`),
+ predict:()=>[T('If the mass of a rolling solid sphere is doubled, what happens to its acceleration down the slope?','Yuvarlanan dolu kürenin kütlesi iki katına çıkarsa eğimden aşağı ivmesi ne olur?'),
+  T(R`Nothing. $a_\mathrm{cm}=g\sin\beta/(1+c)$ contains neither $M$ nor $R$: a heavier ball needs more force to accelerate, and gravity supplies exactly that much more. Move the $M$ slider to check.`,R`Hiçbir şey. $a_\mathrm{cm}=g\sin\beta/(1+c)$ ne $M$ ne $R$ içerir: daha ağır top ivmelenmek için daha çok kuvvet ister, yerçekimi de tam o kadar fazlasını sağlar. $M$ kaydırıcısıyla kontrol edin.`)],
  build(box){const {L,Rt,c,ctx}=cards(box,360);let si=0;
   radio(L,SH.map((s,i)=>[T(s[0],s[1]),i]),v=>si=v);
-  const bb=slider(L,R`slope $\beta$`,5,60,0.5,30,'°',null,1),hh=slider(L,T('height $h$','yükseklik $h$'),0.2,3,0.05,1,'m',null,2),
+  const bb=slider(L,T(R`slope $\beta$`,R`eğim $\beta$`),5,60,0.5,30,'°',null,1),hh=slider(L,T('height $h$','yükseklik $h$'),0.2,3,0.05,1,'m',null,2),
    MM=slider(L,'$M$',0.1,20,0.1,2,'kg',null,1),RR=slider(L,'$R$',0.02,0.5,0.01,0.1,'m',null,2),sl=slider(L,T('slow motion','ağır çekim'),0.1,1,0.05,0.5,'×',null,2);
   let t=0,run=false;const rs=()=>{t=0;run=false;};[bb,hh].forEach(s=>s.el.addEventListener('input',rs));
   buttons(L,[[T('▶ race','▶ yarış'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),rs]]);const ro=readout(Rt);
@@ -98,12 +103,14 @@ sim({id:'roll',grp:G1,title:'1 · Rolling race: the linear–rotational dictiona
    const acc=c_=>G*Math.sin(b)/(1+c_),tf=c_=>Math.sqrt(2*Ls/acc(c_)),sOf=c_=>Math.min(Ls,0.5*acc(c_)*t*t);
    if(run){t+=dt*sl.v;if(t>=tf(1)){t=tf(1);run=false;}}
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
-   /* incline: fixed 290 px along the slope */
-   const ox=34,oy=292,Lp=290,cb=Math.cos(b),sb=Math.sin(b),tx=ox,ty=oy-Lp*sb;
+   /* incline: 290 px along the slope stands for the true length h/sin(beta) */
+   const ox=34,oy=292,Lp=290,cb=Math.cos(b),sb=Math.sin(b),tx=ox,ty=oy-Lp*sb,pxm=Lp/Ls;
    ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(tx,ty);ctx.lineTo(ox+Lp*cb,oy);ctx.closePath();ctx.fill();line(ctx,tx,ty,ox+Lp*cb,oy,'#17324a',2);line(ctx,ox-10,oy,ox+Lp*cb+20,oy,'#17324a',1.5);
    line(ctx,ox-8,ty,ox-8,oy,'#4a5a68',1,[4,3]);text(ctx,'$h$',ox-22,(ty+oy)/2,'#4a5a68',13);text(ctx,R`$\beta$`,ox+Lp*cb-34,oy-9,'#4a5a68',13);
-   const C=SH[si][2],col=SH[si][3],rp=17,s=sOf(C),sp=rp+(Lp-2*rp)*s/Ls,nx=sb,ny=-cb,bx=tx+cb*sp+nx*rp,by=ty+sb*sp+ny*rp;
-   drawBody(ctx,si,bx,by,rp,sp/rp,col,b);
+   /* the body: radius to the incline's scale when that fits; the contact point travels the true distance s; the spoke turns through the true angle s/R */
+   const C=SH[si][2],col=SH[si][3],rTrue=Rr*pxm,rp=Math.max(5,Math.min(40,rTrue)),toScale=Math.abs(rp-rTrue)<1e-9,s=sOf(C),sp=s*pxm,nx=sb,ny=-cb,bx=tx+cb*sp+nx*rp,by=ty+sb*sp+ny*rp;
+   drawBody(ctx,si,bx,by,rp,C?s/Rr:0,col,b);
+   text(ctx,C===0?T('block: no rotation','blok: dönmez'):toScale?T('drawn to scale; the spoke turns through $s/R$','ölçekli çizim; çubuk $s/R$ kadar döner'):T('radius not to scale; the spoke turns through the true $s/R$','yarıçap ölçekli değil; çubuk gerçek $s/R$ kadar döner'),20,20,'#6b7a86',11.5);
    /* energy of the chosen body */
    const fr=s/Ls,fU=1-fr,fT=fr/(1+C),fR=fr*C/(1+C),ex=34,ey=318,ew=290;
    ctx.fillStyle='#c3cdd3';ctx.fillRect(ex,ey,ew*fU,14);ctx.fillStyle='#1f77b4';ctx.fillRect(ex+ew*fU,ey,ew*fT,14);ctx.fillStyle='#e07a1f';ctx.fillRect(ex+ew*(fU+fT),ey,ew*fR,14);ctx.strokeStyle='#9fb3bf';ctx.strokeRect(ex,ey,ew,14);
@@ -114,163 +121,211 @@ sim({id:'roll',grp:G1,title:'1 · Rolling race: the linear–rotational dictiona
     ctx.fillStyle='#eef3f5';ctx.fillRect(350,y+11,230,13);ctx.fillStyle=S_[3];ctx.fillRect(350,y+11,230*f,13);if(i===si){ctx.strokeStyle='#17324a';ctx.lineWidth=1.5;ctx.strokeRect(350,y+11,230,13);}
     if(done)text(ctx,fx(tf(S_[2]))+' s',586,y+18,S_[3],12);});
    line(ctx,580,40,580,320,'#17324a',1,[3,3]);text(ctx,'$t='+t.toFixed(2)+R`\,\mathrm{s}$`,350,334,'#17324a',13.5);
-   const a=acc(C),v=Math.sqrt(2*G*h/(1+C));
+   const a=acc(C),v=Math.sqrt(2*G*h/(1+C)),vn=Math.min(a*t,v);
    ro([W(qs('\\beta',bb,'°'),qs('h',hh,'m'),qs('M',MM,'kg'),qs('R',RR,'m'),'c='+SH[si][4]),
     [R`$I_\mathrm{cm}=cMR^2$`,C?q(C*M*Rr*Rr,'kg·m²'):T('— (does not turn)','— (dönmez)')],
-    [R`$Mg\sin\beta-f_s=Ma_\mathrm{cm},\ \ f_sR=I_\mathrm{cm}\alpha,\ \ a_\mathrm{cm}=R\alpha$`,''],
+    C?[R`$Mg\sin\beta-f_s=Ma_\mathrm{cm},\ \ f_sR=I_\mathrm{cm}\alpha,\ \ a_\mathrm{cm}=R\alpha$`,'']:[T(R`no friction, no rotation: $Mg\sin\beta=Ma$`,R`sürtünme yok, dönme yok: $Mg\sin\beta=Ma$`),''],
     [R`$a_\mathrm{cm}=\dfrac{g\sin\beta}{1+c}$`,q(a,'m/s²')],
     [R`$\alpha=\dfrac{a_\mathrm{cm}}{R}$`,C?q(a/Rr,'rad/s²'):'—'],
     [R`$f_s=\dfrac{c}{1+c}\,Mg\sin\beta$`,q(C/(1+C)*M*G*Math.sin(b),'N')],
-    [R`$(\mu_s)_\mathrm{min}=\dfrac{c}{1+c}\tan\beta$`,'$'+fx(C/(1+C)*Math.tan(b))+'$'],
-    [R`$Mgh=\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2\Rightarrow v_\mathrm{cm}=\sqrt{\dfrac{2gh}{1+c}}$`,q(v,'m/s')],
+    [R`$(\mu_s)_\mathrm{min}=\dfrac{c}{1+c}\tan\beta$ `+T('(needed to roll without slipping)','(kaymadan yuvarlanmak için gerekli)'),C?'$'+fx(C/(1+C)*Math.tan(b))+'$':T('— (frictionless)','— (sürtünmesiz)')],
+    [T('now','şimdi')+R`: $v_\mathrm{cm}=a_\mathrm{cm}t$`+(C?R`, $\omega=v_\mathrm{cm}/R$`:''),q(vn,'m/s')+(C?', '+q(vn/Rr,'rad/s'):'')],
+    [R`$Mgh=\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\omega^2\Rightarrow v_\mathrm{cm}=\sqrt{\dfrac{2gh}{1+c}}$ `+T('at the bottom','dipte'),q(v,'m/s')],
     [R`$\omega=\dfrac{v_\mathrm{cm}}{R}$ `+T('at the bottom','dipte'),C?q(v/Rr,'rad/s'):'—'],
-    [R`$t=\sqrt{\dfrac{2\,(h/\sin\beta)}{a_\mathrm{cm}}}$`,q(tf(C),'s')],
-    [R`$\dfrac{K_\mathrm{rot}}{K}=\dfrac{c}{1+c}$`,q(100*C/(1+C),'%')],
+    [T('time to reach the bottom','dibe varış süresi')+R` $t=\sqrt{\dfrac{2\,(h/\sin\beta)}{a_\mathrm{cm}}}$`,q(tf(C),'s')],
+    [R`$\dfrac{K_\mathrm{rot}}{K}=\dfrac{c}{1+c}$ `+T('(at every instant once moving)','(hareket başladıktan sonra her an)'),q(100*C/(1+C),'%')],
     [T('$M$ and $R$ cancel in $a_\\mathrm{cm}$, $v_\\mathrm{cm}$ and $t$','$M$ ve $R$; $a_\\mathrm{cm}$, $v_\\mathrm{cm}$ ve $t$\'de sadeleşir'),T('only $c$ decides','yalnızca $c$ belirler')]]);}};}});
 
 /* ---------- 2 · torque on a beam: rotation or equilibrium ---------- */
 sim({id:'lever',grp:G1,title:'2 · Torque on a beam: does it turn or balance?',tr:'2 · Kiriş üzerinde tork: döner mi, dengede mi?',
- task:()=>T(R`A uniform $4\ \mathrm{m}$ beam rests on a pivot with two loads. Take torques about the pivot (Ch 10): $\tau=rF\sin\phi$, so each weight gives $mg\times$(its horizontal distance from the pivot), counterclockwise positive. The pivot force has zero lever arm about the pivot, which is why we choose that point (Ch 11). If $\sum\tau\neq0$ the beam starts to turn with $\alpha=\sum\tau/I_P$, where $I_P$ needs the parallel-axis theorem for the beam (Ch 9). If $\sum\tau=0$ and $\sum F_y=0$, the beam is in equilibrium and the pivot pushes up with the total weight (Ch 11). Move the loads, then press release, or let "balance" find $x_2$.`,
-  R`Düzgün $4\ \mathrm{m}$'lik bir kiriş, üzerinde iki yükle bir desteğe dayanıyor. Torkları desteğe göre alın (Bölüm 10): $\tau=rF\sin\phi$; her ağırlık $mg\times$(desteğe yatay uzaklığı) verir, saat yönünün tersi pozitif. Destek kuvvetinin desteğe göre moment kolu sıfırdır; bu noktayı bu yüzden seçeriz (Bölüm 11). $\sum\tau\neq0$ ise kiriş $\alpha=\sum\tau/I_P$ ile dönmeye başlar; $I_P$ için kirişe paralel eksen teoremi gerekir (Bölüm 9). $\sum\tau=0$ ve $\sum F_y=0$ ise kiriş dengededir ve destek toplam ağırlıkla yukarı iter (Bölüm 11). Yükleri kaydırın, sonra bırakın ya da "dengele" ile $x_2$'yi bulun.`),
+ task:()=>T(R`A uniform $4\ \mathrm{m}$ beam rests on a pivot with two small loads, treated as point masses on the beam. Take torques about the pivot (Ch 10): each weight gives $\tau_z=mg\,(p-x)$, counterclockwise positive. The pivot force has zero lever arm about the pivot, which is why we choose that point (Ch 11). If $\sum\tau_z\neq0$ the beam starts to turn with $\alpha_z=\sum\tau_z/I_P$, where $I_P$ needs the parallel-axis theorem for the beam (Ch 9); as it tilts by $\theta$, every lever arm shrinks by $\cos\theta$, so $\sum\tau_z(\theta)=\sum\tau_z(0)\cos\theta$. If $\sum\tau_z=0$ and $\sum F_y=0$, a beam released at rest stays at rest: static equilibrium, with the pivot pushing up by the total weight (Ch 11).`,
+  R`Düzgün $4\ \mathrm{m}$'lik bir kiriş, kiriş üstünde noktasal kütle sayılan iki küçük yükle bir desteğe dayanıyor. Torkları desteğe göre alın (Bölüm 10): her ağırlık $\tau_z=mg\,(p-x)$ verir, saat yönünün tersi pozitif. Destek kuvvetinin desteğe göre moment kolu sıfırdır; bu noktayı bu yüzden seçeriz (Bölüm 11). $\sum\tau_z\neq0$ ise kiriş $\alpha_z=\sum\tau_z/I_P$ ile dönmeye başlar; $I_P$ için kirişe paralel eksen teoremi gerekir (Bölüm 9). Kiriş $\theta$ kadar eğildikçe her moment kolu $\cos\theta$ ile kısalır: $\sum\tau_z(\theta)=\sum\tau_z(0)\cos\theta$. $\sum\tau_z=0$ ve $\sum F_y=0$ ise durgun bırakılan kiriş durgun kalır: statik denge; destek toplam ağırlık kadar yukarı iter (Bölüm 11).`),
+ predict:()=>[T('A balanced beam has its second load moved farther from the pivot. What changes: its weight, its torque, or neither?','Dengedeki kirişte ikinci yük destekten uzaklaştırılıyor. Ne değişir: ağırlığı mı, torku mu, hiçbiri mi?'),
+  T(R`Its torque. The weight $m_2g$ is the same, but the lever arm $|p-x_2|$ grows, so $|\tau_2|$ grows, $\sum\tau_z\neq0$ and the beam turns toward that load. Press "balance", then nudge $x_2$.`,R`Torku. Ağırlık $m_2g$ aynıdır ama moment kolu $|p-x_2|$ büyür; $|\tau_2|$ artar, $\sum\tau_z\neq0$ olur ve kiriş o yüke doğru döner. "Dengele"ye basın, sonra $x_2$'yi biraz kaydırın.`)],
  build(box){const {L,Rt,c,ctx}=cards(box,330);const LB=4,hp=0.5;let x2Ex=null,msg='';
   const MM=slider(L,T('beam mass $M$','kiriş kütlesi $M$'),0,60,1,20,'kg',null,0),pp=slider(L,T('pivot at $p$','destek konumu $p$'),0.5,3.5,0.05,2,'m',null,2),
    m1=slider(L,'$m_1$',0,80,1,30,'kg',null,0),x1=slider(L,T('$x_1$ (from the left end)','$x_1$ (sol uçtan)'),0,4,0.01,0.5,'m',null,2),
    m2=slider(L,'$m_2$',1,80,1,25,'kg',null,0),x2=slider(L,'$x_2$',0,4,0.01,3.6,'m',()=>x2Ex=null,2);
-  let th=0,w=0,run=false;const lev=()=>{th=0;w=0;run=false;};[MM,pp,m1,x1,m2,x2].forEach(s=>s.el.addEventListener('input',()=>{lev();msg='';}));
-  buttons(L,[[T('▶ release','▶ bırak'),()=>{th=0;w=0;run=true;}],[T('↺ level','↺ yatay'),lev],
+  let th=0,w=0,run=false,landed=false;const lev=()=>{th=0;w=0;run=false;landed=false;};[MM,pp,m1,x1,m2,x2].forEach(s=>s.el.addEventListener('input',()=>{lev();msg='';}));
+  buttons(L,[[T('▶ release','▶ bırak'),()=>{lev();run=true;}],[T('↺ level','↺ yatay'),lev],
    [T('balance it with $x_2$','$x_2$ ile dengele'),()=>{const p=pp.v,X=p+(m1.v*(p-x1.v)+MM.v*(p-LB/2))/m2.v;lev();
      if(X>=0&&X<=LB){x2.v=X;x2Ex=X;msg='';}else msg=T('no point on the beam balances it: change $m_2$ or the pivot','kirişte dengeleyen nokta yok: $m_2$\'yi ya da desteği değiştirin');}]]);
   const ro=readout(Rt);
   return {step(dt){const p=pp.v,X1=x1.v,X2=x2Ex??x2.v,M=MM.v,g=G;
    const t1=m1.v*g*(p-X1),t2=m2.v*g*(p-X2),tb=M*g*(p-LB/2),tau=t1+t2+tb;
-   const I=M*LB*LB/12+M*(LB/2-p)**2+m1.v*(X1-p)**2+m2.v*(X2-p)**2;
+   const I=M*LB*LB/12+M*(LB/2-p)**2+m1.v*(X1-p)**2+m2.v*(X2-p)**2,Iok=I>1e-9;
    const bal=Math.abs(tau)<1e-6*(Math.abs(t1)+Math.abs(t2)+Math.abs(tb)+1e-9);
    const thL=Math.asin(Math.min(1,hp/p)),thR=Math.asin(Math.min(1,hp/(LB-p)));
-   if(run&&!bal&&I>1e-9){const n=10,h=dt/n;for(let i=0;i<n;i++){w+=tau*Math.cos(th)/I*h;th+=w*h;if(th>thL){th=thL;w=0;run=false;break;}if(th<-thR){th=-thR;w=0;run=false;break;}}}
+   if(run&&!bal&&Iok){const n=10,h=dt/n;for(let i=0;i<n;i++){w+=tau*Math.cos(th)/I*h;th+=w*h;if(th>thL){th=thL;w=0;run=false;landed=true;break;}if(th<-thR){th=-thR;w=0;run=false;landed=true;break;}}}
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=128,gy=300,Px=56+p*S,Py=gy-hp*S,ct=Math.cos(th),st=Math.sin(th);
    const toS=(xl,yl)=>[Px+xl*ct+yl*st,Py-xl*st+yl*ct];
-   line(ctx,20,gy,620,gy,'#17324a',2);ctx.fillStyle='#4a5a68';ctx.beginPath();ctx.moveTo(Px,Py);ctx.lineTo(Px-22,gy);ctx.lineTo(Px+22,gy);ctx.closePath();ctx.fill();
+   line(ctx,20,gy,620,gy,'#17324a',2);ctx.fillStyle='#b8c6cf';ctx.beginPath();ctx.moveTo(Px,Py);ctx.lineTo(Px-22,gy);ctx.lineTo(Px+22,gy);ctx.closePath();ctx.fill();
    ctx.save();ctx.translate(Px,Py);ctx.rotate(-th);ctx.fillStyle='#c9a46a';ctx.fillRect(-p*S,-10,LB*S,10);ctx.strokeStyle='#8a6a3a';ctx.lineWidth=1;ctx.strokeRect(-p*S,-10,LB*S,10);
-   const box_=(x,m,col,lab)=>{if(m<=0)return 0;const s=12+3*Math.sqrt(m);ctx.fillStyle=col;ctx.fillRect((x-p)*S-s/2,-10-s,s,s);text(ctx,lab,(x-p)*S,-10-s/2,'#fff',12,'center');return s;};
-   const s1=box_(X1,m1.v,'#1f77b4','$m_1$'),s2=box_(X2,m2.v,'#2e8b57','$m_2$');ctx.restore();
+   const box_=(x,m,col,lab)=>{if(m<=0)return;const s=12+3*Math.sqrt(m);ctx.fillStyle=col;ctx.fillRect((x-p)*S-s/2,-10-s,s,s);text(ctx,lab,(x-p)*S,-10-s/2,'#fff',12,'center');};
+   box_(X1,m1.v,'#1f77b4','$m_1$');box_(X2,m2.v,'#2e8b57','$m_2$');ctx.restore();
    circle(ctx,Px,Py,4,'#17324a');
-   const warr=(x,yl,m,col,lab,dx=5)=>{if(m<=0)return;const [sx,sy]=toS((x-p)*S,yl);const len=14+m*0.6;arrow(ctx,sx,sy,sx,sy+len,col,2);text(ctx,lab,sx+dx,sy+len-4,col,12,dx<0?'right':'left');};
-   warr(X1,-10-s1/2,m1.v,'#1f77b4','$m_1g$');warr(X2,-10-s2/2,m2.v,'#2e8b57','$m_2g$');warr(LB/2,-5,M,'#a0522d','$Mg$',Math.abs(LB/2-p)<0.3?-26:5);
-   if(bal){arrow(ctx,Px+30,gy-4,Px+30,gy-4-Math.min(120,(M+m1.v+m2.v)*0.9),'#6b4bb7',2.5);text(ctx,'$n$',Px+36,gy-40,'#6b4bb7',13);}
-   else arcArrow(ctx,Px,Py,34,tau>0?-Math.PI*0.2:-Math.PI*0.8,tau>0?-Math.PI*0.8:-Math.PI*0.2,'#d7263d',2.5);
-   text(ctx,bal?T('$\\Sigma\\tau=0$ and $\\Sigma F_y=0$: equilibrium (Ch 11)','$\\Sigma\\tau=0$ ve $\\Sigma F_y=0$: denge (Bölüm 11)'):T('$\\Sigma\\tau\\neq0$: it starts to turn, $\\alpha=\\Sigma\\tau/I_P$ (Ch 10)','$\\Sigma\\tau\\neq0$: dönmeye başlar, $\\alpha=\\Sigma\\tau/I_P$ (Bölüm 10)'),20,20,bal?'#2e8b57':'#d7263d',14);
-   if(msg)text(ctx,msg,20,44,'#c77d00',12.5);text(ctx,T('loads treated as point masses on the beam','yükler kiriş üzerinde noktasal kütle sayılır'),20,H-12,'#6b7a86',11.5);
-   ro([W(qs('M',MM,'kg'),qv('L',LB,'m'),qs('p',pp,'m'),qs('m_1',m1,'kg'),qs('x_1',x1,'m'),qs('m_2',m2,'kg'),qv('x_2',X2,'m'),qv('g',g,'m/s²')),
+   /* all force arrows share one scale (px per newton); each weight acts at its point on the beam's axis */
+   const fs=Math.min(0.09,140/((M+m1.v+m2.v)*g));
+   const warr=(x,F,col,lab,dx=5)=>{if(F<=0)return;const [sx,sy]=toS((x-p)*S,-5);arrow(ctx,sx,sy,sx,sy+F*fs,col,2);text(ctx,lab,sx+dx,sy+F*fs-4,col,12,dx<0?'right':'left');};
+   warr(X1,m1.v*g,'#1f77b4','$m_1g$');warr(X2,m2.v*g,'#2e8b57','$m_2g$');warr(LB/2,M*g,'#a0522d','$Mg$',Math.abs(LB/2-p)<0.3?-26:5);
+   if(bal&&!run){const n_=(M+m1.v+m2.v)*g;arrow(ctx,Px,Py+n_*fs,Px,Py+1,'#6b4bb7',2.5);text(ctx,'$n$',Px+8,Py+n_*fs*0.6,'#6b4bb7',13);}
+   else if(!landed&&Iok)arcArrow(ctx,Px,Py,34,tau>0?-Math.PI*0.2:-Math.PI*0.8,tau>0?-Math.PI*0.8:-Math.PI*0.2,'#d7263d',2.5);
+   const head=bal?T('$\\Sigma\\tau_z=0$ and $\\Sigma F_y=0$: static equilibrium (Ch 11)','$\\Sigma\\tau_z=0$ ve $\\Sigma F_y=0$: statik denge (Bölüm 11)')
+     :landed?T('resting on the ground: the ground now pushes too, so it is in equilibrium again','yerde duruyor: artık zemin de itiyor, yeniden dengede')
+     :T('$\\Sigma\\tau_z\\neq0$: it turns with $\\alpha_z=\\Sigma\\tau_z/I_P$ (Ch 10)','$\\Sigma\\tau_z\\neq0$: $\\alpha_z=\\Sigma\\tau_z/I_P$ ile döner (Bölüm 10)');
+   text(ctx,head,20,20,bal?'#2e8b57':landed?'#6b7a86':'#d7263d',14);
+   if(msg)text(ctx,msg,20,44,'#c77d00',12.5);text(ctx,T('force arrows drawn to one scale; loads are point masses on the beam','kuvvet okları tek ölçekte; yükler kiriş üzerinde noktasal kütle'),20,H-12,'#6b7a86',11.5);
+   const moving=run||th!==0;
+   ro([W(qs('M',MM,'kg'),qv('L',LB,'m'),qs('p',pp,'m'),qs('m_1',m1,'kg'),qs('x_1',x1,'m'),qs('m_2',m2,'kg'),qv('x_2',X2,'m',x2Ex===null?3:6),qv('g',g,'m/s²')),
+    ...(x2Ex!==null?[[T('"balance" uses the exact $x_2$; the slider shows it rounded to $0.01\\ \\mathrm{m}$. Set by hand, a $0.01\\ \\mathrm{m}$ step leaves a small net torque.','"dengele" tam $x_2$ değerini kullanır; kaydırıcı onu $0{,}01\\ \\mathrm{m}$\'ye yuvarlar. Elle ayarlanınca $0{,}01\\ \\mathrm{m}$\'lik adım küçük bir net tork bırakır.'),'','with']]:[]),
     [R`$\tau_1=m_1g\,(p-x_1)$`,q(t1,'N·m')],[R`$\tau_2=m_2g\,(p-x_2)$`,q(t2,'N·m')],[R`$\tau_\mathrm{beam}=Mg\left(p-\tfrac L2\right)$`,q(tb,'N·m')],
-    [R`$\sum\tau_z$ `+T('(+ = counterclockwise)','(+ = saat yönünün tersi)'),bal?'$0$':q(tau,'N·m')],
-    [R`$I_P=\tfrac1{12}ML^2+M\left(\tfrac L2-p\right)^2+m_1(x_1-p)^2+m_2(x_2-p)^2$`,q(I,'kg·m²')],
-    bal?[R`$\sum F_y=n-(M+m_1+m_2)g=0\Rightarrow n$`,q((M+m1.v+m2.v)*g,'N')]:[R`$\alpha_z=\dfrac{\sum\tau_z}{I_P}$ `+T('(at the level start)','(yatay başlangıçta)'),I>1e-9?q(tau/I,'rad/s²'):'—'],
-    [T('balancing position','dengeleyen konum')+R` $x_2=p+\dfrac{m_1(p-x_1)+M(p-L/2)}{m_2}$`,q(p+(m1.v*(p-X1)+M*(p-LB/2))/m2.v,'m')],
-    [T('status','durum'),bal?T('balanced','dengede'):tau>0?T('turns counterclockwise (left end down)','saat yönünün tersine döner (sol uç iner)'):T('turns clockwise (right end down)','saat yönünde döner (sağ uç iner)')]]);}};}});
+    [R`$\sum\tau_z$ `+T('level (+ = counterclockwise)','yatayken (+ = saat yönünün tersi)'),bal?'$0$':q(tau,'N·m')],
+    [R`$I_P=\tfrac1{12}ML^2+M\left(\tfrac L2-p\right)^2+m_1(x_1-p)^2+m_2(x_2-p)^2$`,Iok?q(I,'kg·m²'):T('0: nothing to turn','0: dönecek bir şey yok')],
+    bal?[R`$\sum F_y=n-(M+m_1+m_2)g=0\Rightarrow n$`,q((M+m1.v+m2.v)*g,'N')]:[R`$\alpha_z=\dfrac{\sum\tau_z}{I_P}$ `+T('(level start)','(yatay başlangıç)'),Iok?q(tau/I,'rad/s²'):'—'],
+    ...(moving&&!bal?[[T('now','şimdi')+R`: $\theta$`,q(th/DEG,'°')],
+       [T('now','şimdi')+R`: $\sum\tau_z(\theta)=\sum\tau_z(0)\cos\theta$`,landed?T('— (the ground also pushes)','— (zemin de itiyor)'):q(tau*Math.cos(th),'N·m')],
+       [T('now','şimdi')+R`: $\alpha_z=\sum\tau_z(\theta)/I_P$`,landed?'$0$':Iok?q(tau*Math.cos(th)/I,'rad/s²'):'—']]:[]),
+    [T('balancing position','dengeleyen konum')+R` $x_2=p+\dfrac{m_1(p-x_1)+M(p-L/2)}{m_2}$`,q(p+(m1.v*(p-X1)+M*(p-LB/2))/m2.v,'m',5)],
+    [T('status','durum'),bal?T('balanced','dengede'):landed?T('stopped on the ground','yerde durdu'):tau>0?T('turns counterclockwise (left end down)','saat yönünün tersine döner (sol uç iner)'):T('turns clockwise (right end down)','saat yönünde döner (sağ uç iner)')]]);}};}});
 
 /* ---------- 3 · angular momentum: pull in, spin up ---------- */
 sim({id:'spin',grp:G2,title:'3 · Angular momentum: pull in, spin up',tr:'3 · Açısal momentum: içeri çek, hızlan',
- task:()=>T(R`A person stands on a frictionless turntable holding a mass $m$ in each hand. About the vertical axis there is no external torque, so $L_z=I\omega$ stays constant (Ch 10). Pulling the hands in lowers $I=I_0+2mr^2$ (Ch 9), so $\omega$ rises. The kinetic energy $K=\tfrac12I\omega^2=L_z^2/2I$ rises too: the extra energy is the work her arms do pulling the masses inward (Ch 10, work in rotation). Drop a sandbag on the rim: $L_z$ is still conserved, but this is an inelastic rotational collision and kinetic energy is lost. Change $r$ while it spins.`,
-  R`Sürtünmesiz bir döner tabla üzerinde duran kişi her elinde $m$ kütlesi tutuyor. Düşey eksene göre dış tork yoktur; bu yüzden $L_z=I\omega$ sabit kalır (Bölüm 10). Elleri içeri çekmek $I=I_0+2mr^2$'yi azaltır (Bölüm 9), $\omega$ artar. Kinetik enerji $K=\tfrac12I\omega^2=L_z^2/2I$ de artar: fazla enerji, kolların kütleleri içeri çekerken yaptığı iştir (Bölüm 10, dönmede iş). Kenara bir kum torbası bırakın: $L_z$ yine korunur ama bu esnek olmayan bir dönme çarpışmasıdır ve kinetik enerji kaybolur. Dönerken $r$'yi değiştirin.`),
+ task:()=>T(R`A person stands on a frictionless turntable holding a mass $m$ in each hand. About the vertical axis there is no external torque, so $L_z=I\omega_z$ stays constant (Ch 10). Pulling the hands in lowers $I=I_0+2mr^2$ (Ch 9), so $\omega_z$ rises. The kinetic energy $K=\tfrac12I\omega_z^2=L_z^2/2I$ rises too: the extra energy is the work her arms do pulling the masses inward (Ch 10, work in rotation). Drop a sandbag straight down onto the rim: it brings no angular momentum about the axis, so $L_z$ is still conserved, but this is an inelastic rotational collision and kinetic energy is lost. Change $r$ while it spins; changing $I_0$, $m$ or $\omega_0$ starts a new run.`,
+  R`Sürtünmesiz bir döner tabla üzerinde duran kişi her elinde $m$ kütlesi tutuyor. Düşey eksene göre dış tork yoktur; bu yüzden $L_z=I\omega_z$ sabit kalır (Bölüm 10). Elleri içeri çekmek $I=I_0+2mr^2$'yi azaltır (Bölüm 9), $\omega_z$ artar. Kinetik enerji $K=\tfrac12I\omega_z^2=L_z^2/2I$ de artar: fazla enerji, kolların kütleleri içeri çekerken yaptığı iştir (Bölüm 10, dönmede iş). Kenara düşey olarak bir kum torbası bırakın: eksene göre açısal momentum getirmez, $L_z$ yine korunur; ama bu esnek olmayan bir dönme çarpışmasıdır ve kinetik enerji kaybolur. Dönerken $r$'yi değiştirin; $I_0$, $m$ ya da $\omega_0$'ı değiştirmek yeni bir deney başlatır.`),
+ predict:()=>[T('She pulls her hands inward on a frictionless turntable. Which stays constant: her kinetic energy, her angular velocity, or her angular momentum?','Sürtünmesiz döner tablada ellerini içeri çekiyor. Hangisi sabit kalır: kinetik enerjisi mi, açısal hızı mı, açısal momentumu mu?'),
+  T(R`Angular momentum $L_z$: there is no external torque about the axis. $\omega_z$ and $K$ both increase; the arms do positive work on the masses.`,R`Açısal momentum $L_z$: eksene göre dış tork yok. $\omega_z$ ve $K$ ikisi de artar; kollar kütleler üzerinde pozitif iş yapar.`)],
  build(box){const {L,Rt,c,ctx}=cards(box,340);const Rp=1.5,mb=5;
   const I0=slider(L,T('person + table $I_0$','kişi + tabla $I_0$'),0.5,10,0.1,3,'kg·m²',null,1),mm=slider(L,T('mass in each hand $m$','her eldeki kütle $m$'),0.5,10,0.5,5,'kg',null,1),
-   rr=slider(L,T('hand radius $r$','el yarıçapı $r$'),0.1,1.2,0.01,1,'m',null,2),w0=slider(L,T('start $\\omega_0$ (at this $r$)','başlangıç $\\omega_0$ (bu $r$\'de)'),0.5,6,0.1,2,'rad/s',null,1);
-  let bag=0,Lz,K0,Kloss=0,phi=0;const Iof=r=>I0.v+2*mm.v*r*r+bag*Rp*Rp;
-  const start=()=>{bag=0;Kloss=0;Lz=Iof(rr.v)*w0.v;K0=0.5*Lz*w0.v;};start();[I0,mm,w0].forEach(s=>s.el.addEventListener('input',start));
+   rr=slider(L,T('hand radius $r$','el yarıçapı $r$'),0.1,1.2,0.01,1,'m',null,2),w0=slider(L,T('start: $\\omega_0$ at the current $r$','başlangıç: şimdiki $r$\'de $\\omega_0$'),0.5,6,0.1,2,'rad/s',null,1);
+  let bag=0,Lz,K0,r0,Kloss=0,phi=0;const Iof=r=>I0.v+2*mm.v*r*r+bag*Rp*Rp;
+  const start=()=>{bag=0;Kloss=0;r0=rr.v;Lz=Iof(r0)*w0.v;K0=0.5*Lz*w0.v;};start();[I0,mm,w0].forEach(s=>s.el.addEventListener('input',start));
   buttons(L,[[T('drop a 5 kg sandbag on the rim','kenara 5 kg kum torbası bırak'),()=>{if(bag)return;const Kb=Lz*Lz/(2*Iof(rr.v));bag=mb;Kloss=Kb-Lz*Lz/(2*Iof(rr.v));}],[T('↺ restart','↺ yeniden başlat'),start]]);
   const ro=readout(Rt);
-  return {step(dt){const r=rr.v,I=Iof(r),w=Lz/I,K=0.5*Lz*w,vis=w>12?12/w:1;phi+=w*dt*vis;
+  return {step(dt){const r=rr.v,I=Iof(r),w=Lz/I,K=0.5*Lz*w,vis=w>12?12/w:1;phi-=w*dt*vis; /* phi decreasing = counterclockwise on screen (canvas y points down), matching L out of the page */
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=165,cy=175,S=95;
    circle(ctx,cx,cy,Rp*S,'#eef3f5','#9fb3bf',2);for(let k=0;k<12;k++){const a=phi+k*Math.PI/6;line(ctx,cx+Rp*S*0.92*Math.cos(a),cy+Rp*S*0.92*Math.sin(a),cx+Rp*S*Math.cos(a),cy+Rp*S*Math.sin(a),'#9fb3bf',1.5);}
    const ux=Math.cos(phi),uy=Math.sin(phi);line(ctx,cx-r*S*ux,cy-r*S*uy,cx+r*S*ux,cy+r*S*uy,'#e0a070',5);
    const rm=5+mm.v*0.9;circle(ctx,cx+r*S*ux,cy+r*S*uy,rm,'#1f77b4');circle(ctx,cx-r*S*ux,cy-r*S*uy,rm,'#1f77b4');circle(ctx,cx,cy,16,'#e07a1f','#a05a10',1.5);
-   if(bag){const a=phi+Math.PI/2;ctx.save();ctx.translate(cx+(Rp*S-12)*Math.cos(a),cy+(Rp*S-12)*Math.sin(a));ctx.rotate(a);ctx.fillStyle='#8a6a3a';ctx.fillRect(-10,-10,20,20);ctx.restore();}
-   arcArrow(ctx,cx,cy,Rp*S+14,-2.2,-0.9,'#2e8b57',2.5);text(ctx,R`$\omega$`,cx+70,cy-Rp*S-14,'#2e8b57',14);
-   circle(ctx,30,H-14,9,null,'#d7263d',2);circle(ctx,30,H-14,2.5,'#d7263d');text(ctx,T('$\\vec L$ points out of the page: constant','$\\vec L$ sayfadan dışarı: sabit'),46,H-14,'#d7263d',12.5);
-   if(vis<1)text(ctx,T('drawing slowed','çizim yavaşlatıldı'),20,20,'#6b7a86',11.5);
-   const p1=plot(ctx,{x:380,y:34,w:240,h:115},[0,1.2],[0,Lz/Iof(0)*1.1],{xl:'$r\\ (\\mathrm{m})$',yl:R`$\omega=L_z/I\ (\mathrm{rad/s})$`,nx:4});p1.curve(x=>Lz/Iof(x),'#2e8b57',2,0.1,1.2);p1.dot(r,w,'#2e8b57',5);
+   if(bag){const a=phi+Math.PI/2;ctx.save();ctx.translate(cx+Rp*S*Math.cos(a),cy+Rp*S*Math.sin(a));ctx.rotate(a);ctx.fillStyle='#8a6a3a';ctx.fillRect(-10,-10,20,20);ctx.restore();}
+   arcArrow(ctx,cx,cy,Rp*S+14,-0.9,-2.2,'#2e8b57',2.5);text(ctx,R`$\omega_z$`,cx-84,cy-Rp*S-12,'#2e8b57',14);
+   circle(ctx,30,H-14,9,null,'#d7263d',2);circle(ctx,30,H-14,2.5,'#d7263d');text(ctx,T('$\\vec L$ points out of the page (counterclockwise turning): constant','$\\vec L$ sayfadan dışarı (saat yönünün tersine dönme): sabit'),46,H-14,'#d7263d',12);
+   if(vis<1)text(ctx,T('drawing slowed ×','çizim ×')+fx(1/vis,2)+T('',' yavaşlatıldı'),20,20,'#6b7a86',11.5);
+   const p1=plot(ctx,{x:380,y:34,w:240,h:115},[0,1.2],[0,Lz/Iof(0)*1.1],{xl:'$r\\ (\\mathrm{m})$',yl:R`$\omega_z=L_z/I\ (\mathrm{rad/s})$`,nx:4});p1.curve(x=>Lz/Iof(x),'#2e8b57',2,0.1,1.2);p1.dot(r,w,'#2e8b57',5);
    const p2=plot(ctx,{x:380,y:200,w:240,h:100},[0,1.2],[0,Lz*Lz/(2*Iof(0))*1.1],{xl:'$r\\ (\\mathrm{m})$',yl:R`$K=L_z^2/2I\ (\mathrm{J})$`,nx:4});p2.curve(x=>Lz*Lz/(2*Iof(x)),'#e07a1f',2,0.1,1.2);p2.dot(r,K,'#e07a1f',5);
-   ro([W(qs('I_0',I0,'kg·m²'),qs('m',mm,'kg'),qs('r',rr,'m'),qs('\\omega_0',w0,'rad/s'),...(bag?[qv('m_\\mathrm{bag}',mb,'kg'),qv('R',Rp,'m')]:[])),
+   ro([W(qs('I_0',I0,'kg·m²'),qs('m',mm,'kg'),qv('r_0',r0,'m'),qs('\\omega_0',w0,'rad/s'),qs('r',rr,'m'),...(bag?[qv('m_\\mathrm{bag}',mb,'kg'),qv('R',Rp,'m')]:[])),
     [bag?R`$I=I_0+2mr^2+m_\mathrm{bag}R^2$`:R`$I=I_0+2mr^2$`,q(I,'kg·m²')],
-    [R`$L_z=I\omega$ `+T('(conserved: no external torque about the axis)','(korunur: eksene göre dış tork yok)'),q(Lz,'kg·m²/s')],
-    [R`$\omega=\dfrac{L_z}{I}$`,q(w,'rad/s')+' = '+q(w/(2*Math.PI),'rev/s')],
-    [R`$K=\tfrac12I\omega^2=\dfrac{L_z^2}{2I}$`,q(K,'J')],
-    [T('work done by the arms','kolların yaptığı iş')+R` $W_\mathrm{arms}=\Delta K$`,q(K-K0+Kloss,'J')],
-    ...(bag?[[T('kinetic energy lost when the bag landed','torba düşünce kaybolan kinetik enerji'),q(Kloss,'J')]]:[]),
+    [R`$L_z=(I_0+2mr_0^2)\,\omega_0$ `+T('(set at the start; conserved: no external torque about the axis)','(başta belirlenir; korunur: eksene göre dış tork yok)'),q(Lz,'kg·m²/s')],
+    [R`$\omega_z=\dfrac{L_z}{I}$`,q(w,'rad/s')+' = '+q(w/(2*Math.PI),'rev/s')],
+    [R`$K=\tfrac12I\omega_z^2=\dfrac{L_z^2}{2I}$`,q(K,'J')],
+    [T('work done by the arms','kolların yaptığı iş')+(bag?R` $W_\mathrm{arms}=K-K_0+E_\mathrm{lost}$`:R` $W_\mathrm{arms}=K-K_0$`),q(K-K0+Kloss,'J')],
+    ...(bag?[[T('kinetic energy lost when the bag landed','torba düşünce kaybolan kinetik enerji')+R` $E_\mathrm{lost}$`,q(Kloss,'J')],[T('the bag falls straight down: it brings no $L_z$','torba düşey düşer: $L_z$ getirmez'),'']]:[]),
     [T('angular momentum','açısal momentum'),T('the same at every $r$','her $r$\'de aynı')]]);}};}});
 
 /* ---------- 4 · a wire is a spring ---------- */
 const MAT=[['Steel','Çelik',20e10,5.0e8],['Iron','Demir',21e10,3.0e8],['Brass','Pirinç',9.0e10,4.7e8],['Aluminum','Alüminyum',7.0e10,2.2e8]];
+/* motion of a load on an ideal tension-only wire, released from rest at y = +A below equilibrium (y measured downward).
+   Taut (dl + y >= 0): SHM about equilibrium, y = A cos(wt). If A > dl the wire goes slack at y = -dl, moving up at
+   speed v1 = A w sin(w t1); the load then flies freely, y = -dl - v1 tau + g tau^2/2, and returns after 2 v1/g.
+   Exact, piecewise: period T = 2 t1 + 2 v1/g. */
+function wireMotion(w,dl,A){if(A<=dl)return {T:2*Math.PI/w,y:t=>A*Math.cos(w*t),ymin:-A};
+ const t1=Math.acos(-dl/A)/w,v1=A*w*Math.sin(w*t1),tf=2*v1/G,T=2*t1+tf;
+ return {T,ymin:-dl-v1*v1/(2*G),y:t=>{const tt=((t%T)+T)%T;if(tt<t1)return A*Math.cos(w*tt);if(tt<t1+tf){const u=tt-t1;return -dl-v1*u+0.5*G*u*u;}return A*Math.cos(w*(T-tt));}};}
 sim({id:'wire',grp:G2,title:'4 · A wire is a spring: elasticity sets the period',tr:'4 · Tel bir yaydır: esneklik periyodu belirler',
- task:()=>T(R`Chapter 11 says a wire obeys $Y=\dfrac{F_\perp/A}{\Delta l/l_0}$. Rearranged, $F_\perp=\dfrac{YA}{l_0}\Delta l$: Hooke's law with $k=YA/l_0$. So a load hanging on a wire is a mass on a spring (Ch 14). Gravity only moves the equilibrium point down by the static stretch $\Delta l=mg/k$ (vertical SHM, Section 14.4), and the period is $T=2\pi\sqrt{m/k}=2\pi\sqrt{\Delta l/g}$: the stiffer the wire, the higher the pitch. The default is Example 11.5 (550 kg on a 2.0 m steel rod). A wire can only pull: if the amplitude exceeds $\Delta l$ it goes slack and the motion is no longer SHM.`,
-  R`Bölüm 11'e göre bir tel $Y=\dfrac{F_\perp/A}{\Delta l/l_0}$ bağıntısına uyar. Düzenlenince $F_\perp=\dfrac{YA}{l_0}\Delta l$: $k=YA/l_0$ olan Hooke yasası. Yani tele asılı bir yük, yaya bağlı bir kütledir (Bölüm 14). Yerçekimi yalnızca denge noktasını statik uzama $\Delta l=mg/k$ kadar aşağı kaydırır (düşey BHH, Kısım 14.4) ve periyot $T=2\pi\sqrt{m/k}=2\pi\sqrt{\Delta l/g}$ olur: tel ne kadar sertse ses o kadar tizdir. Başlangıç değerleri Örnek 11.5'tir (2,0 m'lik çelik çubukta 550 kg). Tel yalnızca çekebilir: genlik $\Delta l$'yi aşarsa tel gevşer ve hareket artık BHH değildir.`),
- build(box){const {L,Rt,c,ctx}=cards(box,360);let mi=0;
-  select(L,T('material (Table 11.1)','malzeme (Tablo 11.1)'),MAT.map((m_,i)=>[T(m_[0],m_[1]),i]),v=>mi=+v,0);
+ task:()=>T(R`Chapter 11 says a wire in its linear elastic region obeys $Y=\dfrac{F_\perp/A}{\Delta l/l_0}$. Rearranged, $F_\perp=\dfrac{YA}{l_0}\Delta l$: Hooke's law with $k=YA/l_0$. So a load hanging on a wire is a mass on a spring (Ch 14). Gravity only moves the equilibrium point down by the static stretch $\Delta l=mg/k$ (vertical SHM, Section 14.4), and the period is $T=2\pi\sqrt{m/k}=2\pi\sqrt{\Delta l/g}$: the stiffer the wire, the higher the frequency. The default is Example 11.5 (550 kg on a 2.0 m steel rod). Two limits: the stress is largest at the bottom of each swing, $(mg+kA_\mathrm{osc})/A$; and a wire can only pull, so if $A_\mathrm{osc}>\Delta l$ it goes slack near the top, the load flies freely for part of the cycle, and the motion is periodic but no longer SHM.`,
+  R`Bölüm 11'e göre doğrusal elastik bölgedeki bir tel $Y=\dfrac{F_\perp/A}{\Delta l/l_0}$ bağıntısına uyar. Düzenlenince $F_\perp=\dfrac{YA}{l_0}\Delta l$: $k=YA/l_0$ olan Hooke yasası. Yani tele asılı bir yük, yaya bağlı bir kütledir (Bölüm 14). Yerçekimi yalnızca denge noktasını statik uzama $\Delta l=mg/k$ kadar aşağı kaydırır (düşey BHH, Kısım 14.4) ve periyot $T=2\pi\sqrt{m/k}=2\pi\sqrt{\Delta l/g}$ olur: tel ne kadar sertse frekans o kadar yüksektir. Başlangıç değerleri Örnek 11.5'tir (2,0 m'lik çelik çubukta 550 kg). İki sınır var: gerilme her salınımın en altında en büyüktür, $(mg+kA_\mathrm{sal})/A$; tel yalnızca çekebilir, bu yüzden $A_\mathrm{sal}>\Delta l$ ise tepeye yakın gevşer, yük çevrimin bir kısmında serbest uçar ve hareket periyodik kalır ama artık BHH değildir.`),
+ predict:()=>[T('Same material, area and load, but the wire is four times as long. What happens to the frequency?','Aynı malzeme, kesit ve yük, ama tel dört kat uzun. Frekans ne olur?'),
+  T(R`It halves. $k=YA/l_0$ drops to a quarter, and $\omega=\sqrt{k/m}$ halves. Equivalently, $\Delta l$ is four times larger and $T=2\pi\sqrt{\Delta l/g}$ doubles.`,R`Yarıya iner. $k=YA/l_0$ dörtte birine düşer, $\omega=\sqrt{k/m}$ yarıya iner. Aynı şekilde $\Delta l$ dört kat büyür ve $T=2\pi\sqrt{\Delta l/g}$ iki katına çıkar.`)],
+ build(box){const {L,Rt,c,ctx}=cards(box,370);let mi=0;
+  const sel=select(L,T('material (Table 11.1)','malzeme (Tablo 11.1)'),MAT.map((m_,i)=>[T(m_[0],m_[1]),i]),v=>{mi=+v;},0);
   const mm=slider(L,T('load $m$','yük $m$'),10,3000,10,550,'kg',null,0),AA=slider(L,T('cross-section $A$','kesit $A$'),0.05,2,0.01,0.3,'cm²',null,2),
    ll=slider(L,'$l_0$',0.5,10,0.1,2,'m',null,1),am=slider(L,T('amplitude $A_\\mathrm{osc}$','genlik $A_\\mathrm{sal}$'),0.05,3,0.05,0.5,'mm',null,2);
-  buttons(L,[[T('Book values (Ex 11.5)','Kitap değerleri (Örnek 11.5)'),()=>{mm.v=550;AA.v=0.3;ll.v=2;am.v=0.5;}]]);let ph=0;const ro=readout(Rt);
-  return {step(dt){const [en,tr,Y,brk]=MAT[mi],m=mm.v,A=AA.v*1e-4,l0=ll.v,k=Y*A/l0,dl=m*G/k,w=Math.sqrt(k/m),T_=2*Math.PI/w,Ao=am.v*1e-3,slack=Ao>dl,st=m*G/A,broken=st>brk;
-   ph+=dt*2*Math.PI/1.5;const y=Ao*Math.cos(ph);
+  buttons(L,[[T('Book values (Ex 11.5, steel)','Kitap değerleri (Örnek 11.5, çelik)'),()=>{sel.v=0;mm.v=550;AA.v=0.3;ll.v=2;am.v=0.5;}]]);
+  let key='',sim_=null,tp=0;const ro=readout(Rt);
+  return {step(dt){const [en,tr,Y,brk]=MAT[mi],m=mm.v,A=AA.v*1e-4,l0=ll.v,k=Y*A/l0,dl=m*G/k,w=Math.sqrt(k/m),Ts=2*Math.PI/w,Ao=am.v*1e-3;
+   const st=m*G/A,smax=(m*G+k*Ao)/A,brokeStatic=st>brk,brokePull=!brokeStatic&&smax>brk,broken=brokeStatic||brokePull,slack=Ao>dl;
+   const isBook=mi===0&&m===550&&Math.abs(AA.v-0.3)<1e-9&&Math.abs(l0-2)<1e-9;
+   const kk=[mi,m,AA.v,l0,am.v].join();if(kk!==key){key=kk;tp=0;sim_=broken?null:wireMotion(w,dl,Ao);}
+   const Tact=sim_?sim_.T:Ts,yAt=tt=>sim_.y(tt);
+   let y=Ao;if(sim_){tp=(tp+dt*Tact/1.5)%Tact;y=yAt(tp);}
+   const ymin=sim_?sim_.ymin:-Ao; /* highest point (y is measured downward) */
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);hatch(ctx,50,8,250,14);
-   const top=22,eq=222,mag=Math.min(1e6,40/(dl*200/l0)),yp=Math.max(-60,Math.min(60,y*200/l0*mag));
-   const wx=110,sx=240,yb=eq+yp;
-   ctx.fillStyle=broken?'#d7263d':'#7d8b95';ctx.fillRect(wx-2,top,4,yb-top);ctx.fillStyle='#4a5a68';ctx.fillRect(wx-30,yb,60,40);text(ctx,'$m$',wx,yb+20,'#fff',14,'center');
-   spring(ctx,sx,top,sx,yb,'#4a5a68',12,10,2);ctx.fillStyle='#1f77b4';ctx.fillRect(sx-30,yb,60,40);text(ctx,'$m$',sx,yb+20,'#fff',14,'center');
-   text(ctx,T('wire','tel'),wx,H-56,'#17324a',13,'center');text(ctx,'≡',(wx+sx)/2,120,'#17324a',26,'center');text(ctx,R`$k=\frac{YA}{l_0}$`,sx,H-56,'#17324a',14,'center');
-   line(ctx,30,eq,290,eq,'#2e8b57',1,[4,3]);text(ctx,T('equilibrium','denge'),292,eq,'#2e8b57',11.5);line(ctx,30,eq-40,290,eq-40,'#9fb3bf',1,[2,3]);text(ctx,T('unloaded end','yüksüz uç'),292,eq-40,'#6b7a86',11.5);
-   text(ctx,T('stretch and motion drawn ×','uzama ve hareket ×')+fx(mag,2)+T(' larger; 1 cycle = 1.5 s on screen',' büyütüldü; 1 çevrim ekranda 1,5 s'),20,H-28,'#6b7a86',11.5);
-   if(slack)text(ctx,T('$A_\\mathrm{osc}>\\Delta l$: the wire goes slack','$A_\\mathrm{sal}>\\Delta l$: tel gevşer'),20,H-10,'#d7263d',12);
-   const p=plot(ctx,{x:395,y:34,w:225,h:150},[0,3*T_],[-1.4*Ao*1e3,1.4*Ao*1e3],{xl:'$t\\ (\\mathrm{s})$',yl:R`$y\ (\mathrm{mm})$`,nx:3});
-   p.curve(t=>Ao*1e3*Math.cos(w*t),'#1f77b4',2);const tn=(ph/(2*Math.PI)%3)*T_;p.dot(tn,Ao*1e3*Math.cos(w*tn),'#d7263d',5);
-   text(ctx,'$T='+fx(T_)+R`\,\mathrm{s},\ f=`+fx(1/T_)+R`\,\mathrm{Hz}$`,395,222,'#17324a',14);
-   text(ctx,broken?T('stress above the breaking stress!','gerilme kopma gerilmesinin üstünde!'):T('stress below the breaking stress','gerilme kopma gerilmesinin altında'),395,250,broken?'#d7263d':'#2e8b57',12.5);
+   /* drawing: the wire stands for l0; displacements are magnified so the whole motion fits */
+   const top=22,eq=210,Sd=60/Math.max(Ao,-ymin,dl),mag=Sd/(200/l0),yb=eq+y*Sd,ext=dl+y,wx=110,sx=240,grey='#6b7a86';
+   if(broken){ctx.fillStyle='#d7263d';ctx.fillRect(wx-2,top,4,70);line(ctx,30,H-70,290,H-70,'#17324a',2);ctx.fillStyle='#4a5a68';ctx.fillRect(wx-30,H-110,60,40);text(ctx,'$m$',wx,H-90,'#fff',14,'center');text(ctx,T('the wire breaks','tel kopar'),wx+40,110,'#d7263d',14);}
+   else{if(ext>=0){ctx.fillStyle='#7d8b95';ctx.fillRect(wx-2,top,4,yb-top);}
+     else{ctx.save();ctx.strokeStyle='#7d8b95';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(wx,top);ctx.quadraticCurveTo(wx+30,(top+yb)/2,wx,yb);ctx.stroke();ctx.restore();text(ctx,T('slack','gevşek'),wx+26,(top+yb)/2,'#d7263d',12);}
+     ctx.fillStyle='#4a5a68';ctx.fillRect(wx-30,yb,60,40);text(ctx,'$m$',wx,yb+20,'#fff',14,'center');
+     line(ctx,30,eq,290,eq,'#2e8b57',1,[4,3]);text(ctx,T('equilibrium','denge'),292,eq,'#2e8b57',11.5);line(ctx,30,eq-dl*Sd,290,eq-dl*Sd,'#9fb3bf',1,[2,3]);text(ctx,T('wire just straight','tel tam gergin'),292,eq-dl*Sd,grey,11.5);
+     text(ctx,T('motion drawn ×','hareket ×')+fx(mag,2)+T(' larger; 1 cycle = 1.5 s on screen (×',' büyütüldü; 1 çevrim ekranda 1,5 s (×')+fx(1.5/Tact,2)+T(' slower)',' yavaş)'),20,H-36,grey,11.5);}
+   if(!slack&&!broken){spring(ctx,sx,top,sx,yb,'#4a5a68',12,10,2);ctx.fillStyle='#1f77b4';ctx.fillRect(sx-30,yb,60,40);text(ctx,'$m$',sx,yb+20,'#fff',14,'center');text(ctx,'≡',(wx+sx)/2,120,'#17324a',26,'center');text(ctx,R`$k=\frac{YA}{l_0}$`,sx,H-60,'#17324a',14,'center');}
+   else if(slack&&!broken){text(ctx,T('no spring equivalent:','yay eşdeğeri yok:'),sx-40,110,grey,12);text(ctx,T('a spring could push,','yay itebilir,'),sx-40,128,grey,12);text(ctx,T('a wire cannot','tel itemez'),sx-40,146,grey,12);}
+   text(ctx,T('wire','tel'),wx,H-60,'#17324a',13,'center');
+   const msgW=brokeStatic?T('static stress above the breaking stress: the wire fails under the load','statik gerilme kopma gerilmesinin üstünde: tel yükü taşıyamaz'):brokePull?T('pulling the load down by $A_\\mathrm{osc}$ already exceeds the breaking stress','yükü $A_\\mathrm{sal}$ kadar aşağı çekmek bile kopma gerilmesini aşar'):slack?T('$A_\\mathrm{osc}>\\Delta l$: slack near the top, free flight, not SHM','$A_\\mathrm{sal}>\\Delta l$: tepede gevşer, serbest uçuş, BHH değil'):'';
+   if(msgW)text(ctx,msgW,20,H-14,'#d7263d',12);
+   if(sim_){const ylo=Math.min(-1.3*Ao,1.3*ymin)*1e3;const p=plot(ctx,{x:395,y:34,w:225,h:150},[0,3*Tact],[ylo,-ylo],{xl:'$t\\ (\\mathrm{s})$',yl:T(R`height $-y\ (\mathrm{mm})$`,R`yükseklik $-y\ (\mathrm{mm})$`),nx:3});
+     if(slack){p.curve(t_=>-Ao*1e3*Math.cos(w*t_),'#9fb3bf',1.2);line(ctx,p.X(0),p.Y(dl*1e3),p.X(3*Tact),p.Y(dl*1e3),'#d7263d',1,[4,3]);text(ctx,T('slack above','üstünde gevşek'),p.X(3*Tact),p.Y(dl*1e3)-26,'#d7263d',11,'right');}
+     p.curve(t_=>-yAt(t_)*1e3,'#1f77b4',2,0,3*Tact,300);p.dot(tp,-y*1e3,'#d7263d',5);
+     text(ctx,(slack?T('actual ','gerçek '):'')+'$T='+fx(Tact)+R`\,\mathrm{s},\ f=`+fx(1/Tact)+R`\,\mathrm{Hz}$`,395,222,'#17324a',14);if(slack)text(ctx,T('grey: the SHM a spring would give','gri: bir yayın vereceği BHH'),395,244,grey,11.5);}
+   text(ctx,T('peak stress ','en büyük gerilme ')+'$'+fx(smax)+R`\,\mathrm{Pa}$ `+(smax>brk?T('> breaking','> kopma'):T('< breaking','< kopma')),395,268,smax>brk?'#d7263d':'#2e8b57',12.5);
+   const tautOK=!slack&&!broken;
    ro([W(qv('Y',Y,'Pa'),qs('m',mm,'kg'),qv('A',A,'m²'),qs('l_0',ll,'m'),qv('A_\\mathrm{osc}',Ao,'m')),
     [R`$k=\dfrac{YA}{l_0}$ `+T('(Ch 11 → Hooke)','(Bölüm 11 → Hooke)'),q(k,'N/m')],
     [R`$\Delta l=\dfrac{mg}{k}$ `+T('(static stretch)','(statik uzama)'),q(dl*1e3,'mm')],
-    [R`$\text{stress}=\dfrac{mg}{A}$`,q(st,'Pa')+(broken?' <span style="color:#d7263d;font-weight:650">'+T('exceeds','aşıyor')+' $'+fx(brk)+R`\,\mathrm{Pa}$</span>`:' ✓')],
-    [R`$\omega=\sqrt{\dfrac km}$`,q(w,'rad/s')],[R`$f=\dfrac{\omega}{2\pi}$`,q(w/(2*Math.PI),'Hz')],
-    [R`$T=2\pi\sqrt{\dfrac mk}=2\pi\sqrt{\dfrac{\Delta l}{g}}$`,q(T_,'s')],
-    [R`$v_\mathrm{max}=\omega A_\mathrm{osc}$`,q(w*Ao,'m/s')],[R`$E=\tfrac12kA_\mathrm{osc}^2$`,q(0.5*k*Ao*Ao,'J')],
-    [T('wire stays taut? ($A_\\mathrm{osc}\\le\\Delta l$)','tel gergin kalır mı? ($A_\\mathrm{sal}\\le\\Delta l$)'),slack?'<span style="color:#d7263d;font-weight:650">'+T('no: not SHM','hayır: BHH değil')+'</span>':'✓'],
-    [T('Book (Ex 11.5, steel)','Kitap (Örnek 11.5, çelik)'),B(R`\text{stress}=1.8\times10^8\,\mathrm{Pa}`,R`\Delta l=1.8\,\mathrm{mm}`),'book']]);}};}});
+    [R`$\sigma_\mathrm{static}=\dfrac{mg}{A}$`,q(st,'Pa')+(brokeStatic?' '+RED(T('> breaking','> kopma')):'')],
+    [R`$\sigma_\mathrm{max}=\dfrac{mg+kA_\mathrm{osc}}{A}$ `+T('(bottom of the swing)','(salınımın en altı)'),q(smax,'Pa')+(smax>brk?' '+RED(T('> breaking','> kopma')):' ✓')],
+    [T('breaking stress (Table 11.3)','kopma gerilmesi (Tablo 11.3)'),q(brk,'Pa')],
+    [T('Below the breaking stress is necessary but not enough: Hooke\'s law also needs the stress below the proportional limit, which is lower (Fig. 11.19).','Kopma gerilmesinin altında olmak gerekli ama yeterli değil: Hooke yasası gerilmenin daha düşük olan orantı sınırının altında olmasını da ister (Şekil 11.19).'),'','with'],
+    [R`$\omega=\sqrt{\dfrac km}$ `+T('(ideal SHM)','(ideal BHH)'),broken?'—':q(w,'rad/s')],[R`$f=\dfrac{\omega}{2\pi}$`,broken?'—':q(w/(2*Math.PI),'Hz')],
+    [R`$T=2\pi\sqrt{\dfrac mk}=2\pi\sqrt{\dfrac{\Delta l}{g}}$`,broken?'—':q(Ts,'s')],
+    ...(slack&&sim_?[[T('actual period with the slack phase','gevşek evreyle gerçek periyot'),q(Tact,'s')]]:[]),
+    [R`$v_\mathrm{max}=\omega A_\mathrm{osc}$`,tautOK?q(w*Ao,'m/s'):T('— (not SHM)','— (BHH değil)')],[R`$E=\tfrac12kA_\mathrm{osc}^2$`,tautOK?q(0.5*k*Ao*Ao,'J'):'—'],
+    [T('wire stays taut? ($A_\\mathrm{osc}\\le\\Delta l$)','tel gergin kalır mı? ($A_\\mathrm{sal}\\le\\Delta l$)'),broken?T('— (broken)','— (koptu)'):slack?RED(T('no: not SHM','hayır: BHH değil')):'✓'],
+    [T('Book (Ex 11.5, steel, 550 kg)','Kitap (Örnek 11.5, çelik, 550 kg)')+(isBook?'':T(' — for the book values only',' — yalnızca kitap değerleri için')),B(R`\text{stress}=1.8\times10^8\,\mathrm{Pa}`,R`\Delta l=1.8\,\mathrm{mm}`),'book']]);}};}});
 
 /* ---------- 5 · one pendulum, three chapters ---------- */
 function agm(a,b){for(let i=0;i<40;i++){const a1=(a+b)/2,b1=Math.sqrt(a*b);a=a1;b=b1;if(Math.abs(a-b)<1e-15)break;}return a;}
 sim({id:'pend',grp:G2,title:'5 · One pendulum, three chapters',tr:'5 · Tek sarkaç, üç bölüm',
- task:()=>T(R`A uniform rod of length $L$ swings about a pivot a distance $d$ from its center. Chapter 9 gives its moment of inertia, $I_P=\tfrac1{12}mL^2+md^2$ (parallel-axis theorem). Chapter 10 gives the restoring torque, $\tau_z=-mgd\sin\theta$, and $\tau_z=I_P\alpha_z$. Chapter 11: hanging with its center of gravity below the pivot is a stable equilibrium. Chapter 14: for small angles $\sin\theta\approx\theta$, so the motion is SHM with $T=2\pi\sqrt{I_P/mgd}$. The mass cancels. The period is longest for $d\to0$ and shortest at $d=L/\sqrt{12}$. The dashed bob is the simple pendulum with the same period, length $L_\mathrm{eq}=I_P/md$; it moves exactly with the rod, even at large angles. Large release angles show the period growing beyond the small-angle value.`,
-  R`Boyu $L$ olan düzgün bir çubuk, merkezinden $d$ uzaklıktaki bir destek etrafında salınıyor. Bölüm 9 eylemsizlik momentini verir: $I_P=\tfrac1{12}mL^2+md^2$ (paralel eksen teoremi). Bölüm 10 geri çağırıcı torku, $\tau_z=-mgd\sin\theta$, ve $\tau_z=I_P\alpha_z$ bağıntısını verir. Bölüm 11: ağırlık merkezi desteğin altındayken asılı durmak kararlı bir dengedir. Bölüm 14: küçük açılarda $\sin\theta\approx\theta$, hareket $T=2\pi\sqrt{I_P/mgd}$ ile BHH'dir. Kütle sadeleşir. Periyot $d\to0$ için en uzun, $d=L/\sqrt{12}$'de en kısadır. Kesikli top, aynı periyodu veren basit sarkaçtır, boyu $L_\mathrm{eq}=I_P/md$; büyük açılarda bile çubukla birlikte hareket eder. Büyük bırakma açıları periyodun küçük açı değerinin ötesine uzadığını gösterir.`),
+ task:()=>T(R`A uniform rod of length $L$ swings about a pivot a distance $d$ from its center of gravity (cg). Chapter 9 gives its moment of inertia, $I_P=\tfrac1{12}mL^2+md^2$ (parallel-axis theorem). Chapter 10 gives the restoring torque, $\tau_z=-mgd\sin\theta$, and $\tau_z=I_P\alpha_z$. Chapter 11: hanging with its cg below the pivot is a stable equilibrium. Chapter 14: for small angles $\sin\theta\approx\theta$, so the motion is SHM with $T_0=2\pi\sqrt{I_P/mgd}$. The mass cancels. The period is longest for $d\to0$ and shortest at $d=L/\sqrt{12}$. The dashed bob is the simple pendulum with the same equation of motion, length $L_\mathrm{eq}=I_P/md$; it moves exactly with the rod, even at large angles. At large release angles the true period is longer than $T_0$ by the same factor for every $d$ (dashed red curve).`,
+  R`Boyu $L$ olan düzgün bir çubuk, ağırlık merkezinden (am) $d$ uzaklıktaki bir destek etrafında salınıyor. Bölüm 9 eylemsizlik momentini verir: $I_P=\tfrac1{12}mL^2+md^2$ (paralel eksen teoremi). Bölüm 10 geri çağırıcı torku, $\tau_z=-mgd\sin\theta$, ve $\tau_z=I_P\alpha_z$ bağıntısını verir. Bölüm 11: am desteğin altındayken asılı durmak kararlı bir dengedir. Bölüm 14: küçük açılarda $\sin\theta\approx\theta$, hareket $T_0=2\pi\sqrt{I_P/mgd}$ ile BHH'dir. Kütle sadeleşir. Periyot $d\to0$ için en uzun, $d=L/\sqrt{12}$'de en kısadır. Kesikli top, aynı hareket denklemine sahip basit sarkaçtır, boyu $L_\mathrm{eq}=I_P/md$; büyük açılarda bile çubukla birlikte hareket eder. Büyük bırakma açılarında gerçek periyot, her $d$ için aynı oranda $T_0$'dan uzundur (kesikli kırmızı eğri).`),
+ predict:()=>[T('Does the mass of a uniform rod pendulum change its period?','Düzgün bir çubuk sarkacın kütlesi periyodunu değiştirir mi?'),
+  T(R`No. Both the restoring torque $mgd\sin\theta$ and $I_P=m\left(\tfrac{L^2}{12}+d^2\right)$ are proportional to $m$, so $m$ cancels. Only $L$, $d$ and the release angle matter.`,R`Hayır. Hem geri çağırıcı tork $mgd\sin\theta$ hem $I_P=m\left(\tfrac{L^2}{12}+d^2\right)$ $m$ ile orantılıdır; $m$ sadeleşir. Yalnızca $L$, $d$ ve bırakma açısı önemlidir.`)],
  build(box){const {L,Rt,c,ctx}=cards(box,380);let dEx=null;
   const LL=slider(L,T('rod length $L$','çubuk boyu $L$'),0.2,2,0.01,1,'m',null,2),dd=slider(L,T('pivot offset $d/L$','destek uzaklığı $d/L$'),0.02,0.5,0.005,0.5,'',()=>dEx=null,3),aa=slider(L,T('release angle $\\Theta$','bırakma açısı $\\Theta$'),2,170,1,20,'°',null,0);
   let th,w;const rs=()=>{th=aa.v*DEG;w=0;};rs();[LL,dd,aa].forEach(s=>s.el.addEventListener('input',rs));
   buttons(L,[[T('hung from its end (Ex 14.9)','ucundan asılı (Örnek 14.9)'),()=>{dd.v=0.5;dEx=null;rs();}],[T('fastest: $d=L/\\sqrt{12}$','en hızlı: $d=L/\\sqrt{12}$'),()=>{dd.v=1/Math.sqrt(12);dEx=1/Math.sqrt(12);rs();}],[T('↺ release again','↺ yeniden bırak'),rs]]);
   const ro=readout(Rt);
   return {step(dt){const Lr=LL.v,u=dEx??dd.v,d=u*Lr,Im=Lr*Lr/12+d*d,kk=G*d/Im,Th=aa.v*DEG;
-   const n=20,h=dt/n;for(let i=0;i<n;i++){const a1=-kk*Math.sin(th);const wm=w+a1*h/2;const thm=th+w*h/2;const a2=-kk*Math.sin(thm);th+=wm*h;w+=a2*h;}
-   const T0=2*Math.PI/Math.sqrt(kk),Tex=T0/agm(1,Math.cos(Th/2)),Leq=Im/d,E0=G*d*(1-Math.cos(Th)),Kn=0.5*Im*w*w,Un=G*d*(1-Math.cos(th));
-   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const Rr_=d+Lr/2,up=Math.max(0,-Math.cos(Th)),S=Math.min(600,250/(Rr_*(1+up)),165/(Rr_*Math.sin(Math.min(Th,Math.PI/2)))),px=175,py=30+Rr_*S*up,ux=Math.sin(th),uy=Math.cos(th);
-   ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle='#c3d0d7';ctx.beginPath();ctx.arc(px,py,(d+Lr/2)*S,Math.PI/2-Th,Math.PI/2+Th);ctx.stroke();ctx.restore();
-   line(ctx,px,py,px,py+(d+Lr/2)*S+10,'#e3eaee',1);
+   const n=20,h=dt/n;for(let i=0;i<n;i++){const wm=w-kk*Math.sin(th)*h/2,thm=th+w*h/2;th+=wm*h;w+=-kk*Math.sin(thm)*h;}
+   const T0=2*Math.PI/Math.sqrt(kk),fac=1/agm(1,Math.cos(Th/2)),Tex=T0*fac,Leq=Im/d,E0=G*d*(1-Math.cos(Th)),Kn=0.5*Im*w*w,Un=G*d*(1-Math.cos(th));
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const Rr_=d+Lr/2,up=Math.max(0,-Math.cos(Th)),sx_=Math.sin(Math.min(Th,Math.PI/2));
+   const S=Math.min(600,250/(Rr_*(1+up)),165/(Rr_*sx_)),px=175,py=30+Rr_*S*up,ux=Math.sin(th),uy=Math.cos(th);
+   ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle='#c3d0d7';ctx.beginPath();ctx.arc(px,py,Rr_*S,Math.PI/2-Th,Math.PI/2+Th);ctx.stroke();ctx.restore();
+   line(ctx,px,py,px,py+Rr_*S+10,'#e3eaee',1);
    const cmx=px+d*S*ux,cmy=py+d*S*uy;ctx.save();ctx.lineCap='round';line(ctx,cmx-Lr/2*S*ux,cmy-Lr/2*S*uy,cmx+Lr/2*S*ux,cmy+Lr/2*S*uy,'#c9a46a',12);ctx.restore();
-   circle(ctx,px,py,6,'#17324a');circle(ctx,cmx,cmy,5,'#d7263d','#fff');text(ctx,'cm',cmx+9,cmy-2,'#d7263d',12);
-   if(Leq*S<330){line(ctx,px,py,px+Leq*S*ux,py+Leq*S*uy,'#6b4bb7',1,[4,4]);circle(ctx,px+Leq*S*ux,py+Leq*S*uy,7,null,'#6b4bb7',2);}
-   else text(ctx,T('equivalent simple pendulum ($L_\\mathrm{eq}=','eşdeğer basit sarkaç ($L_\\mathrm{eq}=')+fx(Leq)+R`\,\mathrm{m}$) `+T('is off the drawing','çizimin dışında'),20,H-30,'#6b4bb7',11.5);
-   text(ctx,T('dashed: simple pendulum of length $L_\\mathrm{eq}$','kesikli: $L_\\mathrm{eq}$ boylu basit sarkaç'),20,H-12,'#6b4bb7',11.5);
-   const Tm=2*Math.PI*Math.sqrt((1/12+1/12)/(G*0.2887)*Lr),T02=2*Math.PI*Math.sqrt((Lr*Lr/12+(0.02*Lr)**2)/(G*0.02*Lr)),ymax=Math.min(T02,3*Tm)*1.08;
-   const p=plot(ctx,{x:380,y:34,w:240,h:170},[0,0.5],[0,Math.max(ymax,Tex*1.08)],{xl:'$d/L$',yl:R`$T\ (\mathrm{s})$`,nx:5});
-   p.curve(x=>2*Math.PI*Math.sqrt((Lr*Lr/12+(x*Lr)**2)/(G*x*Lr)),'#1f77b4',2,0.02,0.5);line(ctx,p.X(1/Math.sqrt(12)),p.Y(0),p.X(1/Math.sqrt(12)),p.Y(Tm),'#9fb3bf',1,[3,3]);
+   circle(ctx,px,py,6,'#17324a');circle(ctx,cmx,cmy,5,'#d7263d','#fff');text(ctx,T('cg','am'),cmx+9,cmy-2,'#d7263d',12);
+   /* the equivalent simple pendulum is drawn only if its whole swing stays inside the drawing */
+   const fits=Leq*S*sx_<=165&&py+Leq*S<=H-40&&py-Leq*S*up>=8;
+   if(fits){line(ctx,px,py,px+Leq*S*ux,py+Leq*S*uy,'#6b4bb7',1,[4,4]);circle(ctx,px+Leq*S*ux,py+Leq*S*uy,7,null,'#6b4bb7',2);text(ctx,T('dashed: simple pendulum of length $L_\\mathrm{eq}$','kesikli: $L_\\mathrm{eq}$ boylu basit sarkaç'),20,H-12,'#6b4bb7',11.5);}
+   else text(ctx,T('equivalent simple pendulum, $L_\\mathrm{eq}=','eşdeğer basit sarkaç, $L_\\mathrm{eq}=')+fx(Leq)+R`\,\mathrm{m}$: `+T('too long to draw here','burada çizmek için çok uzun'),20,H-12,'#6b4bb7',11.5);
+   const Tc=x=>2*Math.PI*Math.sqrt((Lr*Lr/12+(x*Lr)**2)/(G*x*Lr)),Tm=Tc(1/Math.sqrt(12)),ymax=Math.max(Math.min(Tc(0.02),3*Tm),Tex)*1.08;
+   const p=plot(ctx,{x:380,y:34,w:240,h:170},[0,0.5],[0,ymax],{xl:'$d/L$',yl:R`$T\ (\mathrm{s})$`,nx:5});
+   p.curve(Tc,'#1f77b4',2,0.02,0.5);if(Th>10*DEG){ctx.save();ctx.setLineDash([5,4]);p.curve(x=>Tc(x)*fac,'#d7263d',1.5,0.02,0.5);ctx.restore();}
+   line(ctx,p.X(1/Math.sqrt(12)),p.Y(0),p.X(1/Math.sqrt(12)),p.Y(Tm),'#9fb3bf',1,[3,3]);
    text(ctx,'$0.289$',p.X(1/Math.sqrt(12)),p.Y(0)-10,'#6b7a86',11,'center');if(Th>10*DEG)p.dot(u,Tex,'#d7263d',5);p.dot(u,T0,'#1f77b4',4);
    text(ctx,R`$T_0$ `+T('small angle','küçük açı'),400,240,'#1f77b4',12);if(Th>10*DEG)text(ctx,T('exact at $\\Theta$','$\\Theta$\'da tam'),520,240,'#d7263d',12);
-   bar(ctx,400,262,40,72,E0>0?Kn/E0:0,'#e07a1f','$K$');bar(ctx,470,262,40,72,E0>0?Un/E0:0,'#1f77b4','$U$');text(ctx,T('$K+U$ constant','$K+U$ sabit'),525,298,'#17324a',12.5);
-   ro([W(qs('L',LL,'m'),qv('d',d,'m'),qs('\\Theta',aa,'°')),
-    [R`$I_\mathrm{cm}=\tfrac1{12}mL^2$ (Ch 9) `+T('per unit mass','birim kütle başına'),q(Lr*Lr/12,'m²')+R` $\times\,m$`],
+   bar(ctx,400,262,40,72,E0>0?Kn/E0:0,'#e07a1f','$K$');bar(ctx,470,262,40,72,E0>0?Un/E0:0,'#1f77b4','$U$');
+   text(ctx,'$K+U=$',525,290,'#17324a',12.5);text(ctx,(E0>0?(100*(Kn+Un)/E0).toFixed(3):'100')+' %',525,308,'#17324a',12.5);text(ctx,T('of the start','başlangıcın'),525,326,'#6b7a86',11);
+   ro([W(qs('L',LL,'m'),qv('d',d,'m',dEx===null?3:5),qs('\\Theta',aa,'°')),
+    ...(dEx!==null?[[T('"fastest" uses the exact $d/L=1/\\sqrt{12}=0.28868$; the slider shows it rounded','"en hızlı" tam $d/L=1/\\sqrt{12}=0{,}28868$ değerini kullanır; kaydırıcı yuvarlar'),'','with']]:[]),
+    [R`$I_\mathrm{cm}=\tfrac1{12}mL^2$ (Ch 9)`,q(Lr*Lr/12,'m²')+R` $\times\,m$`],
     [R`$I_P=I_\mathrm{cm}+md^2$ `+T('(parallel axis, Ch 9)','(paralel eksen, Bölüm 9)'),q(Im,'m²')+R` $\times\,m$`],
     [R`$\tau_z=-mgd\sin\theta=I_P\alpha_z$ (Ch 10)`,''],
     [R`$\sin\theta\approx\theta\Rightarrow\omega=\sqrt{\dfrac{mgd}{I_P}}$ (Ch 14)`,q(Math.sqrt(kk),'rad/s')],
-    [R`$T_0=2\pi\sqrt{\dfrac{I_P}{mgd}}$`,q(T0,'s')],
-    [R`$L_\mathrm{eq}=\dfrac{I_P}{md}$ `+T('(same period)','(aynı periyot)'),q(Leq,'m')],
-    [T('exact period at $\\Theta$','$\\Theta$\'da tam periyot'),q(Tex,'s')+' (+'+fx((Tex/T0-1)*100,2)+R`$\,\%$)`],
+    [R`$T_0=2\pi\sqrt{\dfrac{I_P}{mgd}}$ `+T('(small angles)','(küçük açılar)'),q(T0,'s')],
+    [R`$L_\mathrm{eq}=\dfrac{I_P}{md}$ `+T('(same motion)','(aynı hareket)'),q(Leq,'m')],
+    [T('exact period at $\\Theta$','$\\Theta$\'da tam periyot')+R` $T=T_0/\mathrm{AGM}(1,\cos\tfrac\Theta2)$`,q(Tex,'s')+' $(+'+fx((Tex/T0-1)*100,3)+R`\,\%)$`],
     [T('equilibrium (Ch 11)','denge (Bölüm 11)'),T('stable: the cg hangs below the pivot','kararlı: ağırlık merkezi desteğin altında')],
-    [T('Ex 14.9: rod hung from its end, $d=L/2$','Örnek 14.9: ucundan asılı çubuk, $d=L/2$'),B(R`T=2\pi\sqrt{\dfrac{2L}{3g}}=`+fx(2*Math.PI*Math.sqrt(2*Lr/(3*G)))+R`\,\mathrm{s}`),'book']]);}};}});
+    [T('Ex 14.9: rod hung from its end, $d=L/2$, small angles','Örnek 14.9: ucundan asılı çubuk, $d=L/2$, küçük açılar'),B(R`T=2\pi\sqrt{\dfrac{2L}{3g}}=`+fx(2*Math.PI*Math.sqrt(2*Lr/(3*G)))+R`\,\mathrm{s}`),'book']]);}};}});
 /*@APP@*/
 </script>
 </body>

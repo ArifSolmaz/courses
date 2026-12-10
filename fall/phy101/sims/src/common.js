@@ -32,9 +32,10 @@ function makeCanvas(parent,h=360){
   return [c,ctx];
 }
 /* label: text with $…$; unit: shown after the value */
+let SLID=0;
 function slider(parent,label,min,max,step,val,unit,cb,dec){
   const d=el('div',{class:'ctrl'});
-  const l=el('label',{},md(label));const r=el('input',{type:'range',min,max,step,value:val});const o=el('output');
+  const id='s'+(++SLID);const l=el('label',{for:id},md(label));const r=el('input',{type:'range',min,max,step,value:val,id});const o=el('output');
   const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
