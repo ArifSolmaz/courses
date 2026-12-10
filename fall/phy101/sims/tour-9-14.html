@@ -333,11 +333,17 @@ sim({id:'roll',grp:G1,title:'1 · Rolling race: the linear–rotational dictiona
    if(run){t+=dt*sl.v;if(t>=tf(1)){t=tf(1);run=false;}}
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
    /* incline: 290 px along the slope stands for the true length h/sin(beta) */
-   const cb=Math.cos(b),sb=Math.sin(b),rpT=Math.max(5,Math.min(40,Rr*290/Ls)),ox=34,oy=292,Lp=Math.min(290,(oy-34-rpT*(1+cb))/sb),tx=ox,ty=oy-Lp*sb,pxm=Lp/Ls; /* incline shortened if needed so the body never leaves the drawing */
+   const cb=Math.cos(b),sb=Math.sin(b),C=SH[si][2],blk=C===0;
+   /* fit the incline and the body's whole path (it moves in a straight line, so its two end positions bound it) inside
+      left 4, right 340 (race panel starts at 350), top 34, bottom 312 (energy bar at 318); a rotated square reaches rp(cos b + sin b) */
+   let Lp=290,ox=34,oy=292,rp=5,ex_=5;for(let k=0;k<60;k++){rp=blk?12:Math.max(5,Math.min(40,Rr*Lp/Ls));ex_=blk?rp*(cb+sb):rp;
+    oy=Math.min(292,312-(ex_-cb*rp));ox=Math.max(34,4+ex_-sb*rp);
+    const top=oy-Lp*sb-cb*rp-ex_,right=Math.max(ox+Lp*cb+sb*rp+ex_,ox+Lp*cb+20);if(top>=34&&right<=340)break;Lp*=0.95;}
+   const tx=ox,ty=oy-Lp*sb,pxm=Lp/Ls;
    ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(tx,ty);ctx.lineTo(ox+Lp*cb,oy);ctx.closePath();ctx.fill();line(ctx,tx,ty,ox+Lp*cb,oy,'#17324a',2);line(ctx,ox-10,oy,ox+Lp*cb+20,oy,'#17324a',1.5);
    line(ctx,ox-8,ty,ox-8,oy,'#4a5a68',1,[4,3]);text(ctx,'$h$',ox-22,(ty+oy)/2,'#4a5a68',13);text(ctx,R`$\beta$`,ox+Lp*cb-34,oy-9,'#4a5a68',13);
    /* the body: radius to the incline's scale when that fits; the contact point travels the true distance s; the spoke turns through the true angle s/R */
-   const C=SH[si][2],col=SH[si][3],rTrue=Rr*pxm,rp=Math.max(5,Math.min(40,rTrue)),toScale=Math.abs(rp-rTrue)<1e-9,s=sOf(C),sp=s*pxm,nx=sb,ny=-cb,bx=tx+cb*sp+nx*rp,by=ty+sb*sp+ny*rp;
+   const col=SH[si][3],rTrue=Rr*pxm,toScale=Math.abs(rp-rTrue)<1e-9,s=sOf(C),sp=s*pxm,nx=sb,ny=-cb,bx=tx+cb*sp+nx*rp,by=ty+sb*sp+ny*rp;
    drawBody(ctx,si,bx,by,rp,C?s/Rr:0,col,b);
    text(ctx,C===0?T('block: no rotation','blok: dönmez'):Rr>0.5*Ls?T('schematic: $R$ is comparable to the ramp length','şematik: $R$ rampa boyuyla karşılaştırılabilir'):toScale?T('drawn to scale; the spoke turns through $s/R$','ölçekli çizim; çubuk $s/R$ kadar döner'):T('radius not to scale; the spoke turns through the true $s/R$','yarıçap ölçekli değil; çubuk gerçek $s/R$ kadar döner'),20,20,'#6b7a86',11.5);
    /* energy of the chosen body */
@@ -392,13 +398,13 @@ sim({id:'lever',grp:G1,title:'2 · Torque on a beam: does it turn or balance?',t
    ctx.save();ctx.translate(Px,Py);ctx.rotate(-th);ctx.fillStyle='#c9a46a';ctx.fillRect(-p*S,-10,LB*S,10);ctx.strokeStyle='#8a6a3a';ctx.lineWidth=1;ctx.strokeRect(-p*S,-10,LB*S,10);
    const s1=12+3*Math.sqrt(m1.v),s2=12+3*Math.sqrt(m2.v),stack=m1.v>0&&m2.v>0&&Math.abs(X1-X2)*S<(s1+s2)/2; /* loads on top of each other: draw m2 stacked on m1 */
    const box_=(x,m,s_,col,lab,lift)=>{if(m<=0)return;ctx.fillStyle=col;ctx.fillRect((x-p)*S-s_/2,-10-lift-s_,s_,s_);text(ctx,lab,(x-p)*S,-10-lift-s_/2,'#fff',12,'center');};
-   box_(X1,m1.v,s1,'#1f77b4','$m_1$',0);box_(stack?X1:X2,m2.v,s2,'#2e8b57','$m_2$',stack?s1:0);ctx.restore();
+   box_(X1,m1.v,s1,'#1f77b4','$m_1$',0);box_(X2,m2.v,s2,'#2e8b57','$m_2$',stack?s1:0);ctx.restore(); /* when they overlap, m2 is drawn lifted above m1 but still at its own x2 */
    circle(ctx,Px,Py,4,'#17324a');
    /* forces: one scale for every arrow (px per newton), chosen so that every arrow stays inside the drawing */
    const Wt=(M+m1.v+m2.v)*g,lEnd=th>0?p:LB-p,nG=landed?Math.abs(tau)/lEnd:0,nH=bal?Wt:landed?Wt-nG:0;
-   const ws=[[X1,stack?(m1.v+m2.v)*g:m1.v*g,'#1f77b4',stack?'$(m_1+m_2)g$':'$m_1g$'],...(stack?[]:[[X2,m2.v*g,'#2e8b57','$m_2g$']]),[LB/2,M*g,'#a0522d','$Mg$']].filter(w_=>w_[1]>0).map(w_=>{const [sx,sy]=toS((w_[0]-p)*S,-5);return [...w_,sx,sy];});
+   const ws=[[X1,m1.v*g,'#1f77b4','$m_1g$'],[X2,m2.v*g,'#2e8b57','$m_2g$'],[LB/2,M*g,'#a0522d','$Mg$']].filter(w_=>w_[1]>0).map(w_=>{const [sx,sy]=toS((w_[0]-p)*S,-5);return [...w_,sx,sy];});
    let fs=Math.min(0.09,140/Wt);ws.forEach(w_=>{fs=Math.min(fs,(H-26-w_[5])/w_[1]);});if(nH)fs=Math.min(fs,(Py-48)/Math.abs(nH));if(nG)fs=Math.min(fs,(gy-60)/nG);
-   ws.forEach(([x,F,col,lab,sx,sy])=>{circle(ctx,sx,sy,2.5,col);arrow(ctx,sx,sy,sx,sy+F*fs,col,2);text(ctx,lab,sx+(Math.abs(x-p)<0.3&&lab==='$Mg$'?-6:5),sy+F*fs-4,col,12,Math.abs(x-p)<0.3&&lab==='$Mg$'?'right':'left');});
+   ws.forEach(([x,F,col,lab,sx,sy])=>{const lft=(Math.abs(x-p)<0.3&&lab==='$Mg$')||(stack&&lab==='$m_1g$'&&X1<=X2)||(stack&&lab==='$m_2g$'&&X2<X1);circle(ctx,sx,sy,2.5,col);arrow(ctx,sx,sy,sx,sy+F*fs,col,2);text(ctx,lab,sx+(lft?-6:5),sy+F*fs-4,col,12,lft?'right':'left');}); /* every weight at its own point, so the drawing's torques match the numbers */
    if(nH){const up_=nH>0;arrow(ctx,Px,Py,Px,Py-nH*fs,'#6b4bb7',2.5);text(ctx,landed?T('hinge','menteşe'):'$n$',Px+8,Py-Math.abs(nH)*fs*0.7*(up_?1:-1),'#6b4bb7',13);}
    if(landed){const ex_=th>0?Px-p*S*Math.cos(th):Px+(LB-p)*S*Math.cos(th);arrow(ctx,ex_,gy,ex_,gy-nG*fs,'#c77d00',2.5);text(ctx,T('ground','zemin'),ex_+6,gy-nG*fs-8,'#c77d00',12.5);}
    if(!bal&&!landed&&Iok)arcArrow(ctx,Px,Py,34,tau>0?-Math.PI*0.2:-Math.PI*0.8,tau>0?-Math.PI*0.8:-Math.PI*0.2,'#d7263d',2.5);
@@ -406,7 +412,7 @@ sim({id:'lever',grp:G1,title:'2 · Torque on a beam: does it turn or balance?',t
      :landed?T('on the ground: the ground pushes up too, so it is in equilibrium again','yerde: zemin de yukarı itiyor, yeniden dengede')
      :T('$\\Sigma\\tau_z\\neq0$: it turns with $\\alpha_z=\\Sigma\\tau_z/I_P$ (Ch 10)','$\\Sigma\\tau_z\\neq0$: $\\alpha_z=\\Sigma\\tau_z/I_P$ ile döner (Bölüm 10)');
    text(ctx,head,20,20,bal?'#2e8b57':landed?'#6b7a86':'#d7263d',14);
-   if(msg)text(ctx,msg,20,44,'#c77d00',12.5);text(ctx,bal?T('force arrows drawn to one scale; loads are point masses on the beam','kuvvet okları tek ölçekte; yükler kiriş üzerinde noktasal kütle'):T('torque diagram: the hinge force is not drawn because its torque about the pivot is zero, not because it is zero','tork diyagramı: menteşe kuvveti çizilmedi çünkü desteğe göre torku sıfırdır; kendisi sıfır değildir'),20,H-12,'#6b7a86',11.5);
+   if(msg)text(ctx,msg,20,44,'#c77d00',12.5);text(ctx,bal?T('force arrows drawn to one scale; loads are point masses on the beam','kuvvet okları tek ölçekte; yükler kiriş üzerinde noktasal kütle'):landed?T('all forces drawn to one scale: weights, the ground\'s push and the hinge force','tüm kuvvetler tek ölçekte: ağırlıklar, zeminin itmesi ve menteşe kuvveti'):T('torque diagram: the hinge force is not drawn because its torque about the pivot is zero, not because it is zero','tork diyagramı: menteşe kuvveti çizilmedi çünkü desteğe göre torku sıfırdır; kendisi sıfır değildir'),20,H-12,'#6b7a86',11.5);
    const moving=run||th!==0;
    ro([W(qs('M',MM,'kg'),qv('L',LB,'m'),qs('p',pp,'m'),qs('m_1',m1,'kg'),qs('x_1',x1,'m'),qs('m_2',m2,'kg'),qv('x_2',X2,'m',x2Ex===null?3:6),qv('g',g,'m/s²')),
     ...(x2Ex!==null?[[T('"balance" uses the exact $x_2$; the slider shows it rounded to $0.01\\ \\mathrm{m}$. Set by hand, a $0.01\\ \\mathrm{m}$ step leaves a small net torque.','"dengele" tam $x_2$ değerini kullanır; kaydırıcı onu $0{,}01\\ \\mathrm{m}$\'ye yuvarlar. Elle ayarlanınca $0{,}01\\ \\mathrm{m}$\'lik adım küçük bir net tork bırakır.'),'','with']]:[]),
