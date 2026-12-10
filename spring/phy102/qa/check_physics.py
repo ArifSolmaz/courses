@@ -140,6 +140,239 @@ TESTS={"rc-charge-discharge":test_rc,"rlc-resonance":test_rlc,"two-parallel-wire
        "snell-tir-fiber":test_snell,"thin-film":test_film,"two-source-interference":test_interference,
        "slits-gratings":test_slits,"predict-verify":test_capstone}
 
+# Additional reference models. Constants agree with rounded textbook SI values.
+K=8.9875517923e9
+EPS=8.8541878128e-12
+MU=4e-7*math.pi
+Q_E=1.602176634e-19
+C_LIGHT=299792458
+
+def test_balls(p):
+    for q1,q2,L in itertools.product([-1e-6,0,1e-6,3e-6],[-1e-6,1e-6],[.3,.7]):
+        m=model(p,dict(q1=q1,q2=q2,m=.02,L=L,g=9.81))
+        th=m["thetaRad"]
+        check("balls vertical balance",m["T"]*math.cos(th),.02*9.81)
+        check("balls separation",m["r"],2*L*math.sin(th))
+        check("balls Coulomb force",m["Fe"],K*abs(q1*q2)/m["r"]**2,rel=1e-3)
+        sign=1 if q1*q2>0 else -1
+        check("balls horizontal balance",m["T"]*math.sin(th),sign*m["Fe"]+m["N"],rel=1e-7)
+
+def test_point(p):
+    for q1,q2,x,y in itertools.product([-2e-6,0,3e-6],[-1e-6,2e-6],[-.2,0,.2],[.1,.5]):
+        d=.3
+        m=model(p,dict(q1=q1,q2=q2,sep=d,x=x,y=y))
+        ex=ey=0
+        for q,xc in [(q1,-d/2),(q2,d/2)]:
+            z=complex(x-xc,y)
+            field=K*q*z/abs(z)**3
+            ex+=field.real;ey+=field.imag
+        check("point Ex",m["Ex"],ex,rel=1e-3,abs_tol=1e-6)
+        check("point Ey",m["Ey"],ey,rel=1e-3,abs_tol=1e-6)
+    truth("charge singularity flagged",model(p,dict(q1=1e-6,q2=0,sep=.2,x=-.1,y=0))["singular"])
+
+def test_rod_ring(p):
+    for mode,q,size,factor in itertools.product(["rod","ring"],[-1e-6,1e-6],[.05,.2],[.75,2,10]):
+        x=size*factor
+        m=model(p,dict(mode=mode,Q=q,size=size,x=x))
+        if mode=="ring": ref=K*q*x/(x*x+size*size)**1.5
+        else: ref=K*q/size*(1/(x-size/2)-1/(x+size/2))
+        check("rod/ring exact field",m["E_exact"],ref,rel=1e-3)
+        check("point approximation",m["E_point"],K*q/x**2,rel=1e-3)
+
+def test_flux(p):
+    for shape,r,cx in itertools.product(["sphere","box"],[.1,.4],[0,.15]):
+        qs=[1e-9,-2e-9,4e-9]
+        m=model(p,dict(shape=shape,radius=r,cx=cx,q1=qs[0],q2=qs[1],q3=qs[2]))
+        q=sum(q for x,q in zip([-.3,0,.3],qs) if abs(x-cx)<r)
+        check("enclosed charge",m["qEnc"],q,abs_tol=1e-18)
+        check("Gauss flux",m["flux"],q/EPS,rel=1e-3)
+        check("surface integral",m["fluxIntegral"],q/EPS,rel=.02,abs_tol=2)
+    truth("Gauss boundary flagged",model(p,dict(shape="sphere",radius=.3,cx=0,q1=1e-9,q2=0,q3=0))["boundary"])
+
+def test_profiles(p):
+    for geom,r in itertools.product(["insulating_sphere","conducting_shell","coax_cylinder","parallel_plates"],[.02,.07,.15,.3]):
+        a,b,Q=.05,.2,1e-9
+        m=model(p,dict(geometry=geom,Q=Q,R1=a,R2=b,r=r))
+        if geom=="insulating_sphere": ref=K*Q*r/a**3 if r<a else K*Q/r**2
+        elif geom=="conducting_shell": ref=0 if r<b else K*Q/r**2
+        elif geom=="coax_cylinder": ref=Q/(2*math.pi*EPS*r) if a<r<b else 0
+        else: ref=Q/EPS if 0<r<a else 0
+        check("Gauss field profile",m["E"],ref,rel=1e-3)
+    truth("coax boundary flagged",model(p,dict(geometry="coax_cylinder",Q=1e-9,R1=.05,R2=.2,r=.05))["boundary"])
+
+def test_potential(p):
+    for q1,q2 in itertools.product([-1e-6,2e-6],[-2e-6,0,3e-6]):
+        d=.2; a=complex(.03,.1); b=complex(.2,.3)
+        m=model(p,dict(q1=q1,q2=q2,sep=d,xA=a.real,yA=a.imag,xB=b.real,yB=b.imag,qTest=2e-9))
+        v=lambda z: K*(q1/abs(z+d/2)+q2/abs(z-d/2))
+        check("potential A",m["VA"],v(a),rel=1e-3)
+        check("potential B",m["VB"],v(b),rel=1e-3)
+        check("potential difference",m["dV"],v(b)-v(a),rel=1e-3)
+        check("potential energy change",m["workAB"],2e-9*(v(b)-v(a)),rel=1e-3)
+
+def test_accelerator(p):
+    for particle,mass in [("electron",9.1093837e-31),("proton",1.6726219e-27)]:
+        for V,d in itertools.product([10,1000,10000],[.01,.1]):
+            m=model(p,dict(particle=particle,V=V,d=d,frac=.25))
+            speed=math.sqrt(2*Q_E*V/mass)
+            check("accelerator energy",m["KE_J"],Q_E*V,rel=1e-3,abs_tol=1e-25)
+            check("accelerator speed",m["speed"],speed,rel=1e-3)
+            check("accelerator transit",m["tTransit"],2*d/speed,rel=1e-3,abs_tol=1e-15)
+            check("accelerator intermediate speed",m["vAtX"],speed/2,rel=1e-3)
+
+def test_plate_cap(p):
+    for mode,k,f in itertools.product(["constQ","constV"],[1,2,5],[0,.3,1]):
+        A,d,V=.02,.001,100
+        m=model(p,dict(mode=mode,kappa=k,f=f,A=A,d=d,V0=V))
+        c0=EPS*A/d;cap=EPS*A*(1-f)/d+k*EPS*A*f/d
+        v=V if mode=="constV" else c0*V/cap
+        check("dielectric capacitance",m["C"],cap,rel=1e-3,abs_tol=1e-18)
+        check("dielectric voltage",m["V"],v,rel=1e-3)
+        check("dielectric energy",m["U"],cap*v*v/2,rel=1e-3,abs_tol=1e-15)
+
+def test_capnetwork(p):
+    for top,c1,c2,c3 in itertools.product(["series","parallel","mixed"],[1e-6,5e-6],[2e-6,8e-6],[3e-6,9e-6]):
+        m=model(p,dict(topology=top,C1=c1,C2=c2,C3=c3,V=12))
+        ceq=1/(1/c1+1/c2+1/c3) if top=="series" else c1+c2+c3 if top=="parallel" else 1/(1/c1+1/(c2+c3))
+        check("network equivalent C",m["Ceq"],ceq)
+        check("network energy",m["Utot"],sum(m["U"+str(i)] for i in range(1,4)))
+        check("network charge",m["Qtot"],ceq*12)
+
+def test_kirchhoff(p):
+    for e1,e2,r1,r2,r3 in itertools.product([0,12],[0,8],[2,6],[3,9],[4,12]):
+        m=model(p,dict(E1=e1,E2=e2,R1=r1,R2=r2,R3=r3))
+        i1,i2,i3=m["I1"],m["I2"],m["I3"]
+        check("KCL",i1+i2-i3,0)
+        check("KVL 1",e1-i1*r1-i3*r3,0)
+        check("KVL 2",e2-i2*r2-i3*r3,0)
+        check("DC power conservation",e1*i1+e2*i2,i1*i1*r1+i2*i2*r2+i3*i3*r3)
+
+def test_battery(p):
+    for E,r,load in itertools.product([0,12,24],[.1,2],[0,.1,2,100]):
+        m=model(p,dict(emf=E,rInt=r,rLoad=load))
+        i=E/(r+load)
+        check("battery current",m["I"],i)
+        check("battery terminal",m["Vterm"],E-i*r)
+        check("battery power",m["Pload"]+m["Pint"],E*i)
+        truth("battery max power bound",m["Pload"]<=m["Pmax"]+1e-12)
+
+def test_divider(p):
+    for top,rs,rl in itertools.product([1000,10000],[1000,20000],[1000,100000,1e6]):
+        m=model(p,dict(Vin=5,Rtop=top,Rsensor=rs,Rload=rl,bits=12))
+        v=5/(1+top/rs+top/rl)
+        check("loaded divider voltage",m["Vloaded"],v)
+        check("ADC code",m["adcCode"],math.floor(v/5*4095+.5))
+
+def test_filter(p):
+    for typ,R,C,k in itertools.product(["lpf","hpf"],[100,10000],[1e-7,1e-6],[.01,1,100]):
+        f=k/(2*math.pi*R*C)
+        m=model(p,dict(filter=typ,R=R,C=C,freq=f))
+        h=(1 if typ=="lpf" else 1j*k)/(1+1j*k)
+        check("RC filter magnitude",m["gain"],abs(h))
+        check("RC filter phase",m["phaseDeg"],math.degrees(cmath.phase(h)))
+        check("RC filter dB",m["gainDb"],20*math.log10(abs(h)))
+
+def test_particle(p):
+    for typ,mass in [("electron",9.1093837e-31),("proton",1.6726219e-27)]:
+        for B,v in itertools.product([.01,.5],[1e4,1e6]):
+            m=model(p,dict(particle=typ,B=B,E=v*B,v0=v,angleDeg=0))
+            check("cyclotron radius",m["rCyclotron"],mass*v/(Q_E*B),rel=1e-3)
+            check("cyclotron period",m["Tc"],2*math.pi*mass/(Q_E*B),rel=1e-3,abs_tol=1e-16)
+            check("velocity selector force",m["Fmax"],0,abs_tol=1e-24)
+
+def test_motor(p):
+    for theta,I in itertools.product([0,30,90,180,270,360],[0,2,-2]):
+        m=model(p,dict(N=100,I=I,A=.002,B=.3,thetaDeg=theta))
+        mu=100*I*.002
+        check("motor torque",m["torque"],mu*.3*math.sin(math.radians(theta)))
+        check("motor energy",m["U"],-mu*.3*math.cos(math.radians(theta)))
+
+def test_magnetic(p):
+    for src,z,I in itertools.product(["wire","loop","solenoid","toroid"],[.05,.1,.2],[1,5]):
+        R=.1;N=100
+        m=model(p,dict(source=src,probe=z,I=I,R=R,N=N,kappaM=1))
+        if src=="wire": ref=MU*I/(2*math.pi*z)
+        elif src=="loop": ref=MU*N*I*R**2/(2*(R**2+z**2)**1.5)
+        elif src=="solenoid": ref=MU*N*I
+        else: ref=MU*N*I/(2*math.pi*z) if .96*R/1.48<z<2*R/1.48 else 0
+        check("magnetic source field",m["B"],ref,rel=1e-7)
+
+def test_magnet(p):
+    for z,v,mu in itertools.product([-.1,0,.1],[-2,0,2],[0,.1,1]):
+        a=.03;N=200;R=10
+        m=model(p,dict(z=z,v=v,dipole=mu,N=N,Rcoil=R,radius=a,mass=.1))
+        flux=lambda x: MU*mu*a*a/(2*(a*a+x*x)**1.5)
+        h=1e-7
+        grad=(flux(z+h)-flux(z-h))/(2*h)
+        check("magnetic dipole flux",m["flux"],flux(z),rel=1e-7)
+        check("Faraday numerical derivative",m["emf"],-N*grad*v,rel=1e-6)
+        check("Lenz energy balance",-m["Fbrake"]*v,m["I"]**2*R)
+        truth("magnetic drag opposes motion",m["Fbrake"]*v<=1e-15)
+
+def test_rails(p):
+    for B,t,F in itertools.product([0,.2,1],[0,.1,2],[0,1,-1]):
+        L=.4;R=2;mass=.1;v0=.5
+        m=model(p,dict(B=B,L=L,R=R,m=mass,Fapp=F,v0=v0,t=t))
+        k=(B*L)**2/R
+        v=v0+F*t/mass if k==0 else F/k+(v0-F/k)*math.exp(-k*t/mass)
+        check("sliding rod velocity",m["v"],v)
+        check("motional emf",m["emf"],B*L*v)
+        check("magnetic drag power",m["Fb"]*v,m["Pelec"])
+
+def test_generator(p):
+    for B,f,phase in itertools.product([0,.3,1],[10,50],[0,.25,.5,.75,1]):
+        N=200;A=.005;R=50
+        m=model(p,dict(N=N,A=A,B=B,freq=f,R=R,t=phase/f))
+        e=N*A*B*2*math.pi*f
+        check("generator EMF",m["emf"],e*math.sin(2*math.pi*phase),abs_tol=1e-10)
+        check("generator average power",m["Pavg"],e*e/(2*R))
+
+def test_rl(p):
+    for mode,rs,u in itertools.product(["rise","decay"],[0,10,1000],[0,1,5]):
+        V,R,L=24,10,.1
+        m=model(p,dict(mode=mode,Rsnub=rs,tOverTau=u,V0=V,R=R,L=L))
+        i=V/R*(1-math.exp(-u) if mode=="rise" else math.exp(-u))
+        check("RL current",m["I"],i)
+        check("RL energy",m["Ub"],.5*L*i*i)
+        check("RL loop balance",m["Vl"],V-R*i if mode=="rise" else -(R+rs)*i)
+
+def test_transformer(p):
+    for n1,n2,V,eff in itertools.product([100,1000],[50,200],[0,120],[.8,1]):
+        m=model(p,dict(N1=n1,N2=n2,V1=V,Rload=20,eff=eff))
+        v2=V*n2/n1
+        check("transformer secondary voltage",m["V2"],v2)
+        check("transformer input power",m["Pin"],v2*v2/20/eff)
+        check("transformer power balance",m["Pin"],m["Pout"]+m["Ploss"])
+
+def test_spectrum(p):
+    for f in [1e3,1e6,1e9,1e13,5e14,1e18,1e21]:
+        m=model(p,dict(freq=f))
+        check("vacuum wave speed",f*m["lambda"],C_LIGHT,rel=1e-3)
+        check("photon energy",m["energyJ"],6.62607015e-34*f,rel=1e-3,abs_tol=1e-35)
+        check("photon eV",m["energyEV"],6.62607015e-34*f/Q_E,rel=1e-3)
+        truth("skin effect model validity",m["skinCuValid"]==(f<=1e13))
+
+def test_lens(p):
+    for typ,f,s in itertools.product(["lens","mirror"],[-.15,.1,.2],[.05,.1,.2,.4]):
+        m=model(p,dict(element=typ,f=f,do_=s,ho=.03))
+        if f==s:
+            truth("focal singularity",m["atFocus"])
+        else:
+            sp=1/(1/f-1/s)
+            check("image distance",m["di"],sp)
+            check("image magnification",m["m"],-sp/s)
+            check("image height",m["hi"],-.03*sp/s)
+
+TESTS.update({"hanging-balls":test_balls,"point-charges-field":test_point,"rod-ring-approx":test_rod_ring,
+ "gauss-flux-counter":test_flux,"gauss-er-profiles":test_profiles,"potential-map":test_potential,
+ "parallel-plates-accelerator":test_accelerator,"parallel-plate-capacitor":test_plate_cap,
+ "capacitor-network":test_capnetwork,"kirchhoff-two-loop":test_kirchhoff,"battery-internal-r":test_battery,
+ "sensor-voltage-divider":test_divider,"rc-filter-debounce":test_filter,"charged-particle-be":test_particle,
+ "dc-motor-loop":test_motor,"magnetic-sources":test_magnetic,"magnet-coil-pipe":test_magnet,
+ "sliding-rod-rails":test_rails,"ac-generator":test_generator,"rl-switching":test_rl,
+ "transformer":test_transformer,"em-spectrum":test_spectrum,"thin-lens-mirror":test_lens})
+assert len(TESTS)==33
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch()
     for name,test in TESTS.items():
