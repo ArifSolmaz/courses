@@ -1,0 +1,63 @@
+name: PHY102 Quality Assurance
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'spring/phy102/**'
+      - 'spring/assets/**'
+      - '.github/workflows/phy102-qa.yml'
+  pull_request:
+    paths:
+      - 'spring/phy102/**'
+      - 'spring/assets/**'
+      - '.github/workflows/phy102-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phy102-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notebooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install notebook dependencies
+        run: python -m pip install numpy scipy matplotlib ipython ipykernel ipywidgets nbformat nbclient sympy pandas
+      - name: Validate and execute notebooks
+        run: python spring/phy102/qa/check_notebooks.py
+      - name: Preserve execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phy102-notebook-results
+          path: spring/phy102/qa-results/notebooks/
+          retention-days: 7
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium test environment
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run responsive browser regression tests
+        run: python spring/phy102/qa/check_browser.py
+      - name: Preserve screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phy102-browser-results
+          path: spring/phy102/qa-results/browser/
+          retention-days: 7
