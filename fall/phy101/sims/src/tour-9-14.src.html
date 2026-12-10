@@ -156,7 +156,7 @@ sim({id:'lever',grp:G1,title:'2 · Torque on a beam: does it turn or balance?',t
   let th=0,w=0,run=false,landed=false;const lev=()=>{th=0;w=0;run=false;landed=false;msg='';showBalanceStatus('');};[MM,pp,m1,x1,m2,x2].forEach(s=>s.el.addEventListener('input',lev));
   buttons(L,[[T('▶ release','▶ bırak'),()=>{lev();run=true;}], /* a balanced beam stays put: bal keeps the reaction drawn */[T('↺ level','↺ yatay'),lev],
    [T('balance it with $x_2$','$x_2$ ile dengele'),()=>{const p=pp.v,X=p+(m1.v*(p-x1.v)+MM.v*(p-LB/2))/m2.v;lev();
-     if(X>=0&&X<=LB){x2.v=X;x2Ex=X;msg='';}else msg=T('no point on the beam balances it: change $m_2$ or the pivot','kirişte dengeleyen nokta yok: $m_2$\'yi ya da desteği değiştirin');}]]);
+     if(X>=0&&X<=LB){x2.v=X;x2Ex=X;}else{msg=T('no balance point lies on the beam','kiriş üzerinde dengeleyen konum yok');showBalanceStatus(T('Required balance position: ','Denge için gereken konum: ')+fx(X,2)+T(' m is outside the 0–4 m beam. Change the second mass or the pivot.',' m, 0–4 m kirişin dışında. İkinci kütleyi değiştirin veya desteği taşıyın.'));}}]]);
   const ro=readout(Rt);
   return {save:()=>({x2Ex,th,w,run,landed,msg}),load:o=>{({x2Ex,th,w,run,landed,msg}=o);if(x2Ex!==null)x2.v=x2Ex;},step(dt){const p=pp.v,X1=x1.v,X2=x2Ex??x2.v,M=MM.v,g=G;
    const t1=m1.v*g*(p-X1),t2=m2.v*g*(p-X2),tb=M*g*(p-LB/2),tau=t1+t2+tb;
