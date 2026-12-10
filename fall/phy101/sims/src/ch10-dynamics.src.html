@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHY101 · Chapter 10 simulations — Dynamics of rotational motion</title>
+<!-- Self-contained: no fonts, scripts or styles are loaded from the internet.
+     KaTeX (MIT licence, katex.org) and its fonts are embedded below, so every
+     formula is typeset offline. Built by sims/src/build_sims.py; edit the .src.html. -->
+<!--KATEX-->
+<style>
+/*@CSS@*/
+</style>
+</head>
+<body>
+<header>
+  <h1>PHY101 · Chapter 10 simulations</h1>
+  <span class="sub">Dynamics of rotational motion — every worked example of Chapter 10 · works offline</span>
+  <div class="lang"><button id="bEN" class="on">EN</button><button id="bTR">TR</button></div>
+</header>
+<div class="wrap">
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+"use strict";
+/*@COMMON@*/
+const CHAP={en:"Chapter 10",tr:"Bölüm 10"};
+const GA='Examples 10.1–10.3 · torque and rotational dynamics', GB='Examples 10.4–10.7 · rolling (translation + rotation)', GC='Examples 10.8–10.13 · work, power, angular momentum';
+
+/* ---------- 10.1 torque ---------- */
+sim({id:'ex101',grp:GA,title:'Ex 10.1 · Applying a torque',tr:'Örnek 10.1 · Tork uygulamak',
+ task:()=>T(R`A plumber stands on a "cheater" pipe: his weight $F=900\ \mathrm{N}$ acts straight down at $r=0.80\ \mathrm{m}$ from the center $O$ of the fitting; the handle makes $19^\circ$ with the horizontal, so the angle between $\vec r$ and $\vec F$ is $\phi=109^\circ$. The torque is the same three ways: $\tau=Fl=rF\sin\phi=F_\mathrm{tan}\,r$. Tilt the handle or the force and watch the lever arm $l$ (teal) change.`,
+  R`Tesisatçı bir "uzatma borusu"nun ucuna basıyor: ağırlığı $F=900\ \mathrm{N}$, bağlantının merkezi $O$'dan $r=0{,}80\ \mathrm{m}$ uzakta düşey aşağı etki ediyor; sap yatayla $19^\circ$ yapıyor, yani $\vec r$ ile $\vec F$ arasındaki açı $\phi=109^\circ$. Tork üç yoldan da aynıdır: $\tau=Fl=rF\sin\phi=F_\text{teğ}\,r$. Sapı ya da kuvveti eğin; moment kolu $l$'nin (yeşil-mavi) nasıl değiştiğini izleyin.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,400);
+  const FF=slider(L,'$F$',100,1200,10,900,'N',null,0),rr=slider(L,'$r$',0.2,1.2,0.01,0.8,'m',null,2),al=slider(L,T('handle angle above horizontal','sapın yatayla açısı'),-60,70,1,19,'°',null,0),be=slider(L,T('force tilt from vertical','kuvvetin düşeyle açısı'),-80,80,1,0,'°',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{FF.v=900;rr.v=0.8;al.v=19;be.v=0;}]]);const ro=readout(Rt);
+  return {step(){const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=190,ox=400,oy=225;
+   const a=(180-al.v)*DEG;const rx=Math.cos(a),ry=Math.sin(a);           /* r points up-left (math axes, y up) */
+   const fa=(-90+be.v)*DEG;const fx_=Math.cos(fa),fy=Math.sin(fa);        /* force direction, y up */
+   const r=rr.v,F=FF.v;const tz=r*F*(rx*fy-ry*fx_);                      /* z-component of r x F */
+   const cosphi=rx*fx_+ry*fy,phi=Math.acos(Math.max(-1,Math.min(1,cosphi))),l=r*Math.sin(phi),Ftan=F*Math.sin(phi);
+   const X=x=>ox+x*S,Y=y=>oy-y*S;const px=r*rx,py=r*ry;
+   /* line of action (dashed) and lever arm (perpendicular from O) */
+   const t0=-(px*fx_+py*fy);const fxp=px+t0*fx_,fyp=py+t0*fy;
+   line(ctx,X(px-fx_*2),Y(py-fy*2),X(px+fx_*2),Y(py+fy*2),'#c3d0d7',1.2,[5,4]);
+   line(ctx,X(0),Y(0),X(fxp),Y(fyp),'#006d77',3);text(ctx,'$l$',X(fxp/2)+8,Y(fyp/2)-8,'#006d77',15);
+   /* wrench + cheater pipe */
+   line(ctx,X(0),Y(0),X(px*0.35),Y(py*0.35),'#7d8b95',12);line(ctx,X(px*0.3),Y(py*0.3),X(px*1.03),Y(py*1.03),'#b9c4cc',9);
+   ctx.save();ctx.translate(X(0),Y(0));ctx.fillStyle='#4a5a68';ctx.beginPath();for(let k=0;k<6;k++){const b=k*Math.PI/3;ctx.lineTo(20*Math.cos(b),20*Math.sin(b));}ctx.closePath();ctx.fill();ctx.restore();circle(ctx,X(0),Y(0),5,'#fff');
+   text(ctx,'$O$',X(0)+14,Y(0)+22,'#17324a',14);
+   /* r vector and force */
+   arrow(ctx,X(0),Y(0),X(px),Y(py),'#1f77b4',2.5);text(ctx,'$\\vec r$',X(px*0.55)+6,Y(py*0.55)-14,'#1f77b4',15);
+   const Lf=40+90*F/1200;arrow(ctx,X(px),Y(py),X(px)+fx_*Lf,Y(py)-fy*Lf,'#d7263d',3.5);text(ctx,'$\\vec F$',X(px)+fx_*Lf+10,Y(py)-fy*Lf,'#d7263d',15);
+   /* angle phi between r and F at the point of action */
+   const a1=Math.atan2(-ry,rx),a2=Math.atan2(-fy,fx_);let d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+   ctx.save();ctx.strokeStyle='#7b4bb7';ctx.lineWidth=1.5;line(ctx,X(px),Y(py),X(px)+rx*45,Y(py)-ry*45,'#7b4bb7',1,[3,3]);ctx.beginPath();ctx.arc(X(px),Y(py),26,a1,a1+d,d<0);ctx.stroke();ctx.restore();
+   text(ctx,'$\\phi$',X(px)+40*Math.cos(a1+d/2),Y(py)+40*Math.sin(a1+d/2),'#7b4bb7',14,'center');
+   /* torque sense */
+   if(Math.abs(tz)>1){arcArrow(ctx,X(0),Y(0),40,tz>0?-0.3:-2.8,tz>0?-2.6:-0.5,'#2e8b57',2.5);text(ctx,tz>0?T('counterclockwise: $\\vec\\tau$ out of page ⊙','saat yönü tersi: $\\vec\\tau$ sayfadan dışarı ⊙'):T('clockwise: $\\vec\\tau$ into page ⊗','saat yönü: $\\vec\\tau$ sayfanın içine ⊗'),20,24,'#2e8b57',13);}
+   ro([W(qv('F',F,'N',3),qv('r',r,'m'),qv('\\phi',phi/DEG,'°',3)),
+     [R`$l=r\sin\phi$`,q(l,'m')],[R`$\tau=Fl$`,q(Math.abs(F*l),'N·m')],[R`$\tau=rF\sin\phi$`,q(Math.abs(r*F*Math.sin(phi)),'N·m')],
+     [R`$F_\mathrm{tan}=F\sin\phi$`,q(Ftan,'N')],[R`$\tau=F_\mathrm{tan}\,r$`,q(Math.abs(Ftan*r),'N·m')],
+     [T(R`direction of $\vec\tau=\vec r\times\vec F$`,R`$\vec\tau=\vec r\times\vec F$'nin yönü`),tz>0?T('out of page','sayfadan dışarı'):tz<0?T('into page','sayfanın içine'):'—'],
+     [T('Book','Kitap'),B(R`l=0.76\,\mathrm{m}`,R`\tau=680\,\mathrm{N{\cdot}m}`,R`F_\mathrm{tan}=851\,\mathrm{N}`),'book']]);}};}});
+
+/* ---------- 10.2 unwinding cable I ---------- */
+sim({id:'ex102',grp:GA,title:'Ex 10.2 · An unwinding cable I',tr:'Örnek 10.2 · Çözülen kablo I',
+ task:()=>T(R`The cylinder of Example 9.7 ($M=50\ \mathrm{kg}$, $R=0.060\ \mathrm{m}$) is pulled by $F=9.0\ \mathrm{N}$. Only $F$ has a torque about the axle (weight and normal force pass through it): $\tau_z=FR=I\alpha_z$ with $I=\tfrac12 MR^2$. The cable's acceleration equals the rim's tangential acceleration $a_\mathrm{tan}=R\alpha_z$. Pull $2.0\ \mathrm{m}$ and compare with Example 9.7.`,
+  R`Örnek 9.7'deki silindir ($M=50\ \mathrm{kg}$, $R=0{,}060\ \mathrm{m}$) $F=9{,}0\ \mathrm{N}$ ile çekiliyor. Mile göre yalnızca $F$'nin torku vardır (ağırlık ve normal kuvvet milden geçer): $\tau_z=FR=I\alpha_z$, $I=\tfrac12 MR^2$. Kablonun ivmesi çemberin teğetsel ivmesine eşittir: $a_\mathrm{te\breve{g}}=R\alpha_z$. $2{,}0\ \mathrm{m}$ çekin ve Örnek 9.7 ile karşılaştırın.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,360);
+  const FF=slider(L,'$F$',1,30,0.5,9,'N',null,1),MM=slider(L,'$M$',5,100,1,50,'kg',null,0),RR=slider(L,'$R$',0.02,0.2,0.005,0.06,'m',null,3),ss=slider(L,T('pull length $s$','çekme uzunluğu $s$'),0.5,5,0.1,2,'m',null,1);
+  let t=0,run=false,th=0;buttons(L,[[T('▶ pull','▶ çek'),()=>{t=0;th=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;th=0;run=false;}],[T('Book values','Kitap değerleri'),()=>{FF.v=9;MM.v=50;RR.v=0.06;ss.v=2;t=0;th=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const I=0.5*MM.v*RR.v**2,al=FF.v*RR.v/I,a=RR.v*al,tend=Math.sqrt(2*ss.v/a);if(run){t+=dt;if(t>=tend){t=tend;run=false;}}th=0.5*al*t*t;
+   const x=0.5*a*t*t,w=al*t;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=430,cy=150,Rc=75;
+   ctx.fillStyle='#c3cdd3';ctx.fillRect(cx-35,cy+Rc-5,70,80);circle(ctx,cx,cy,Rc,'#f6a04d','#17324a',2);
+   for(let k=0;k<8;k++){const b=-th+k*Math.PI/4;line(ctx,cx+12*Math.cos(b),cy+12*Math.sin(b),cx+Rc*0.92*Math.cos(b),cy+Rc*0.92*Math.sin(b),'#c56a16',1.5);}circle(ctx,cx,cy,9,'#ddd','#17324a');
+   const sc=Math.min(80,(cx-80)/ss.v);const ex=cx-x*sc-20;line(ctx,cx,cy-Rc,ex,cy-Rc,'#17324a',2);arrow(ctx,ex,cy-Rc,ex-55,cy-Rc,'#d7263d',3.5);text(ctx,'$F$',ex-30,cy-Rc-15,'#d7263d',15,'center');
+   line(ctx,cx,cy,cx,cy-Rc,'#1f77b4',1.5,[4,3]);text(ctx,'$R$',cx+8,cy-Rc/2,'#1f77b4',14);arcArrow(ctx,cx,cy,Rc+16,-0.5,-2.6,'#2e8b57',2.5);text(ctx,'$\\alpha_z$',cx+Rc+12,cy-Rc+6,'#2e8b57',14);
+   text(ctx,T('pulled ','çekilen ')+'$'+x.toFixed(2)+R`\,\mathrm{m}$, $v=`+(a*t).toFixed(2)+R`\,\mathrm{m/s}$, $\omega=`+w.toFixed(1)+R`\,\mathrm{rad/s}$`,20,H-22,'#17324a',13.5);
+   ro([W(qs('F',FF,'N'),qs('M',MM,'kg'),qs('R',RR,'m')),[R`$I=\tfrac12 MR^2$`,q(I,'kg·m²')],[R`$\tau_z=FR$`,q(FF.v*RR.v,'N·m')],
+     [R`$\alpha_z=\dfrac{\tau_z}{I}=\dfrac{2F}{MR}$`,q(al,'rad/s²')],[R`$a_\mathrm{tan}=R\alpha_z$`,q(a,'m/s²')],
+     [R`$v=\sqrt{2a_\mathrm{tan}s}$ `+T('after $s$','($s$ sonra)'),q(Math.sqrt(2*a*ss.v),'m/s')],
+     [T('Book','Kitap'),B(R`\alpha_z=6.0\,\mathrm{rad/s^2}`,R`a=0.36\,\mathrm{m/s^2}`,R`v(2.0\,\mathrm{m})=1.2\,\mathrm{m/s}\ \text{(Ex 9.7)}`),'book']]);}};}});
+
+/* ---------- 10.3 unwinding cable II ---------- */
+sim({id:'ex103',grp:GA,title:'Ex 10.3 · An unwinding cable II',tr:'Örnek 10.3 · Çözülen kablo II',
+ task:()=>T(R`A block $m$ hangs from a cable wound on a solid cylinder $M$ (Example 9.8). Block: $mg-T=ma_y$. Cylinder: $RT=\tfrac12 MR^2\alpha_z$, and $a_y=R\alpha_z$. So $a_y=\dfrac{g}{1+M/2m}$ and $T=\dfrac{mg}{1+2m/M}$. The arrows are to scale: $T$ is always less than $mg$, otherwise the block could not accelerate.`,
+  R`$m$ kütleli blok, $M$ kütleli dolu silindire sarılı kabloya asılı (Örnek 9.8). Blok: $mg-T=ma_y$. Silindir: $RT=\tfrac12 MR^2\alpha_z$ ve $a_y=R\alpha_z$. Buradan $a_y=\dfrac{g}{1+M/2m}$, $T=\dfrac{mg}{1+2m/M}$. Oklar ölçeklidir: $T$ her zaman $mg$'den küçüktür, yoksa blok ivmelenemezdi.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,400);
+  const mm=slider(L,'$m$',0.1,10,0.1,1,'kg',null,1),MM=slider(L,'$M$',0,20,0.1,4,'kg',null,1),RR=slider(L,'$R$',0.05,0.3,0.01,0.15,'m',null,2),hh=slider(L,'$h$',0.5,3,0.1,2,'m',null,1);
+  let t=0,run=false;buttons(L,[[T('▶ release','▶ bırak'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const m=mm.v,M=MM.v,a=G/(1+M/(2*m)),ten=M>0?m*G/(1+2*m/M):0;const tend=Math.sqrt(2*hh.v/a);if(run){t+=dt;if(t>=tend){t=tend;run=false;}}
+   const y=0.5*a*t*t,th=y/RR.v;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);hatch(ctx,60,8,200,14);const cx=160,cy=70,Rc=22+RR.v*120,S=(H-150)/hh.v;
+   line(ctx,cx,22,cx,cy,'#4a5a68',3);circle(ctx,cx,cy,Rc,'#f6a04d','#17324a',2);for(let k=0;k<6;k++){const b=th+k*Math.PI/3;line(ctx,cx,cy,cx+Rc*Math.cos(b),cy+Rc*Math.sin(b),'#c56a16',1.5);}circle(ctx,cx,cy,5,'#17324a');
+   const bx=cx+Rc,by=cy+40+y*S;line(ctx,bx,cy,bx,by,'#17324a',2);ctx.fillStyle='#1f77b4';ctx.fillRect(bx-20,by,40,32);text(ctx,'$m$',bx,by+16,'#fff',15,'center');
+   line(ctx,40,cy+72+hh.v*S,300,cy+72+hh.v*S,'#17324a',2);
+   /* free-body diagram of the block, to scale */
+   const fx0=430,fy0=200,k=110/Math.max(m*G,1e-9);ctx.fillStyle='#1f77b4';ctx.fillRect(fx0-18,fy0-16,36,32);text(ctx,T('block','blok'),fx0,fy0-30-ten*k,'#4a5a68',12,'center');
+   arrow(ctx,fx0,fy0+16,fx0,fy0+16+m*G*k,'#7b4bb7',3.5);text(ctx,'$mg='+fx(m*G)+R`\,\mathrm{N}$`,fx0+12,fy0+16+m*G*k-10,'#7b4bb7',13);
+   arrow(ctx,fx0,fy0-16,fx0,fy0-16-ten*k,'#d7263d',3.5);text(ctx,'$T='+fx(ten)+R`\,\mathrm{N}$`,fx0+12,fy0-16-ten*k+12,'#d7263d',13);
+   arrow(ctx,fx0+110,fy0-30,fx0+110,fy0-30+a*7,'#2e8b57',3);text(ctx,'$a_y$',fx0+120,fy0-20,'#2e8b57',13);
+   ro([W(qv('m',m,'kg'),qv('M',M,'kg'),qv('g',G,'m/s²')),[R`$mg-T=ma_y,\quad RT=\tfrac12MR^2\alpha_z,\quad a_y=R\alpha_z$`,''],
+     [R`$a_y=\dfrac{g}{1+M/2m}$`,q(a,'m/s²')],[R`$T=\dfrac{mg}{1+2m/M}$`,q(ten,'N')],[R`$\alpha_z=\dfrac{a_y}{R}$`,q(a/RR.v,'rad/s²')],
+     [R`$v_y=\sqrt{2a_yh}=\sqrt{\dfrac{2gh}{1+M/2m}}$`,q(Math.sqrt(2*a*hh.v),'m/s')],
+     [T('Limits','Sınırlar'),R`$M=0:\ a_y=g,\ T=0;\quad M\gg m:\ T\to mg,\ a_y\to0$`,'book']]);}};}});
+
+/* ---------- 10.4 yo-yo speed (energy) ---------- */
+const SHAPES=[[T('solid cylinder','dolu silindir'),0.5,R`\tfrac12`],[T('thin-walled hollow cylinder','ince cidarlı boş silindir'),1,R`1`],[T('solid sphere','dolu küre'),0.4,R`\tfrac25`],[T('thin-walled hollow sphere','ince cidarlı boş küre'),2/3,R`\tfrac23`]];
+sim({id:'ex104',grp:GB,title:'Ex 10.4 · Speed of a primitive yo-yo',tr:'Örnek 10.4 · İlkel bir yo-yonun hızı',
+ task:()=>T(R`String wound on a solid cylinder ($I_\mathrm{cm}=\tfrac12 MR^2$), the end held fixed. Energy: $Mgh=\tfrac12 Mv_\mathrm{cm}^2+\tfrac12 I_\mathrm{cm}\omega^2$ with $\omega=v_\mathrm{cm}/R$, so $v_\mathrm{cm}=\sqrt{\tfrac43 gh}$, slower than the freely falling ball $\sqrt{2gh}$. The bars show the split: two-thirds translational, one-third rotational. Try the hollow cylinder (Test Your Understanding 10.3).`,
+  R`İp dolu bir silindire ($I_\mathrm{km}=\tfrac12 MR^2$) sarılı, ucu sabit tutuluyor. Enerji: $Mgh=\tfrac12 Mv_\mathrm{km}^2+\tfrac12 I_\mathrm{km}\omega^2$, $\omega=v_\mathrm{km}/R$; buradan $v_\mathrm{km}=\sqrt{\tfrac43 gh}$, serbest düşen toptan ($\sqrt{2gh}$) yavaş. Çubuklar paylaşımı gösterir: üçte iki öteleme, üçte bir dönme. İçi boş silindiri deneyin (Anlama Testi 10.3).`),
+ build(box){const {L,Rt,c,ctx}=cards(box,400);let sh=0;select(L,T('body','cisim'),SHAPES.slice(0,2).map((s,i)=>[s[0],i]),v=>sh=+v);
+  const hh=slider(L,'$h$',0.2,2,0.05,1,'m',null,2),MM=slider(L,'$M$',0.05,2,0.05,0.5,'kg',null,2),RR=slider(L,'$R$',0.01,0.1,0.005,0.03,'m',null,3);
+  let t=0,run=false;buttons(L,[[T('▶ release','▶ bırak'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const cc=SHAPES[sh][1],h=hh.v,M=MM.v,a=G/(1+cc),tend=Math.sqrt(2*h/a);if(run){t+=dt*0.6;if(t>=tend){t=tend;run=false;}}
+   const y=0.5*a*t*t,v=a*t,yf=Math.min(h,0.5*G*t*t),vf=Math.min(Math.sqrt(2*G*h),G*t);const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);hatch(ctx,40,8,220,14);const S=(H-90)/h,Rv=22;
+   const cx=110,y0=60,cy=y0+y*S;line(ctx,cx-Rv,22,cx-Rv,cy,'#17324a',2);circle(ctx,cx,cy,Rv,cc===1?'#fff':'#f6a04d','#c56a16',cc===1?6:2);const th=y/RR.v;line(ctx,cx,cy,cx+Rv*Math.cos(th),cy+Rv*Math.sin(th),'#17324a',2);
+   circle(ctx,210,y0+yf*S,10,'#1f77b4');text(ctx,T('free fall','serbest düşme'),210,y0-26,'#1f77b4',12,'center');text(ctx,'yo-yo',cx,y0-26,'#c56a16',12,'center');
+   line(ctx,40,y0+h*S+Rv,280,y0+h*S+Rv,'#17324a',1.5);
+   const E=M*G*h,Kt=0.5*M*v*v,Kr=0.5*cc*M*v*v,Ug=Math.max(0,M*G*(h-y));const bx=360;
+   bar(ctx,bx,50,44,250,Ug/E,'#7b4bb7','$U$','$'+fx(Ug)+R`\,\mathrm{J}$`);bar(ctx,bx+70,50,44,250,Kt/E,'#1f77b4',R`$\frac12Mv^2$`,'$'+fx(Kt)+R`\,\mathrm{J}$`);bar(ctx,bx+140,50,44,250,Kr/E,'#e07a1f',R`$\frac12I\omega^2$`,'$'+fx(Kr)+R`\,\mathrm{J}$`);
+   const vy=Math.sqrt(2*G*h/(1+cc));
+   ro([W(qv('h',h,'m'),qv('g',G,'m/s²'),'I_\\mathrm{cm}='+SHAPES[sh][2]+'MR^2'),[R`$Mgh=\tfrac12Mv_\mathrm{cm}^2+\tfrac12I_\mathrm{cm}\left(\dfrac{v_\mathrm{cm}}{R}\right)^2$`,''],
+     [R`$v_\mathrm{cm}=\sqrt{\dfrac{2gh}{1+I_\mathrm{cm}/MR^2}}$`,q(vy,'m/s')],[R`$v_\mathrm{free}=\sqrt{2gh}$`,q(Math.sqrt(2*G*h),'m/s')],
+     [T('share of $K$ in rotation','dönmedeki $K$ payı')+R` $=\dfrac{c}{1+c}$`,q(100*cc/(1+cc),'%',3)],[T('$M$ and $R$','$M$ ve $R$'),T('cancel: change them, $v_\\mathrm{cm}$ does not move','sadeleşir: değiştirin, $v_\\mathrm{km}$ değişmez')],
+     [T('Book','Kitap'),B(R`v_\mathrm{cm}=\sqrt{\tfrac43gh}`,R`K_\mathrm{trans}:K_\mathrm{rot}=2:1`),'book']]);}};}});
+
+/* ---------- 10.5 rolling race ---------- */
+sim({id:'ex105',grp:GB,title:'Ex 10.5 · Race of the rolling bodies',tr:'Örnek 10.5 · Yuvarlanan cisimlerin yarışı',
+ task:()=>T(R`Bodies with $I_\mathrm{cm}=cMR^2$ roll without slipping from rest down the same incline of height $h$. Energy gives $v_\mathrm{cm}=\sqrt{\dfrac{2gh}{1+c}}$, independent of $M$ and $R$. Predict the order, then race them. The grey block slides without friction ($c=0$) for comparison. Each track is the full length of the incline.`,
+  R`$I_\mathrm{km}=cMR^2$ olan cisimler aynı $h$ yükseklikli eğik düzlemden durgun hâlden kaymadan yuvarlanıyor. Enerjiden $v_\mathrm{km}=\sqrt{\dfrac{2gh}{1+c}}$; $M$ ve $R$'den bağımsız. Önce sırayı tahmin edin, sonra yarıştırın. Gri blok sürtünmesiz kayar ($c=0$), karşılaştırma içindir. Her pist eğik düzlemin tam uzunluğudur.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const hh=slider(L,'$h$',0.1,3,0.05,1,'m',null,2),bb=slider(L,R`incline angle $\beta$`,5,60,1,30,'°',null,0);
+  let t=0,run=false;buttons(L,[[T('▶ race','▶ yarış'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}]]);const ro=readout(Rt);
+  const B5=[[T('block, no friction','blok, sürtünmesiz'),0,'#9fb3bf'],[T('solid sphere','dolu küre'),0.4,'#2e8b57'],[T('solid cylinder','dolu silindir'),0.5,'#e07a1f'],[T('hollow sphere','boş küre'),2/3,'#7b4bb7'],[T('hollow cylinder','boş silindir'),1,'#d7263d']];
+  return {step(dt){const h=hh.v,b=bb.v*DEG,Ls=h/Math.sin(b);if(run){t+=dt;}const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
+   /* small incline sketch */
+   const ix=20,iy=110,iw=120;ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(ix,iy);ctx.lineTo(ix+iw,iy);ctx.lineTo(ix,iy-Math.min(90,iw*Math.tan(b)));ctx.closePath();ctx.fill();ctx.strokeStyle='#9fb3bf';ctx.stroke();
+   text(ctx,'$h$',ix-12,iy-Math.min(90,iw*Math.tan(b))/2,'#4a5a68',13);text(ctx,'$\\beta$',ix+iw-30,iy-10,'#4a5a68',13);
+   const x0=170,x1=W_-30,tw=x1-x0;let maxT=0;let allDone=true;
+   B5.forEach(([nm,cc,col],i)=>{const a=G*Math.sin(b)/(1+cc),tf=Math.sqrt(2*Ls/a);maxT=Math.max(maxT,tf);const s=Math.min(Ls,0.5*a*t*t);if(s<Ls)allDone=false;const y=40+i*66,px=x0+tw*s/Ls;
+    line(ctx,x0,y+14,x1,y+14,'#c3d0d7',2);line(ctx,x1,y-8,x1,y+20,'#17324a',2);text(ctx,nm,x0,y-14,col,12);
+    if(cc===0){ctx.fillStyle=col;ctx.fillRect(px-13,y-12,26,26);}else{const R_=13;circle(ctx,px,y,R_,cc>=2/3?'#fff':col,col,cc>=2/3?5:2);const th=(s/Ls)*tw/R_;line(ctx,px,y,px+R_*Math.cos(th),y+R_*Math.sin(th),'#17324a',2);}
+    if(s>=Ls)text(ctx,'$t='+tf.toFixed(2)+R`\,\mathrm{s}$`,x1-30,y-14,col,12,'right');});
+   if(run&&allDone&&t>maxT+0.5)run=false;text(ctx,'$t='+Math.min(t,maxT).toFixed(2)+R`\,\mathrm{s}$`,20,140,'#17324a',13);text(ctx,T('track length ','pist uzunluğu ')+'$'+fx(Ls)+R`\,\mathrm{m}$`,20,162,'#4a5a68',12);
+   ro([W(qv('h',h,'m'),qs('\\beta',bb,'°'),qv('g',G,'m/s²')),[R`$Mgh=\tfrac12(1+c)Mv_\mathrm{cm}^2\Rightarrow v_\mathrm{cm}=\sqrt{\dfrac{2gh}{1+c}}$`,''],
+     ...B5.slice(1).map(([nm,cc])=>[nm+R` ($c=`+(cc===0.4?R`\tfrac25`:cc===0.5?R`\tfrac12`:cc===1?'1':R`\tfrac23`)+'$)','$v='+fx(Math.sqrt(2*G*h/(1+cc)))+R`\,\mathrm{m/s},\ t=`+fx(Math.sqrt(2*Ls/(G*Math.sin(b)/(1+cc))))+R`\,\mathrm{s}$`]),
+     [T('Book order','Kitaptaki sıra'),T('solid sphere, solid cylinder, hollow sphere, hollow cylinder','dolu küre, dolu silindir, boş küre, boş silindir'),'book']]);}};}});
+
+/* ---------- 10.6 yo-yo acceleration ---------- */
+sim({id:'ex106',grp:GB,title:'Ex 10.6 · Acceleration of a primitive yo-yo',tr:'Örnek 10.6 · İlkel yo-yonun ivmesi',
+ task:()=>T(R`Two equations for one body: translation $Mg-T=Ma_{\mathrm{cm},y}$ and rotation about the center of mass $TR=I_\mathrm{cm}\alpha_z$, linked by $a_{\mathrm{cm},y}=R\alpha_z$. For the solid cylinder $a_{\mathrm{cm},y}=\tfrac23 g$ and $T=\tfrac13 Mg$. The free-body diagram is drawn to scale.`,
+  R`Tek cisim için iki denklem: öteleme $Mg-T=Ma_{\mathrm{km},y}$ ve kütle merkezi etrafında dönme $TR=I_\mathrm{km}\alpha_z$; bağ: $a_{\mathrm{km},y}=R\alpha_z$. Dolu silindir için $a_{\mathrm{km},y}=\tfrac23 g$, $T=\tfrac13 Mg$. Serbest cisim diyagramı ölçeklidir.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);let sh=0;select(L,T('body','cisim'),SHAPES.map((s,i)=>[s[0],i]),v=>sh=+v);const MM=slider(L,'$M$',0.05,2,0.05,0.5,'kg',null,2);
+  let t=0,run=false;buttons(L,[[T('▶ release','▶ bırak'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const cc=SHAPES[sh][1],M=MM.v,a=G/(1+cc),Tn=cc*M*G/(1+cc);const tend=Math.sqrt(2*1.0/a);if(run){t+=dt*0.6;if(t>=tend){t=tend;run=false;}}const y=0.5*a*t*t;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);hatch(ctx,40,8,160,14);const Rv=24,cx=110,cy=60+y*260;line(ctx,cx-Rv,22,cx-Rv,cy,'#17324a',2);circle(ctx,cx,cy,Rv,'#f6a04d','#c56a16',2);const th=y/0.03;line(ctx,cx,cy,cx+Rv*Math.cos(th),cy+Rv*Math.sin(th),'#17324a',2);
+   const fx0=420,fy0=180,k=130/(M*G);circle(ctx,fx0,fy0,30,'#f6a04d','#c56a16',2);circle(ctx,fx0,fy0,3,'#17324a');
+   arrow(ctx,fx0,fy0,fx0,fy0+M*G*k,'#7b4bb7',3.5);text(ctx,'$Mg$',fx0+8,fy0+M*G*k-6,'#7b4bb7',14);
+   arrow(ctx,fx0-30,fy0,fx0-30,fy0-Tn*k,'#d7263d',3.5);text(ctx,'$T$',fx0-48,fy0-Tn*k+6,'#d7263d',14);
+   arcArrow(ctx,fx0,fy0,46,-2.4,-0.6,'#2e8b57',2.5);text(ctx,'$\\alpha_z$',fx0+50,fy0-40,'#2e8b57',13);arrow(ctx,fx0+90,fy0-20,fx0+90,fy0-20+a*8,'#1f77b4',3);text(ctx,'$a_{\\mathrm{cm},y}$',fx0+98,fy0,'#1f77b4',13);
+   ro([W(qv('M',M,'kg'),qv('g',G,'m/s²'),'I_\\mathrm{cm}='+SHAPES[sh][2]+'MR^2'),[R`$Mg-T=Ma_{\mathrm{cm},y}$`,''],[R`$TR=I_\mathrm{cm}\alpha_z,\quad a_{\mathrm{cm},y}=R\alpha_z$`,''],
+     [R`$a_{\mathrm{cm},y}=\dfrac{g}{1+I_\mathrm{cm}/MR^2}$`,'$'+fx(a)+R`\,\mathrm{m/s^2}=`+fx(a/G)+R`\,g$`],[R`$T=\dfrac{I_\mathrm{cm}/MR^2}{1+I_\mathrm{cm}/MR^2}\,Mg$`,'$'+fx(Tn)+R`\,\mathrm{N}=`+fx(Tn/(M*G))+R`\,Mg$`],
+     [T('Book (solid cylinder)','Kitap (dolu silindir)'),B(R`a_{\mathrm{cm},y}=\tfrac23g`,R`T=\tfrac13Mg`),'book']]);}};}});
+
+/* ---------- 10.7 rolling sphere ---------- */
+sim({id:'ex107',grp:GB,title:'Ex 10.7 · Acceleration of a rolling sphere',tr:'Örnek 10.7 · Yuvarlanan kürenin ivmesi',
+ task:()=>T(R`A bowling ball (uniform solid sphere, $I_\mathrm{cm}=\tfrac25 MR^2$) rolls without slipping down a ramp at angle $\beta$. Only static friction $f$ has a torque about the center: $Mg\sin\beta-f=Ma_{\mathrm{cm},x}$ and $fR=I_\mathrm{cm}\alpha_z$, so $a_{\mathrm{cm},x}=\tfrac57 g\sin\beta$ and $f=\tfrac27 Mg\sin\beta$. Beyond the book: rolling needs $\mu_s\ge\tfrac27\tan\beta$; lower $\mu_s$ to see when it would slip.`,
+  R`Bovling topu (düzgün dolu küre, $I_\mathrm{km}=\tfrac25 MR^2$) $\beta$ açılı rampadan kaymadan yuvarlanıyor. Merkeze göre yalnızca statik sürtünme $f$'nin torku var: $Mg\sin\beta-f=Ma_{\mathrm{km},x}$ ve $fR=I_\mathrm{km}\alpha_z$; buradan $a_{\mathrm{km},x}=\tfrac57 g\sin\beta$, $f=\tfrac27 Mg\sin\beta$. Kitabın ötesi: yuvarlanma için $\mu_s\ge\tfrac27\tan\beta$ gerekir; $\mu_s$'yi düşürüp ne zaman kayacağını görün.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);let sh=2;select(L,T('body','cisim'),SHAPES.map((s,i)=>[s[0],i]),v=>sh=+v,2);
+  const bb=slider(L,'$\\beta$',2,70,1,30,'°',null,0),MM=slider(L,'$M$',1,10,0.1,7,'kg',null,1),mu=slider(L,'$\\mu_s$',0,1,0.01,0.5,'',null,2);let t=0;const ro=readout(Rt);
+  return {step(dt){const cc=SHAPES[sh][1],b=bb.v*DEG,M=MM.v,a=G*Math.sin(b)/(1+cc),f=cc/(1+cc)*M*G*Math.sin(b),n=M*G*Math.cos(b),need=cc/(1+cc)*Math.tan(b),ok=mu.v>=need;
+   t+=dt;const Ls=2.0,tf=Math.sqrt(2*Ls/a);if(t>tf+0.8)t=0;const s=Math.min(Ls,0.5*a*t*t);
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const x0=40,y0=H-40,len=360,ex=x0+len*Math.cos(b),ey=y0-len*Math.sin(b);
+   ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(ex,y0);ctx.lineTo(ex,ey);ctx.closePath();ctx.fill();line(ctx,x0,y0,ex,ey,'#17324a',2);
+   const R_=20,ux=-Math.cos(b),uy=Math.sin(b),nx=-Math.sin(b),ny=-Math.cos(b),pos=len-40-s/Ls*(len-80);const px=x0+pos*Math.cos(b)+nx*R_*-1,py=y0-pos*Math.sin(b)+ny*R_*-1;
+   const cx=x0+pos*Math.cos(b)-Math.sin(b)*R_,cy=y0-pos*Math.sin(b)-Math.cos(b)*R_;circle(ctx,cx,cy,R_,'#1f2f3f','#000');const th=-s/0.11;line(ctx,cx,cy,cx+R_*Math.cos(th),cy+R_*Math.sin(th),'#9fb3bf',2);
+   /* forces on the free-body sketch at the right */
+   const fx0=520,fy0=170,k=95/(M*G);circle(ctx,fx0,fy0,26,'#1f2f3f');const cdx=Math.sin(b),cdy=Math.cos(b);
+   arrow(ctx,fx0,fy0,fx0,fy0+M*G*k,'#7b4bb7',3);text(ctx,'$Mg$',fx0+8,fy0+M*G*k-4,'#7b4bb7',13);
+   arrow(ctx,fx0+cdx*26,fy0+cdy*26,fx0+cdx*26-cdx*n*k,fy0+cdy*26-cdy*n*k,'#1f77b4',3);text(ctx,'$n$',fx0+cdx*26-cdx*n*k-18,fy0+cdy*26-cdy*n*k,'#1f77b4',13);
+   const tx=Math.cos(b),ty=-Math.sin(b);arrow(ctx,fx0+cdx*26,fy0+cdy*26,fx0+cdx*26+tx*f*k,fy0+cdy*26+ty*f*k,'#d7263d',3);text(ctx,'$f$',fx0+cdx*26+tx*f*k+6,fy0+cdy*26+ty*f*k,'#d7263d',13);
+   text(ctx,ok?T('rolls without slipping','kaymadan yuvarlanır'):T('static friction cannot hold: it slips','statik sürtünme yetmez: kayar'),20,24,ok?'#2e8b57':'#d7263d',14);
+   ro([W(qv('M',M,'kg'),qs('\\beta',bb,'°'),qv('\\mu_s',mu.v),'I_\\mathrm{cm}='+SHAPES[sh][2]+'MR^2'),[R`$Mg\sin\beta-f=Ma_{\mathrm{cm},x},\quad fR=I_\mathrm{cm}\alpha_z$`,''],
+     [R`$a_{\mathrm{cm},x}=\dfrac{g\sin\beta}{1+I_\mathrm{cm}/MR^2}$`,q(a,'m/s²')],[R`$f=\dfrac{I_\mathrm{cm}/MR^2}{1+I_\mathrm{cm}/MR^2}\,Mg\sin\beta$`,q(f,'N')],
+     [R`$n=Mg\cos\beta$`,q(n,'N')],[R`$\mu_{s,\min}=\dfrac{f}{n}$`,'$'+fx(need)+'$ '+(ok?'<span class="ok">✓</span>':'<span style="color:#d7263d;font-weight:650">✗</span>')],
+     [T('Book (solid sphere)','Kitap (dolu küre)'),B(R`a_{\mathrm{cm},x}=\tfrac57g\sin\beta`,R`f=\tfrac27Mg\sin\beta`,R`v_\mathrm{cm}=\sqrt{\tfrac{10}{7}gh}`),'book']]);}};}});
+
+/* ---------- 10.8 power ---------- */
+sim({id:'ex108',grp:GC,title:'Ex 10.8 · Calculating power from torque',tr:'Örnek 10.8 · Torktan gücün hesaplanması',
+ task:()=>T(R`A motor exerts a constant $\tau_z=10\ \mathrm{N{\cdot}m}$ on a grindstone with $I=2.0\ \mathrm{kg{\cdot}m^2}$, starting from rest. In $t=8.0\ \mathrm{s}$: $\alpha_z=\tau_z/I$, $\Delta\theta=\tfrac12\alpha_zt^2$, $W=\tau_z\Delta\theta$, $\omega_z=\alpha_zt$, $K=\tfrac12I\omega_z^2$. The power $P=\tau_z\omega_z$ grows linearly from $0$ to $400\ \mathrm{W}$, so its average is $200\ \mathrm{W}$ (the shaded area is the work).`,
+  R`Motor, $I=2{,}0\ \mathrm{kg{\cdot}m^2}$'lik bileği taşına sabit $\tau_z=10\ \mathrm{N{\cdot}m}$ uyguluyor; sistem durgun başlıyor. $t=8{,}0\ \mathrm{s}$'de: $\alpha_z=\tau_z/I$, $\Delta\theta=\tfrac12\alpha_zt^2$, $W=\tau_z\Delta\theta$, $\omega_z=\alpha_zt$, $K=\tfrac12I\omega_z^2$. Güç $P=\tau_z\omega_z$ doğrusal olarak $0$'dan $400\ \mathrm{W}$'a çıkar; ortalaması $200\ \mathrm{W}$'tır (taralı alan iştir).`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const tq=slider(L,'$\\tau_z$',1,30,0.5,10,'N·m',null,1),II=slider(L,'$I$',0.5,10,0.1,2,'kg·m²',null,1),tt=slider(L,'$t$',1,15,0.1,8,'s',null,1);
+  let tn=0,run=false;buttons(L,[[T('▶ run motor','▶ motoru çalıştır'),()=>{tn=0;run=true;}],[T('Book values','Kitap değerleri'),()=>{tq.v=10;II.v=2;tt.v=8;tn=8;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const al=tq.v/II.v,T_=tt.v;if(run){tn+=dt*2;if(tn>=T_){tn=T_;run=false;}}if(!run&&tn===0)tn=T_;const th=0.5*al*tn*tn,w=al*tn;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=110,cy=150,Rr=80;circle(ctx,cx,cy,Rr,'#c9c2b6','#6b6458',3);for(let k=0;k<12;k++){const b=-th+k*Math.PI/6;line(ctx,cx+Rr*0.3*Math.cos(b),cy+Rr*0.3*Math.sin(b),cx+Rr*0.95*Math.cos(b),cy+Rr*0.95*Math.sin(b),'#a39b8d',2);}circle(ctx,cx,cy,12,'#4a5a68');
+   arcArrow(ctx,cx,cy,Rr+14,-2.2,-0.6,'#2e8b57',3);text(ctx,'$\\tau_z$',cx+Rr+6,cy-Rr+2,'#2e8b57',14);
+   text(ctx,'$t='+tn.toFixed(2)+R`\,\mathrm{s}$`,cx,cy+Rr+26,'#17324a',13,'center');text(ctx,'$\\omega_z='+fx(w)+R`\,\mathrm{rad/s}$`,cx,cy+Rr+48,'#1f77b4',13,'center');text(ctx,'$P='+fx(tq.v*w)+R`\,\mathrm{W}$`,cx,cy+Rr+70,'#d7263d',13,'center');
+   const Pmax=tq.v*al*T_;let p=plot(ctx,{x:270,y:26,w:W_-290,h:140},[0,T_],[0,Pmax*1.1],{xl:R`$t\ (\mathrm{s})$`,yl:R`$P=\tau_z\omega_z\ (\mathrm{W})$`});p.fill(x=>tq.v*al*x,'rgba(215,38,61,.15)',0,tn);p.curve(x=>tq.v*al*x,'#d7263d');line(ctx,p.X(0),p.Y(Pmax/2),p.X(T_),p.Y(Pmax/2),'#7b4bb7',1.5,[5,4]);text(ctx,'$P_\\mathrm{av}$',p.X(T_*0.05),p.Y(Pmax/2)-10,'#7b4bb7',12);p.dot(tn,tq.v*w,'#d7263d');
+   p=plot(ctx,{x:270,y:216,w:W_-290,h:130},[0,T_],[0,0.5*II.v*(al*T_)**2*1.1],{xl:R`$t\ (\mathrm{s})$`,yl:R`$W=K\ (\mathrm{J})$`});p.curve(x=>0.5*II.v*(al*x)**2,'#1f77b4');p.dot(tn,0.5*II.v*w*w,'#1f77b4');
+   const DT=0.5*al*T_*T_,Wk=tq.v*DT,Wf=al*T_;
+   ro([W(qs('\\tau_z',tq,'N·m'),qs('I',II,'kg·m²'),qv('t',T_,'s')),[R`$\alpha_z=\dfrac{\tau_z}{I}$`,q(al,'rad/s²')],[R`$\Delta\theta=\tfrac12\alpha_zt^2$`,q(DT,'rad')],[R`$W=\tau_z\Delta\theta$`,q(Wk,'J')],
+     [R`$\omega_z=\alpha_zt$`,q(Wf,'rad/s')],[R`$K=\tfrac12I\omega_z^2$`,q(0.5*II.v*Wf*Wf,'J')],[R`$P_\mathrm{av}=\dfrac{W}{t}$`,q(Wk/T_,'W')],[R`$P=\tau_z\omega_z$ `+T('at the end','sonda'),q(tq.v*Wf,'W')],
+     [T('Book','Kitap'),B(R`5.0\,\mathrm{rad/s^2}`,R`160\,\mathrm{rad}`,R`1600\,\mathrm{J}`,R`40\,\mathrm{rad/s}`,R`200\,\mathrm{W}`,R`400\,\mathrm{W}`),'book']]);}};}});
+
+/* ---------- 10.9 angular momentum and torque ---------- */
+sim({id:'ex109',grp:GC,title:'Ex 10.9 · Angular momentum and torque',tr:'Örnek 10.9 · Açısal momentum ve tork',
+ task:()=>T(R`A jet-engine turbine fan, $I=2.5\ \mathrm{kg{\cdot}m^2}$, spins up as $\omega_z=(40\ \mathrm{rad/s^3})\,t^2$. Its angular momentum is $L_z=I\omega_z$, and the net torque is the slope of $L_z(t)$: $\tau_z=dL_z/dt$. The blue tangent's slope is the torque at the chosen time.`,
+  R`Jet motoru türbin fanı, $I=2{,}5\ \mathrm{kg{\cdot}m^2}$, $\omega_z=(40\ \mathrm{rad/s^3})\,t^2$ ile hızlanıyor. Açısal momentum $L_z=I\omega_z$, net tork $L_z(t)$'nin eğimidir: $\tau_z=dL_z/dt$. Mavi teğetin eğimi seçilen andaki torktur.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const II=slider(L,'$I$',0.5,5,0.1,2.5,'kg·m²',null,1),bb=slider(L,R`$b$ in $\omega_z=bt^2$`,5,80,1,40,'rad/s³',null,0),tt=slider(L,'$t$',0,5,0.05,3,'s',null,2);
+  buttons(L,[[T('Book values ($t=3.0$ s)','Kitap değerleri ($t=3{,}0$ s)'),()=>{II.v=2.5;bb.v=40;tt.v=3;}]]);const ro=readout(Rt);let ph=0;
+  return {step(dt){const I=II.v,b=bb.v,t=tt.v,w=b*t*t,Lz=I*w,tau=2*I*b*t;ph+=dt*Math.min(w,25)*0.3;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=100,cy=150,Rr=72;circle(ctx,cx,cy,Rr+6,'#eef3f5','#9fb3bf',2);
+   for(let k=0;k<10;k++){ctx.save();ctx.translate(cx,cy);ctx.rotate(-ph+k*Math.PI/5);ctx.fillStyle='#7d8b95';ctx.beginPath();ctx.moveTo(10,-4);ctx.lineTo(Rr,-12);ctx.lineTo(Rr,6);ctx.lineTo(10,5);ctx.fill();ctx.restore();}circle(ctx,cx,cy,14,'#17324a');
+   text(ctx,'$\\omega_z='+fx(w)+R`\,\mathrm{rad/s}$`,cx,cy+Rr+30,'#1f77b4',13,'center');
+   const p=plot(ctx,{x:250,y:26,w:W_-270,h:H-80},[0,5],[0,I*b*25*1.05],{xl:R`$t\ (\mathrm{s})$`,yl:R`$L_z\ (\mathrm{kg{\cdot}m^2/s})$`});p.curve(x=>I*b*x*x,'#006d77');
+   const dx=0.8;line(ctx,p.X(Math.max(0,t-dx)),p.Y(Lz-tau*Math.min(dx,t)),p.X(Math.min(5,t+dx)),p.Y(Lz+tau*Math.min(dx,5-t)),'#1f77b4',2,[6,3]);p.dot(t,Lz,'#d7263d',5);
+   text(ctx,T('slope = ','eğim = ')+'$\\tau_z='+fx(tau)+R`\,\mathrm{N{\cdot}m}$`,p.X(0)+8,p.Y(I*b*25)+18,'#1f77b4',13);
+   ro([W(qv('I',I,'kg·m²'),qv('b',b,'rad/s³'),qv('t',t,'s')),[R`$L_z=I\omega_z=Ib\,t^2$`,q(Lz,'kg·m²/s')],[R`$\tau_z=\dfrac{dL_z}{dt}=2Ib\,t$`,q(tau,'N·m')],
+     [R`$\alpha_z=\dfrac{d\omega_z}{dt}=2bt,\quad\tau_z=I\alpha_z$ `+T('(check)','(kontrol)'),q(I*2*b*t,'N·m')],
+     [T(R`Book ($t=3.0\,\mathrm{s}$)`,R`Kitap ($t=3{,}0\,\mathrm{s}$)`),B(R`L_z=(100\,\mathrm{kg{\cdot}m^2/s^3})t^2=900\,\mathrm{kg{\cdot}m^2/s}`,R`\tau_z=(200\,\mathrm{kg{\cdot}m^2/s^3})t=600\,\mathrm{N{\cdot}m}`),'book']]);}};}});
+
+/* ---------- 10.10 ballerina professor ---------- */
+sim({id:'ex1010',grp:GC,title:'Ex 10.10 · Anyone can be a ballerina',tr:'Örnek 10.10 · Herkes balerin olabilir',
+ task:()=>T(R`A professor on a frictionless turntable holds two $5.0\ \mathrm{kg}$ dumbbells at $1.0\ \mathrm{m}$ and turns once in $2.0\ \mathrm{s}$; his own $I$ is $3.0\ \mathrm{kg{\cdot}m^2}$ with arms out and $2.2\ \mathrm{kg{\cdot}m^2}$ with hands at his stomach ($r=0.20\ \mathrm{m}$). No external torque: $I_1\omega_{1z}=I_2\omega_{2z}$. Drag the dumbbells in: $L$ stays fixed while $\omega$ and $K$ grow. (Between the two book states his own $I$ is interpolated linearly.)`,
+  R`Sürtünmesiz döner tabladaki profesör iki adet $5{,}0\ \mathrm{kg}$'lık dambılı $1{,}0\ \mathrm{m}$'de tutuyor ve $2{,}0\ \mathrm{s}$'de bir tur atıyor; kendi $I$'sı kollar açıkken $3{,}0\ \mathrm{kg{\cdot}m^2}$, eller karnındayken ($r=0{,}20\ \mathrm{m}$) $2{,}2\ \mathrm{kg{\cdot}m^2}$. Dış tork yok: $I_1\omega_{1z}=I_2\omega_{2z}$. Dambılları içeri çekin: $L$ sabit kalır, $\omega$ ve $K$ artar. (İki kitap durumu arasında kendi $I$'sı doğrusal ara değerlenir.)`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const rr=slider(L,T('dumbbell radius $r$','dambıl yarıçapı $r$'),0.2,1,0.01,1,'m',null,2),mm=slider(L,T('each dumbbell $m$','her dambıl $m$'),0,10,0.5,5,'kg',null,1),w1=slider(L,R`$\omega_{1z}$ (arms out)`,0.1,1,0.05,0.5,'rev/s',null,2);
+  buttons(L,[[T('pull in ▶','içeri çek ▶'),()=>{auto=-1;}],[T('push out ◀','dışarı aç ◀'),()=>{auto=1;}]]);let auto=0,ph=0;const ro=readout(Rt);
+  const Ip=r=>2.2+(3.0-2.2)*(r-0.2)/0.8;
+  return {step(dt){if(auto){let v=rr.v+auto*dt*0.4;if(v<=0.2||v>=1){v=Math.max(0.2,Math.min(1,v));auto=0;}rr.v=v;}
+   const m=mm.v,I1=3.0+2*m*1.0,Lz=I1*w1.v,I=Ip(rr.v)+2*m*rr.v**2,w=Lz/I,K=0.5*I*(2*Math.PI*w)**2,K1=0.5*I1*(2*Math.PI*w1.v)**2;ph+=dt*2*Math.PI*w*0.5;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=170,cy=190,S=140;circle(ctx,cx,cy,165,'#f3f6f8','#c3d0d7',1);
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(ph);ctx.strokeStyle='#c98b4a';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-rr.v*S,0);ctx.lineTo(rr.v*S,0);ctx.stroke();
+   circle(ctx,0,0,30,'#f2c79a','#17324a',2);circle(ctx,0,-12,9,'#17324a');[-1,1].forEach(sg=>{ctx.fillStyle='#4a5a68';ctx.fillRect(sg*rr.v*S-10,-14,20,28);});ctx.restore();
+   text(ctx,T('top view (slowed ×2)','üstten görünüm (×2 yavaş)'),cx,20,'#4a5a68',12,'center');
+   bar(ctx,390,40,40,240,1,'#006d77','$L_z$','$'+fx(Lz*2*Math.PI)+'$');bar(ctx,460,40,40,240,w/(w1.v*6),'#1f77b4','$\\omega_z$','$'+fx(w)+R`\,\mathrm{rev/s}$`);bar(ctx,530,40,40,240,K/(K1*6),'#d7263d','$K$','$'+fx(K)+R`\,\mathrm{J}$`);
+   ro([W(qv('m',m,'kg'),qv('r_1',1.0,'m'),qs('r_2',rr,'m'),qs('\\omega_{1z}',w1,'rev/s')),[R`$I_1=I_\mathrm{prof,1}+2mr_1^2$`,q(I1,'kg·m²')],[R`$I_2=I_\mathrm{prof,2}+2mr_2^2$`,q(I,'kg·m²')],
+     [R`$\omega_{2z}=\dfrac{I_1}{I_2}\,\omega_{1z}$`,q(w,'rev/s')],[R`$L_z=I\omega_z$ `+T('(constant)','(sabit)'),q(Lz*2*Math.PI,'kg·m²/s')],[R`$K_1=\tfrac12I_1\omega_1^2$`,q(K1,'J')],[R`$K_2=\tfrac12I_2\omega_2^2$`,q(K,'J')],
+     [T('work done by the professor $K_2-K_1$','profesörün yaptığı iş $K_2-K_1$'),q(K-K1,'J')],
+     [T('Book','Kitap'),B(R`I_1=13\,\mathrm{kg{\cdot}m^2}`,R`I_2=2.6\,\mathrm{kg{\cdot}m^2}`,R`\omega_{2z}=2.5\,\mathrm{rev/s}`,R`K_1=64\,\mathrm{J}`,R`K_2=320\,\mathrm{J}`),'book']]);}};}});
+
+/* ---------- 10.11 rotational collision ---------- */
+sim({id:'ex1011',grp:GC,title:'Ex 10.11 · A rotational "collision"',tr:'Örnek 10.11 · Dönmeli bir "çarpışma"',
+ task:()=>T(R`An engine flywheel A and a clutch plate B spin about the same axis. Pushing them together with axial forces applies no external torque, so $I_A\omega_A+I_B\omega_B=(I_A+I_B)\omega$. Friction between the plates acts until they share one $\omega$, and kinetic energy is lost, like a completely inelastic collision. With the book's numbers the final $K$ is two-thirds of the initial $K$. Try $\omega_B<0$ (opposite spins).`,
+  R`Motor volanı A ile debriyaj diski B aynı eksende dönüyor. Onları eksen boyunca kuvvetlerle bastırmak dış tork uygulamaz: $I_A\omega_A+I_B\omega_B=(I_A+I_B)\omega$. Diskler arasındaki sürtünme, ortak bir $\omega$'ya ulaşana kadar etki eder ve kinetik enerji kaybolur; tam esnek olmayan çarpışma gibi. Kitabın sayılarıyla son $K$, ilk $K$'nin üçte ikisidir. $\omega_B<0$ (zıt dönme) deneyin.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const mA=slider(L,'$m_A$',0.5,6,0.1,2,'kg',null,1),RA=slider(L,'$R_A$',0.05,0.3,0.01,0.2,'m',null,2),wA=slider(L,'$\\omega_A$',-300,300,5,50,'rad/s',null,0),
+  mB=slider(L,'$m_B$',0.5,6,0.1,4,'kg',null,1),RB=slider(L,'$R_B$',0.05,0.3,0.01,0.1,'m',null,2),wB=slider(L,'$\\omega_B$',-300,300,5,200,'rad/s',null,0);
+  let state=0,a=0,b=0,ta=0,tb=0,t=0,hist=[];const reset=()=>{state=0;t=0;hist=[];};buttons(L,[[T('▶ push together','▶ birbirine bastır'),()=>{reset();state=1;a=wA.v;b=wB.v;}],[T('↺ separate','↺ ayır'),reset]]);const ro=readout(Rt);
+  return {step(dt){const IA=0.5*mA.v*RA.v**2,IB=0.5*mB.v*RB.v**2,wf=(IA*wA.v+IB*wB.v)/(IA+IB),K1=0.5*IA*wA.v**2+0.5*IB*wB.v**2,K2=0.5*(IA+IB)*wf*wf;
+   if(state===0){a=wA.v;b=wB.v;}else{const tq=Math.min(IA,IB)*Math.abs(wA.v-wB.v)/1.2+1e-9;const s=Math.sign(b-a);const h=Math.min(dt,0.03);t+=h;a+=s*tq/IA*h;b-=s*tq/IB*h;if(Math.sign(b-a)!==s||Math.abs(b-a)<1e-6){a=b=wf;}hist.push([t,a,b]);if(hist.length>400)hist.shift();}
+   ta+=dt*a*0.02;tb+=dt*b*0.02;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=300,gap=state===0?50:0;
+   [[110,RA.v,ta,'#e07a1f','A'],[250+gap,RB.v,tb,'#1f77b4','B']].forEach(([x,R_,th,col,lab])=>{const rr=R_*S;ctx.save();ctx.translate(x,150);ctx.fillStyle=col;ctx.globalAlpha=.85;ctx.beginPath();ctx.ellipse(0,0,rr*0.35,rr,0,0,2*Math.PI);ctx.fill();ctx.globalAlpha=1;
+     const yy=rr*Math.sin(th),xx=rr*0.35*Math.cos(th);circle(ctx,xx,yy,4,'#fff');ctx.restore();text(ctx,'$'+lab+'$',x,150+R_*S+20,'#17324a',14,'center');});
+   line(ctx,20,150,360,150,'#4a5a68',3);
+   const p=plot(ctx,{x:400,y:26,w:W_-416,h:H-80},[0,Math.max(1.5,t)],[Math.min(0,wA.v,wB.v)*1.1-1,Math.max(wA.v,wB.v,10)*1.1],{xl:R`$t\ (\mathrm{s})$`,yl:R`$\omega\ (\mathrm{rad/s})$`});
+   if(hist.length){ctx.save();[[1,'#e07a1f'],[2,'#1f77b4']].forEach(([k,col])=>{ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();hist.forEach((h,i)=>i?ctx.lineTo(p.X(h[0]),p.Y(h[k])):ctx.moveTo(p.X(h[0]),p.Y(h[k])));ctx.stroke();});ctx.restore();}
+   line(ctx,p.X(0),p.Y(wf),p.X(Math.max(1.5,t)),p.Y(wf),'#2e8b57',1.5,[5,4]);text(ctx,'$\\omega$',p.X(0)+4,p.Y(wf)-10,'#2e8b57',12);
+   const Kn=0.5*IA*a*a+0.5*IB*b*b;
+   ro([W(qs('m_A',mA,'kg'),qs('R_A',RA,'m'),qs('\\omega_A',wA,'rad/s'),qs('m_B',mB,'kg'),qs('R_B',RB,'m'),qs('\\omega_B',wB,'rad/s')),
+     [R`$I_A=\tfrac12m_AR_A^2,\quad I_B=\tfrac12m_BR_B^2$`,'$'+fx(IA)+',\\ '+fx(IB)+R`\,\mathrm{kg{\cdot}m^2}$`],[R`$\omega=\dfrac{I_A\omega_A+I_B\omega_B}{I_A+I_B}$`,q(wf,'rad/s')],
+     [R`$K_1=\tfrac12I_A\omega_A^2+\tfrac12I_B\omega_B^2$`,q(K1,'J')],[R`$K_2=\tfrac12(I_A+I_B)\omega^2$`,q(K2,'J')],[R`$K_2/K_1$`,'$'+fx(K2/K1)+'$'],[T('now','şimdi')+R` $K$`,q(Kn,'J')],
+     [T('Book','Kitap'),B(R`\omega=100\,\mathrm{rad/s}`,R`K_2=\tfrac23K_1`),'book']]);}};}});
+
+/* ---------- 10.12 bullet into door ---------- */
+sim({id:'ex1012',grp:GC,title:'Ex 10.12 · Angular momentum in a crime bust',tr:'Örnek 10.12 · Bir baskında açısal momentum',
+ task:()=>T(R`A $10\ \mathrm{g}$ bullet at $400\ \mathrm{m/s}$ hits the center of a $1.00\ \mathrm{m}$, $15\ \mathrm{kg}$ door perpendicular to it and sticks. About the hinge axis no external torque acts: $mvl=(I_\mathrm{door}+ml^2)\,\omega$ with $I_\mathrm{door}=Md^2/3$. Kinetic energy is not conserved: only $1/2000$ of it survives. Move the impact point $l$.`,
+  R`$400\ \mathrm{m/s}$ hızlı $10\ \mathrm{g}$'lık mermi, $1{,}00\ \mathrm{m}$ genişliğinde $15\ \mathrm{kg}$'lık kapının ortasına dik çarpıp saplanıyor. Menteşe eksenine göre dış tork yok: $mvl=(I_\mathrm{kapı}+ml^2)\,\omega$, $I_\mathrm{kapı}=Md^2/3$. Kinetik enerji korunmaz: yalnızca $1/2000$'i kalır. Çarpma noktası $l$'yi değiştirin.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,360);const mm=slider(L,T('bullet mass $m$','mermi kütlesi $m$'),1,50,1,10,'g',null,0),vv=slider(L,'$v$',100,1000,10,400,'m/s',null,0),ll=slider(L,'$l$',0.05,1,0.01,0.5,'m',null,2),MM=slider(L,'$M$',5,40,1,15,'kg',null,0);
+  let t=-1,run=false;buttons(L,[[T('▶ fire','▶ ateş'),()=>{t=-0.6;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=-1;run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const m=mm.v/1000,v=vv.v,l=ll.v,M=MM.v,d=1.0,Id=M*d*d/3,Ib=m*l*l,w=m*v*l/(Id+Ib),K1=0.5*m*v*v,K2=0.5*(Id+Ib)*w*w,t90=Math.PI/2/w;
+   if(run){t+=dt;if(t>t90){t=t90;run=false;}}const th=t>0?w*t:0;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const hx=120,hy=110,S=220;hatch(ctx,hx-60,hy-14,60,28);circle(ctx,hx,hy,6,'#17324a');
+   const ex=hx+d*S*Math.cos(th),ey=hy+d*S*Math.sin(th);line(ctx,hx,hy,ex,ey,'#a07040',10);text(ctx,T('door (top view)','kapı (üstten)'),hx,H-20,'#4a5a68',12);
+   const bx=hx+l*S*Math.cos(th),by=hy+l*S*Math.sin(th);if(t<0){const yb=hy-(-t)/0.6*100;circle(ctx,hx+l*S,yb,4,'#17324a');arrow(ctx,hx+l*S,yb-30,hx+l*S,yb-8,'#d7263d',2);}else circle(ctx,bx,by,4,'#17324a');
+   line(ctx,hx,hy-22,hx+l*S,hy-22,'#006d77',1.5);text(ctx,'$l$',hx+l*S/2,hy-34,'#006d77',13,'center');
+   text(ctx,t>0?'$t='+t.toFixed(2)+R`\,\mathrm{s},\ \theta=`+(th/DEG).toFixed(0)+R`^\circ$`:'',W_-20,H-20,'#17324a',13,'right');
+   ro([W(qv('m',m,'kg'),qv('v',v,'m/s'),qv('l',l,'m'),qv('M',M,'kg'),qv('d',d,'m')),[R`$L=mvl$`,q(m*v*l,'kg·m²/s')],[R`$I_\mathrm{door}=\dfrac{Md^2}{3}$`,q(Id,'kg·m²')],[R`$I_\mathrm{bullet}=ml^2$`,q(Ib,'kg·m²')],
+     [R`$\omega=\dfrac{mvl}{I_\mathrm{door}+I_\mathrm{bullet}}$`,q(w,'rad/s')],[R`$K_1=\tfrac12mv^2$`,q(K1,'J')],[R`$K_2=\tfrac12I\omega^2$`,q(K2,'J')],[R`$K_2/K_1$`,'$1/'+fx(K1/K2)+'$'],[T('time to swing $90^\\circ$','$90^\\circ$ dönme süresi')+R` $\dfrac{\pi/2}{\omega}$`,q(t90,'s')],
+     [T('Book','Kitap'),B(R`L=2.0\,\mathrm{kg{\cdot}m^2/s}`,R`\omega=0.40\,\mathrm{rad/s}`,R`K_1=800\,\mathrm{J}`,R`K_2=0.40\,\mathrm{J}`,R`3.9\,\mathrm{s}`),'book']]);}};}});
+
+/* ---------- 10.13 gyroscope ---------- */
+sim({id:'ex1013',grp:GC,title:'Ex 10.13 · A precessing gyroscope',tr:'Örnek 10.13 · Yalpalayan jiroskop',
+ task:()=>T(R`Top view of a gyroscope: a solid cylindrical wheel ($R=3.0\ \mathrm{cm}$) on a light axle, its center $r=2.0\ \mathrm{cm}$ from the pivot $O$. The weight's torque $\vec\tau=\vec r\times\vec w$ is horizontal and perpendicular to $\vec L$, so it only turns $\vec L$: precession at $\Omega=\dfrac{wr}{I\omega}=\dfrac{2gr}{R^2\omega}$. With $4.0\ \mathrm{s}$ per precession turn the spin is $280\ \mathrm{rad/s}$. Spin faster and the precession slows.`,
+  R`Jiroskobun üstten görünümü: hafif bir mile takılı dolu silindir çark ($R=3{,}0\ \mathrm{cm}$), merkezi pivot $O$'dan $r=2{,}0\ \mathrm{cm}$ uzakta. Ağırlığın torku $\vec\tau=\vec r\times\vec w$ yataydır ve $\vec L$'ye diktir; yalnızca $\vec L$'nin yönünü çevirir: yalpalama $\Omega=\dfrac{wr}{I\omega}=\dfrac{2gr}{R^2\omega}$. Yalpalama turu $4{,}0\ \mathrm{s}$ ise dönme hızı $280\ \mathrm{rad/s}$'dir. Daha hızlı döndürün: yalpalama yavaşlar.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const ww=slider(L,R`spin $\omega$`,50,1500,5,280,'rad/s',null,0),rr=slider(L,'$r$',0.5,5,0.1,2,'cm',null,1),RR=slider(L,'$R$',1,6,0.1,3,'cm',null,1);
+  let dir=-1;radio(L,[[T(R`$\vec L$ toward the pivot (book)`,R`$\vec L$ pivota doğru (kitap)`),-1],[T(R`$\vec L$ away from the pivot`,R`$\vec L$ pivottan dışa`),1]],v=>dir=v);let ph=0;const ro=readout(Rt);
+  return {step(dt){const r=rr.v/100,R_=RR.v/100,w=ww.v,Om=2*G*r/(R_*R_*w),sense=dir>0?1:-1;ph+=sense*Om*dt;/* +1: counterclockwise seen from above */
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const ox=330,oy=200,S=2400;circle(ctx,ox,oy,r*S,null,'#c3d0d7',1);
+   const ux=Math.cos(-ph),uy=Math.sin(-ph);/* screen: y down, so angle -ph is counterclockwise for +ph */
+   const cxw=ox+ux*r*S,cyw=oy+uy*r*S;line(ctx,ox,oy,ox+ux*(r*S+30),oy+uy*(r*S+30),'#4a5a68',4);
+   ctx.save();ctx.translate(cxw,cyw);ctx.rotate(-ph);ctx.fillStyle='#e07a1f';ctx.globalAlpha=.85;ctx.fillRect(-9,-R_*S,18,2*R_*S);ctx.restore();
+   circle(ctx,ox,oy,6,'#17324a');text(ctx,'$O$',ox-18,oy+4,'#17324a',14);text(ctx,'⊗ $w$',cxw+14,cyw+14,'#7b4bb7',13);
+   const Ld=dir;arrow(ctx,cxw,cyw,cxw+Ld*ux*120,cyw+Ld*uy*120,'#1f77b4',3.5);text(ctx,'$\\vec L$',cxw+Ld*ux*134,cyw+Ld*uy*134-10,'#1f77b4',15,'center');
+   /* torque r x w: horizontal, perpendicular to r; with y down screen coords: tau direction = rotate u by +90° (counterclockwise on screen) */
+   const tx=uy,ty=-ux;arrow(ctx,cxw,cyw,cxw+tx*100,cyw+ty*100,'#2e8b57',3.5);text(ctx,'$\\vec\\tau=d\\vec L/dt$',cxw+tx*124,cyw+ty*124,'#2e8b57',13,'center');
+   arcArrow(ctx,ox,oy,r*S+55,-ph-0.2*sense,-ph-1.0*sense,'#d7263d',2.5);text(ctx,T('precession: ','yalpalama: ')+(sense>0?T('counterclockwise from above','üstten saat yönü tersi'):T('clockwise from above','üstten saat yönünde')),20,H-20,'#d7263d',13);
+   text(ctx,T('top view: weight acts into the page','üstten görünüm: ağırlık sayfanın içine'),20,22,'#4a5a68',12);
+   ro([W(qv('g',G,'m/s²'),qv('r',r,'m'),qv('R',R_,'m'),qv('\\omega',w,'rad/s')),[R`$I=\tfrac12mR^2,\quad\tau=wr=mgr$`,''],[R`$\Omega=\dfrac{\tau}{L}=\dfrac{mgr}{\tfrac12mR^2\omega}=\dfrac{2gr}{R^2\omega}$`,q(Om,'rad/s')],
+     [T('precession period $2\\pi/\\Omega$','yalpalama periyodu $2\\pi/\\Omega$'),q(2*Math.PI/Om,'s')],[R`$\omega$ `+T('in','biriminde')+R` $\mathrm{rev/min}$`,q(w*60/(2*Math.PI),'rev/min')],[R`$\Omega/\omega$ `+T('(slow precession if small)','(küçükse yavaş yalpalama)'),q(100*Om/w,'%',2)],
+     [T('Book (4.0 s per turn)','Kitap (turda 4,0 s)'),B(R`\Omega=1.57\,\mathrm{rad/s}`,R`\omega=\dfrac{2gr}{R^2\Omega}=280\,\mathrm{rad/s}=2600\,\mathrm{rev/min}`,T(R`\text{clockwise from above}`,R`\text{üstten saat yönünde}`)),'book']]);}};}});
+/*@APP@*/
+
+</script>
+</body>
+</html>

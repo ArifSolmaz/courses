@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Build the self-contained simulation pages.
 
-Each sims/src/<name>.src.html contains the marker <!--KATEX--> in its <head>.
-The marker is replaced by KaTeX's CSS (fonts inlined as base64 woff2) and
-KaTeX's JS, so the output sims/<name>.html needs no internet connection.
+Each sims/src/<name>.src.html contains these markers:
+  <!--KATEX-->   replaced by KaTeX's CSS (fonts inlined as base64 woff2) and JS
+  /*@CSS@*/      replaced by common.css  (page styles shared by all chapters)
+  /*@COMMON@*/   replaced by common.js   (maths typesetting, canvas, plots, widgets)
+  /*@APP@*/      replaced by app.js      (navigation, language switch, animation loop)
+so every output sims/<name>.html is one self-contained file that needs no internet.
 
     python3 fall/phy101/sims/src/build_sims.py
 """
@@ -34,6 +37,9 @@ def main():
         html = src.read_text()
         assert html.count("<!--KATEX-->") == 1, src
         out = HERE.parent / src.name.replace(".src.html", ".html")
+        for mark, part in (("/*@CSS@*/", "common.css"), ("/*@COMMON@*/", "common.js"), ("/*@APP@*/", "app.js")):
+            assert html.count(mark) == 1, (src, mark)
+            html = html.replace(mark, (HERE / part).read_text())
         out.write_text(html.replace("<!--KATEX-->", block))
         print(f"{out.relative_to(HERE.parent.parent)}  {out.stat().st_size/1024:.0f} KB")
 

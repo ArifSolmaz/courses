@@ -50,9 +50,12 @@ table.ro td{padding:5px 4px;border-bottom:1px solid #eef3f5;vertical-align:middl
 table.ro td:last-child{text-align:right;white-space:nowrap;padding-left:10px}
 table.ro tr.book td:last-child{color:var(--teal);white-space:normal}
 table.ro tr.book td:first-child{white-space:nowrap;color:var(--teal)}
+table.ro tr.with td{color:var(--mute);font-size:13px;background:#f6f9fa;text-align:left;white-space:normal}
+.ctrl select{font:inherit;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;width:100%;min-width:0;max-width:100%}
 @media (max-width:760px){table.ro td:last-child{white-space:normal}table.ro tr.book td:first-child{white-space:normal}}
 .ok{color:var(--green);font-weight:650}
 .foot{font-size:12.5px;color:var(--mute);margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
+
 </style>
 </head>
 <body>
@@ -107,19 +110,28 @@ function slider(parent,label,min,max,step,val,unit,cb,dec){
   const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
-  return {get v(){return +r.value},set v(x){r.value=x;show();},el:r};
+  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value;return dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4);},el:r};
 }
 function buttons(parent,list){const b=el('div',{class:'btns'});list.forEach(([t,f,on])=>{const x=el('button',{},md(t));if(on)x.classList.add('on');x.onclick=()=>f(x,b);b.appendChild(x);});parent.appendChild(b);return b;}
 function radio(parent,list,cb){const b=el('div',{class:'btns'});list.forEach(([t,v],i)=>{const x=el('button',{},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.classList.remove('on'));x.classList.add('on');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
 /* readout rows: [label, value, 'book'?]; both cells may hold $…$ */
 function readout(parent){const t=el('table',{class:'ro'});parent.appendChild(t);let prev='';
-  return rows=>{const h=rows.map(r=>`<tr class="${r[2]||''}"><td>${md(r[0])}</td><td>${md(r[1])}</td></tr>`).join('');if(h!==prev){t.innerHTML=h;prev=h;}};}
+  return rows=>{const h=rows.map(r=>r[2]==='with'?`<tr class="with"><td colspan="2">${md(r[0])}</td></tr>`:`<tr class="${r[2]||''}"><td>${md(r[0])}</td><td>${md(r[1])}</td></tr>`).join('');if(h!==prev){t.innerHTML=h;prev=h;}};}
+/* a grey readout row that says which number belongs to which symbol: W(qv('k',200,'N/m'), qv('m',0.5,'kg')) */
+const qv=(sym,x,u,d)=>sym+'='+fx(x,d)+U(u);
+/* the same, read from a slider so the number matches what the slider shows */
+const qs=(sym,sl,u)=>sym+'='+sl.t+U(u);
+const W=(...items)=>[T('with ','burada ')+items.map(t=>'$'+t+'$').join(', '),'','with'];
+/* a dropdown: list of [label, value] */
+function select(parent,label,list,cb,val){const d=el('div',{class:'ctrl'});const l=el('label',{},md(label));const s=el('select');
+  list.forEach(([t,v])=>{const o=el('option',{value:v},t);s.appendChild(o);});if(val!==undefined)s.value=val;s.addEventListener('change',()=>cb&&cb(s.value));
+  d.append(l,s,el('span'));parent.appendChild(d);return {get v(){return s.value},set v(x){s.value=x;cb&&cb(x);},el:s};}
 
 /* ---- maths on the canvas: a small TeX layout engine using KaTeX's own fonts ----
    supports letters (italic), digits, operators, \greek, \cdot \times \approx …,
    _ and ^ (with {} groups), \frac / \tfrac, \mathrm / \text, \, \; spacing      */
-const GK={alpha:'α',beta:'β',gamma:'γ',delta:'δ',theta:'θ',omega:'ω',rho:'ρ',tau:'τ',phi:'φ',pi:'π',mu:'μ',Delta:'Δ',Sigma:'Σ',Omega:'Ω'};
-const SYM={cdot:'·',times:'×',approx:'≈',to:'→',perp:'⊥',infty:'∞',ll:'≪',gg:'≫',ne:'≠',neq:'≠',le:'≤',ge:'≥',pm:'±',circ:'°',propto:'∝'};
+const GK={alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ϵ',zeta:'ζ',eta:'η',theta:'θ',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',pi:'π',rho:'ρ',sigma:'σ',tau:'τ',phi:'φ',chi:'χ',psi:'ψ',omega:'ω',Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Pi:'Π',Sigma:'Σ',Phi:'Φ',Psi:'Ψ',Omega:'Ω'};
+const SYM={parallel:'∥',cdot:'·',times:'×',approx:'≈',to:'→',perp:'⊥',infty:'∞',ll:'≪',gg:'≫',ne:'≠',neq:'≠',le:'≤',ge:'≥',pm:'±',circ:'°',propto:'∝'};
 const RELS='=≈→≪≫≠≤≥∝<>',BINS='+−×·±';
 function mparse(s){let i=0;
   const cmd=()=>{i++;let nm='';while(i<s.length&&/[a-zA-Z]/.test(s[i]))nm+=s[i++];if(!nm)nm=s[i++];return nm;};
@@ -128,6 +140,7 @@ function mparse(s){let i=0;
     if(ch==='{'){i++;out.push({t:'g',c:seq('}')});return;}
     if(ch==='\\'){const nm=cmd();
       if(nm===',')return out.push({t:'sp',w:.17});if(nm===';'||nm===' '||nm===':')return out.push({t:'sp',w:.28});if(nm==='!')return out.push({t:'sp',w:-.12});if(nm==='quad')return out.push({t:'sp',w:1});
+      if(nm==='vec'||nm==='overrightarrow'){const c=atom();return out.push({t:'vec',c});}
       if(nm==='frac'||nm==='tfrac'||nm==='dfrac'){const n=atom(),d=atom();return out.push({t:'fr',n,d});}
       if(nm==='text')return out.push({t:'s',v:braced(),f:'r'});
       if(nm==='mathrm'){const c=mparse(braced());upright(c);return out.push({t:'g',c});}
@@ -159,6 +172,7 @@ function mlay(ctx,nodes,sz,script){const items=[];let x=0;
       items.push({x:x+pre,dy:0,str:n.v,font:ctx.font});x+=pre+w+post+(n.f==='i'?.03*sz:0);return;}
     let box;
     if(n.t==='g')box=mlay(ctx,n.c,sz,script);
+    else if(n.t==='vec'){const b=mlay(ctx,n.c,sz,script);ctx.font=FONT.r(sz*0.62);const aw=ctx.measureText('→').width;box={items:[...b.items,{x:Math.max(0,(b.w-aw)/2+0.06*sz),dy:-0.66*sz,str:'→',font:ctx.font}],w:Math.max(b.w,aw)};}
     else if(n.t==='ss'){const b=mlay(ctx,[n.b],sz,script);const ss=sz*.7;const sb=n.sub?mlay(ctx,n.sub,ss,true):null,sp=n.sup?mlay(ctx,n.sup,ss,true):null;
       const it=[...b.items];const bw=b.w;let w=0;
       if(sb){sb.items.forEach(o=>it.push({...o,x:o.x+bw,dy:o.dy+.24*sz}));w=Math.max(w,sb.w);}
@@ -182,9 +196,19 @@ function text(ctx,s,x,y,col='#17324a',size=13,align='left',base='middle',font){
   items.forEach(o=>{if(o.rule){ctx.fillRect(x0+o.x,yb+o.dy-o.th/2,o.rule,o.th);}else{ctx.font=o.font;ctx.fillText(o.str,x0+o.x,yb+o.dy);}});
   ctx.restore();}
 /* tick values at steps of 1, 2, 2.5 or 5 × 10^k */
-function nice(a,b,n){const raw=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(x=>x>=raw*0.999);const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+1e-9*st;v+=st)out.push(+v.toPrecision(10));return out;}
+function nice(a,b,n){const raw=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(x=>x>=raw*0.999);const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+1e-9*st;v+=st)out.push(Math.abs(v)<st*1e-6?0:+v.toPrecision(10));return out;}
 const NUM=v=>{const s=(+v.toPrecision(3))+'';return s.replace('-','−');};
 function arrow(ctx,x0,y0,x1,y1,col,w=2.5,head=10){const a=Math.atan2(y1-y0,x1-x0),L=Math.hypot(x1-x0,y1-y0);if(L<1)return;ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1-Math.cos(a)*head*.8,y1-Math.sin(a)*head*.8);ctx.stroke();ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-head*Math.cos(a-.4),y1-head*Math.sin(a-.4));ctx.lineTo(x1-head*Math.cos(a+.4),y1-head*Math.sin(a+.4));ctx.closePath();ctx.fill();ctx.restore();}
+/* a coil spring from (x0,y0) to (x1,y1) */
+function spring(ctx,x0,y0,x1,y1,col='#4a5a68',coils=10,amp=9,lw=2){const L=Math.hypot(x1-x0,y1-y0);if(L<1)return;const ux=(x1-x0)/L,uy=(y1-y0)/L,nx=-uy,ny=ux;const lead=Math.min(10,L*0.12);
+  ctx.save();ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0+ux*lead,y0+uy*lead);const n=coils*2;
+  for(let i=1;i<n;i++){const t=lead+(L-2*lead)*i/n,s=(i%2?1:-1)*amp;ctx.lineTo(x0+ux*t+nx*s,y0+uy*t+ny*s);}ctx.lineTo(x1-ux*lead,y1-uy*lead);ctx.lineTo(x1,y1);ctx.stroke();ctx.restore();}
+/* a curved arrow on a circle of radius r from angle a0 to a1 (canvas angles, radians) */
+function arcArrow(ctx,cx,cy,r,a0,a1,col,w=2.5){if(Math.abs(a1-a0)<0.05)return;ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.arc(cx,cy,r,a0,a1,a1<a0);ctx.stroke();
+  const d=a1>a0?1:-1,tx=-Math.sin(a1)*d,ty=Math.cos(a1)*d,x=cx+r*Math.cos(a1),y=cy+r*Math.sin(a1),h=9;
+  ctx.beginPath();ctx.moveTo(x+tx*h*0.6,y+ty*h*0.6);ctx.lineTo(x-tx*h*0.5+Math.cos(a1)*h*0.55,y-ty*h*0.5+Math.sin(a1)*h*0.55);ctx.lineTo(x-tx*h*0.5-Math.cos(a1)*h*0.55,y-ty*h*0.5-Math.sin(a1)*h*0.55);ctx.closePath();ctx.fill();ctx.restore();}
+/* a hatched fixed support (wall or ceiling) */
+function hatch(ctx,x,y,w,h,col='#9fb3bf'){ctx.save();ctx.fillStyle='#eef3f5';ctx.fillRect(x,y,w,h);ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();for(let k=-h;k<w+h;k+=8){ctx.moveTo(x+k,y+h);ctx.lineTo(x+k+h,y);}ctx.stroke();ctx.restore();ctx.save();ctx.strokeStyle=col;ctx.strokeRect(x,y,w,h);ctx.restore();}
 function circle(ctx,x,y,r,fill,stroke,lw=1.5){ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}}
 function line(ctx,x0,y0,x1,y1,col,w=1.5,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;if(dash)ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.restore();}
 /* small plot: region {x,y,w,h}, ranges, axis labels (may hold $…$) */
@@ -199,16 +223,22 @@ function plot(ctx,Rg,xr,yr,opt={}){
   if(opt.xl){text(ctx,opt.xl,Rg.x+Rg.w+4,Rg.y+Rg.h+5,'#4a5a68',12,'right','top');}
   if(opt.yl){text(ctx,opt.yl,Rg.x,Rg.y-11,'#4a5a68',12,'left');}
   ctx.restore();
-  return {X,Y,curve(f,col,w=2,a=xr[0],b=xr[1],n=200){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;const y=f(x);i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();ctx.restore();},
-    fill(f,col,a,b,n=120){ctx.save();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(X(a),Y(0));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;ctx.lineTo(X(x),Y(f(x)));}ctx.lineTo(X(b),Y(0));ctx.closePath();ctx.fill();ctx.restore();},
+  const clip=()=>{ctx.beginPath();ctx.rect(Rg.x,Rg.y,Rg.w,Rg.h);ctx.clip();};
+  return {X,Y,curve(f,col,w=2,a=xr[0],b=xr[1],n=200){ctx.save();clip();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;const y=f(x);i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y));}ctx.stroke();ctx.restore();},
+    fill(f,col,a,b,n=120){ctx.save();clip();ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(X(a),Y(0));for(let i=0;i<=n;i++){const x=a+(b-a)*i/n;ctx.lineTo(X(x),Y(f(x)));}ctx.lineTo(X(b),Y(0));ctx.closePath();ctx.fill();ctx.restore();},
     dot(x,y,col,r=4){circle(ctx,X(x),Y(y),r,col);}};
 }
 function bar(ctx,x,y,w,h,frac,col,label,val){ctx.fillStyle='#eef3f5';ctx.fillRect(x,y,w,h);ctx.fillStyle=col;const f=Math.max(0,Math.min(1,frac));ctx.fillRect(x,y+h*(1-f),w,h*f);ctx.strokeStyle='#9fb3bf';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);if(label)text(ctx,label,x+w/2,y+h+16,'#17324a',12.5,'center');if(val)text(ctx,val,x+w/2,y+h*(1-f)-9,col,11.5,'center');}
 const Q=(x,u,d)=>q(x,u,d); /* canvas quantities use the same TeX */
 
+/* two cards side by side: the drawing with its controls, and the readout */
+function cards(box,h){const L=el('div',{class:'card'}),Rt=el('div',{class:'card'});box.append(L,Rt);const [c,ctx]=makeCanvas(L,h);return {L,Rt,c,ctx};}
+const DEG=Math.PI/180, G=9.80;
 /* ================= simulation registry ================= */
 const SIMS=[];
 function sim(o){SIMS.push(o);}
+
+const CHAP={en:"Chapter 9",tr:"Bölüm 9"};
 
 /* ---------- 9.1 + 9.2 flywheel ---------- */
 sim({id:'ex91',grp:'Examples 9.1–9.5 · kinematics',title:R`Ex 9.1 & 9.2 · Flywheel $\theta=(2.0\,\mathrm{rad/s^3})\,t^3$`,
@@ -557,8 +587,8 @@ function buildNav(){const nav=$('#nav');nav.innerHTML='';let g='';SIMS.forEach(s
 function open(id){const s=SIMS.find(x=>x.id===id)||SIMS[0];document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+s.id));
  const m=$('#main');m.innerHTML='';m.appendChild(el('h2',{},md(s.title)));m.appendChild(el('p',{class:'tr'},md(s.tr)));m.appendChild(el('div',{class:'task'},md(s.task())));
  const g=el('div',{class:'grid'});m.appendChild(g);cur=s.build(g);
- m.appendChild(el('div',{class:'foot'},md(T(R`Values in <span style="color:#006d77;font-weight:650">teal</span> are the textbook answers (Young &amp; Freedman, Chapter 9). Every slider can be moved beyond them. $g=9.80\ \mathrm{m/s^2}$. This page is a single file with its maths fonts inside: save it (Ctrl/Cmd + S) and it runs without internet.`,
-  R`<span style="color:#006d77;font-weight:650">Yeşil-mavi</span> değerler kitabın cevaplarıdır (Young &amp; Freedman, Bölüm 9). Kaydırıcılarla bu değerlerin ötesine geçebilirsiniz. $g=9{,}80\ \mathrm{m/s^2}$. Bu sayfa matematik yazı tipleriyle birlikte tek bir dosyadır: kaydedin (Ctrl/Cmd + S), internetsiz çalışır.`))));
+ m.appendChild(el('div',{class:'foot'},md(T(R`Values in <span style="color:#006d77;font-weight:650">teal</span> are the textbook answers (Young &amp; Freedman, ${CHAP.en}). Every slider can be moved beyond them. $g=9.80\ \mathrm{m/s^2}$. This page is a single file with its maths fonts inside: save it (Ctrl/Cmd + S) and it runs without internet.`,
+  R`<span style="color:#006d77;font-weight:650">Yeşil-mavi</span> değerler kitabın cevaplarıdır (Young &amp; Freedman, ${CHAP.tr}). Kaydırıcılarla bu değerlerin ötesine geçebilirsiniz. $g=9{,}80\ \mathrm{m/s^2}$. Bu sayfa matematik yazı tipleriyle birlikte tek bir dosyadır: kaydedin (Ctrl/Cmd + S), internetsiz çalışır.`))));
  window.scrollTo(0,0);}
 function loop(ts){const dt=Math.min(0.05,(ts-last)/1000||0);last=ts;if(cur&&cur.step)try{cur.step(dt);}catch(e){console.error(e);}requestAnimationFrame(loop);}
 window.addEventListener('hashchange',()=>open(location.hash.slice(1)));
@@ -568,6 +598,7 @@ $('#bEN').onclick=()=>setLang('en');$('#bTR').onclick=()=>setLang('tr');
 /* load the maths fonts for the canvas before the first frames */
 if(document.fonts&&document.fonts.load)['14px KaTeX_Main','italic 14px KaTeX_Math','italic 14px KaTeX_Main'].forEach(f=>document.fonts.load(f).catch(()=>{}));
 buildNav();open(location.hash.slice(1));requestAnimationFrame(loop);
+
 </script>
 </body>
 </html>

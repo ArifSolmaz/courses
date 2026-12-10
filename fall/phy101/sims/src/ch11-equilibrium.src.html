@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHY101 · Chapter 11 simulations — Equilibrium and elasticity</title>
+<!-- Self-contained: no fonts, scripts or styles are loaded from the internet.
+     KaTeX (MIT licence, katex.org) and its fonts are embedded below, so every
+     formula is typeset offline. Built by sims/src/build_sims.py; edit the .src.html. -->
+<!--KATEX-->
+<style>
+/*@CSS@*/
+</style>
+</head>
+<body>
+<header>
+  <h1>PHY101 · Chapter 11 simulations</h1>
+  <span class="sub">Equilibrium and elasticity — every worked example of Chapter 11 · works offline</span>
+  <div class="lang"><button id="bEN" class="on">EN</button><button id="bTR">TR</button></div>
+</header>
+<div class="wrap">
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+"use strict";
+/*@COMMON@*/
+const CHAP={en:"Chapter 11",tr:"Bölüm 11"};
+const GA='Examples 11.1–11.4 · equilibrium of a rigid body', GB='Examples 11.5–11.7 · stress, strain, elastic moduli', GX='Beyond the examples';
+const Ybox=(ctx,x,y,w,h,col)=>{ctx.fillStyle=col;ctx.fillRect(x,y,w,h);};
+
+/* ---------- 11.1 walking the plank ---------- */
+sim({id:'ex111',grp:GA,title:'Ex 11.1 · Walking the plank',tr:'Örnek 11.1 · Kalas üzerinde yürümek',
+ task:()=>T(R`A uniform plank ($L=6.0\ \mathrm{m}$, $M=90\ \mathrm{kg}$) rests on two sawhorses $D=1.5\ \mathrm{m}$ apart, centered. The plank stays at rest only while the center of gravity of plank + person is between the supports. At the right end that allows $m=M\dfrac{D}{L-D}=30\ \mathrm{kg}$. Move the person and change the mass: when the left support force would have to become negative, the plank tips.`,
+  R`Düzgün bir kalas ($L=6{,}0\ \mathrm{m}$, $M=90\ \mathrm{kg}$), aralarında $D=1{,}5\ \mathrm{m}$ olan, ortalanmış iki sehpaya dayanıyor. Kalas, kalas + kişi sisteminin ağırlık merkezi destekler arasında kaldıkça durur. Sağ uçta bu, $m=M\dfrac{D}{L-D}=30\ \mathrm{kg}$'a izin verir. Kişiyi kaydırın, kütleyi değiştirin: sol destek kuvveti negatif olmak zorunda kalınca kalas devrilir.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,320);const mm=slider(L,T('person mass $m$','kişinin kütlesi $m$'),0,120,1,30,'kg',null,0),xx=slider(L,T('person position $x$','kişinin konumu $x$'),-3,3,0.05,3,'m',null,2),
+  MM=slider(L,'$M$',10,200,1,90,'kg',null,0),DD=slider(L,'$D$',0.3,5,0.05,1.5,'m',null,2);buttons(L,[[T('Book values','Kitap değerleri'),()=>{mm.v=30;xx.v=3;MM.v=90;DD.v=1.5;}],[T('60 kg adult','60 kg yetişkin'),()=>{mm.v=60;}]]);
+  let tilt=0;const ro=readout(Rt);
+  return {step(dt){const Lp=6.0,M=MM.v,m=mm.v,x=xx.v,D=DD.v,xl=-D/2,xr=D/2,tot=(M+m)*G,nr=G*(M*(0-xl)+m*(x-xl))/D,nl=Math.abs(tot-nr)<1e-6?0:tot-nr,xcg=m*x/(M+m);
+   const tipR=nl<-1e-9,tipL=nr<-1e-9,target=tipR?-0.16:tipL?0.16:0;tilt+=(target-tilt)*Math.min(1,dt*3);
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=92,cx=W_/2,gy=260,py=gy-70;line(ctx,20,gy,W_-20,gy,'#17324a',2);
+   [xl,xr].forEach(s=>{ctx.fillStyle='#9a7b55';ctx.beginPath();ctx.moveTo(cx+s*S-22,gy);ctx.lineTo(cx+s*S,py+6);ctx.lineTo(cx+s*S+22,gy);ctx.closePath();ctx.fill();});
+   const piv=tipR?xr:tipL?xl:0;ctx.save();ctx.translate(cx+piv*S,py);ctx.rotate(tilt);ctx.translate(-piv*S,0);
+   ctx.fillStyle='#d9b382';ctx.fillRect(-Lp/2*S,-12,Lp*S,12);ctx.strokeStyle='#8a6a40';ctx.strokeRect(-Lp/2*S,-12,Lp*S,12);
+   if(m>0){const h=26+m*0.45;ctx.fillStyle='#1f77b4';ctx.fillRect(x*S-9,-12-h,18,h);circle(ctx,x*S,-12-h-9,9,'#1f77b4');}
+   circle(ctx,0,-6,4,'#17324a');circle(ctx,xcg*S,-6,6,'#d7263d');ctx.restore();
+   text(ctx,'cg',cx+xcg*S+10,py-26,'#d7263d',12);
+   const k=60/tot;if(!tipR&&!tipL){[[xl,nl],[xr,nr]].forEach(([s,n])=>{if(n>0.5)arrow(ctx,cx+s*S+30,py+2+n*k,cx+s*S+30,py+2,'#2e8b57',3);text(ctx,'$n='+fx(n)+R`\,\mathrm{N}$`,cx+s*S,gy+18,'#2e8b57',12,'center');});}
+   text(ctx,tipR||tipL?T('cg outside the supports: the plank tips','ağırlık merkezi desteklerin dışında: kalas devrilir'):T('cg between the supports: equilibrium','ağırlık merkezi destekler arasında: denge'),20,24,tipR||tipL?'#d7263d':'#2e8b57',14);
+   const mmax=x>xr?M*(D/2)/(x-xr):x<xl?M*(D/2)/(xl-x):Infinity;
+   ro([W(qs('m',mm,'kg'),qs('x',xx,'m'),qs('M',MM,'kg'),qv('L',Lp,'m'),qs('D',DD,'m')),[R`$x_\mathrm{cg}=\dfrac{M\cdot0+mx}{M+m}$`,q(xcg,'m')],
+     [R`$n_R=\dfrac{g\left[M\frac{D}{2}+m\left(x+\frac{D}{2}\right)\right]}{D}$`,q(nr,'N')],[R`$n_L=(M+m)g-n_R$`,q(nl,'N')],
+     [T('largest $m$ at this $x$','bu $x$\'te en büyük $m$')+R` $=\dfrac{M\,D/2}{|x|-D/2}$`,isFinite(mmax)?q(mmax,'kg'):T('any (between supports)','her değer (destekler arasında)')],
+     [T('Book','Kitap'),B(R`m=M\dfrac{D}{L-D}=30\,\mathrm{kg}`,T(R`60\,\mathrm{kg}:\ x=1.9\,\mathrm{m}\ \text{(halfway)}`,R`60\,\mathrm{kg}:\ x=1{,}9\,\mathrm{m}\ \text{(yarı yolda)}`)),'book']]);}};}});
+
+/* ---------- 11.2 center of gravity in plank position ---------- */
+sim({id:'ex112',grp:GA,title:'Ex 11.2 · Locating your center of gravity while you work out',tr:'Örnek 11.2 · Egzersiz yaparken ağırlık merkezini bulmak',
+ task:()=>T(R`In plank position an athlete puts one scale under his toes $T$ and one under his forearms $F$, $1.53\ \mathrm{m}$ apart. The forearms carry $66.0\%$ of his weight $w$, the toes $34.0\%$. Taking torques about the toes, $-wL_\mathrm{cg}+0.660w\,(1.53\ \mathrm{m})=0$, so $L_\mathrm{cg}=1.01\ \mathrm{m}$. Change the forearm share: the cg moves, and the weight $w$ cancels.`,
+  R`Plank pozisyonunda bir sporcu ayak parmaklarının $T$ altına bir, önkollarının $F$ altına bir tartı koyuyor; aralarında $1{,}53\ \mathrm{m}$ var. Önkollar ağırlığın $w$ $\%66{,}0$'ını, parmaklar $\%34{,}0$'ını taşıyor. Parmaklara göre tork: $-wL_\mathrm{ağ}+0{,}660w\,(1{,}53\ \mathrm{m})=0$, buradan $L_\mathrm{ağ}=1{,}01\ \mathrm{m}$. Önkol payını değiştirin: ağırlık merkezi kayar, $w$ sadeleşir.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,330);const pf=slider(L,T('forearm share $p_F$','önkol payı $p_F$'),5,95,0.5,66,'%',null,1),dd=slider(L,T('toes to forearms','parmaklardan önkollara'),1,2,0.01,1.53,'m',null,2),ww=slider(L,'$w$',300,1200,10,700,'N',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{pf.v=66;dd.v=1.53;}]]);const ro=readout(Rt);
+  return {step(){const p=pf.v/100,d=dd.v,w=ww.v,Lcg=p*d;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=280,x0=110,gy=230;line(ctx,20,gy+22,W_-20,gy+22,'#17324a',2);
+   ctx.fillStyle='#c3cdd3';ctx.fillRect(x0-25,gy,50,22);ctx.fillRect(x0+d*S-40,gy,80,22);
+   ctx.save();ctx.strokeStyle='#1f77b4';ctx.lineWidth=16;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x0,gy-8);ctx.lineTo(x0+(d+0.05)*S,gy-62);ctx.stroke();ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(x0+d*S,gy-8);ctx.lineTo(x0+(d+0.02)*S,gy-58);ctx.lineTo(x0+d*S+40,gy-8);ctx.stroke();ctx.restore();circle(ctx,x0+(d+0.2)*S,gy-70,16,'#1f77b4');
+   const yb=gy-8-54*(Lcg/d);circle(ctx,x0+Lcg*S,yb,7,'#d7263d');const k=110/w;arrow(ctx,x0+Lcg*S,yb,x0+Lcg*S,yb+w*k*0.6,'#d7263d',3);text(ctx,'$w$',x0+Lcg*S+8,yb+30,'#d7263d',14);
+   arrow(ctx,x0,gy+22,x0,gy+22-(1-p)*w*k,'#2e8b57',3);arrow(ctx,x0+d*S,gy+22,x0+d*S,gy+22-p*w*k,'#2e8b57',3);
+   text(ctx,'$T$',x0-26,gy-14,'#17324a',14);text(ctx,'$F$',x0+d*S+44,gy-6,'#17324a',14);
+   text(ctx,'$'+fx(100*(1-p))+R`\%\,w$`,x0+8,gy+40,'#2e8b57',13);text(ctx,'$'+fx(100*p)+R`\%\,w$`,x0+d*S+8,gy+40,'#2e8b57',13);
+   line(ctx,x0,gy+60,x0+Lcg*S,gy+60,'#d7263d',1.5);text(ctx,'$L_\\mathrm{cg}='+fx(Lcg)+R`\,\mathrm{m}$`,x0+Lcg*S/2,gy+73,'#d7263d',13,'center');
+   ro([W(qs('p_F',pf,'%'),qv('d',d,'m'),qs('w',ww,'N')),[R`$\sum F_y=(1-p_F)w+p_Fw-w=0$`,'<span class="ok">✓</span>'],[R`$\sum\tau_T=(1-p_F)w\cdot0-wL_\mathrm{cg}+p_Fw\,d=0$`,''],
+     [R`$L_\mathrm{cg}=p_F\,d$`,q(Lcg,'m')],[T('distance from forearms','önkollara uzaklık')+R` $d-L_\mathrm{cg}$`,q(d-Lcg,'m')],[T('Book','Kitap'),B(R`L_\mathrm{cg}=1.01\,\mathrm{m}`,R`0.52\,\mathrm{m}\ \text{${T('from the forearms','önkollardan')}}`),'book']]);}};}});
+
+/* ---------- 11.3 ladder ---------- */
+sim({id:'ex113',grp:GA,title:'Ex 11.3 · Will the ladder slip?',tr:'Örnek 11.3 · Merdiven kayar mı?',
+ task:()=>T(R`Sir Lancelot ($800\ \mathrm{N}$) is one-third of the way up a uniform $5.0\ \mathrm{m}$, $180\ \mathrm{N}$ ladder at $53.1^\circ$ against a frictionless wall. Forces: $n_1$ from the wall, $n_2$ and static friction $f_s$ at the base $B$. $\sum F_x=0$, $\sum F_y=0$ and torques about $B$ give $n_1=f_s=268\ \mathrm{N}$, $n_2=980\ \mathrm{N}$, $(\mu_s)_\mathrm{min}=0.27$. Let him climb: the required friction grows, and with a given $\mu_s$ the ladder slips.`,
+  R`Sir Lancelot ($800\ \mathrm{N}$), sürtünmesiz duvara $53{,}1^\circ$ ile dayanan düzgün $5{,}0\ \mathrm{m}$, $180\ \mathrm{N}$'luk merdivenin üçte birinde. Kuvvetler: duvardan $n_1$, tabanda $B$'de $n_2$ ve statik sürtünme $f_s$. $\sum F_x=0$, $\sum F_y=0$ ve $B$'ye göre tork: $n_1=f_s=268\ \mathrm{N}$, $n_2=980\ \mathrm{N}$, $(\mu_s)_\mathrm{min}=0{,}27$. Tırmandırın: gereken sürtünme artar; verilen $\mu_s$ ile merdiven kayar.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);const ss=slider(L,T('Lancelot up the ladder','Lancelot merdivende'),0,1,0.01,1/3,'',null,2),th=slider(L,T('ladder angle $\\theta$','merdiven açısı $\\theta$'),30,85,0.1,53.1,'°',null,1),
+  mu=slider(L,'$\\mu_s$',0,1,0.01,0.4,'',null,2),wL=slider(L,T('Lancelot weight','Lancelot ağırlığı'),0,1500,10,800,'N',null,0);buttons(L,[[T('Book values','Kitap değerleri'),()=>{ss.v=1/3;th.v=53.1;wL.v=800;}]]);const ro=readout(Rt);
+  return {step(){const Ld=5.0,wl=180,wp=wL.v,t=th.v*DEG,s=ss.v,n2=wl+wp,n1=(wl*(Ld/2)*Math.cos(t)+wp*s*Ld*Math.cos(t))/(Ld*Math.sin(t)),fs=n1,need=fs/n2,ok=mu.v>=need,FB=Math.hypot(fs,n2),ang=Math.atan2(n2,fs);
+   const sslip=(mu.v*n2*Ld*Math.sin(t)-wl*(Ld/2)*Math.cos(t))/(wp*Ld*Math.cos(t)||1e-9);
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=62,bx=120,by=330,wx=bx+Ld*S*Math.cos(t);hatch(ctx,wx,40,26,by-40);line(ctx,30,by,wx,by,'#17324a',2);
+   const tx=wx,ty=by-Ld*S*Math.sin(t);line(ctx,bx,by,tx,ty,'#a07040',7);
+   const px=bx+s*Ld*S*Math.cos(t),py=by-s*Ld*S*Math.sin(t);circle(ctx,px,py-16,13,'#7d8b95','#17324a');text(ctx,T('L','L'),px,py-16,'#fff',12,'center');
+   const k=110/n2;arrow(ctx,tx,ty,tx-n1*k,ty,'#2e8b57',3);text(ctx,'$n_1$',tx-n1*k-24,ty,'#2e8b57',14);
+   arrow(ctx,bx,by,bx,by-n2*k,'#2e8b57',3);text(ctx,'$n_2$',bx-30,by-n2*k+10,'#2e8b57',14);arrow(ctx,bx,by,bx+fs*k,by,'#d7263d',3);text(ctx,'$f_s$',bx+fs*k+4,by+14,'#d7263d',14);
+   arrow(ctx,bx,by,bx+fs*k,by-n2*k,'#7b4bb7',2);text(ctx,'$\\vec F_B$',bx+fs*k+6,by-n2*k,'#7b4bb7',13);text(ctx,'$B$',bx-18,by+14,'#17324a',14);
+   const mx=(bx+tx)/2,my=(by+ty)/2;arrow(ctx,mx,my,mx,my+wl*k,'#1f77b4',2);arrow(ctx,px,py,px,py+wp*k,'#1f77b4',2.5);
+   text(ctx,ok?T('static friction holds','statik sürtünme yeter'):T('needs more friction than $\\mu_s n_2$: it slips','$\\mu_s n_2$\'den fazla sürtünme gerekir: kayar'),20,22,ok?'#2e8b57':'#d7263d',14);
+   ro([W(qv('L',Ld,'m'),qv('w_\\mathrm{ladder}',wl,'N'),qs('w_\\mathrm{L}',wL,'N'),qs('\\theta',th,'°'),qv('s',s*Ld,'m')),
+     [R`$\sum F_y=n_2-w_\mathrm{L}-w_\mathrm{ladder}=0$`,'$n_2='+fx(n2)+R`\,\mathrm{N}$`],[R`$\sum\tau_B=n_1L\sin\theta-w_\mathrm{ladder}\tfrac{L}{2}\cos\theta-w_\mathrm{L}\,s\cos\theta=0$`,'$n_1='+fx(n1)+R`\,\mathrm{N}$`],
+     [R`$\sum F_x=f_s-n_1=0$`,'$f_s='+fx(fs)+R`\,\mathrm{N}$`],[R`$(\mu_s)_\mathrm{min}=\dfrac{f_s}{n_2}$`,'$'+fx(need,2)+'$ '+(ok?'<span class="ok">✓</span>':'<span style="color:#d7263d;font-weight:650">✗</span>')],
+     [R`$F_B=\sqrt{f_s^2+n_2^2},\quad\arctan\dfrac{n_2}{f_s}$`,'$'+fx(FB)+R`\,\mathrm{N},\ `+fx(ang/DEG,2)+R`^\circ$`],
+     [T('slips when he passes','şu noktayı geçince kayar')+R` $s$`,sslip>=Ld||!(wp>0)?T('never (top is safe)','hiç (tepe güvenli)'):sslip<=0?T('already slipping','zaten kayıyor'):q(sslip,'m')],
+     [T('Book','Kitap'),B(R`n_1=f_s=268\,\mathrm{N}`,R`n_2=980\,\mathrm{N}`,R`(\mu_s)_\mathrm{min}=0.27`,R`F_B=1020\,\mathrm{N},\ 75^\circ`),'book']]);}};}});
+
+/* ---------- 11.4 pumping iron ---------- */
+sim({id:'ex114',grp:GA,title:'Ex 11.4 · Equilibrium and pumping iron',tr:'Örnek 11.4 · Denge ve ağırlık kaldırma',
+ task:()=>T(R`A horizontal forearm holds a dumbbell of weight $w$ at $L$ from the elbow; the biceps tendon pulls at $D$ from the elbow at angle $\theta$ (drawn farther out for clarity). Torques about the elbow give $T=\dfrac{Lw}{D\sin\theta}$; the force sums give $E_x$ and $E_y$. With $w=200\ \mathrm{N}$, $D=0.050\ \mathrm{m}$, $L=0.30\ \mathrm{m}$, $\theta=80^\circ$ the tendon pulls with $1220\ \mathrm{N}$, six times the weight.`,
+  R`Yatay önkol, dirsekten $L$ uzakta $w$ ağırlıklı dambılı tutuyor; biseps tendonu dirsekten $D$ uzakta $\theta$ açısıyla çekiyor (görünürlük için uzağa çizildi). Dirseğe göre tork: $T=\dfrac{Lw}{D\sin\theta}$; kuvvet toplamları $E_x$ ve $E_y$'yi verir. $w=200\ \mathrm{N}$, $D=0{,}050\ \mathrm{m}$, $L=0{,}30\ \mathrm{m}$, $\theta=80^\circ$ ile tendon $1220\ \mathrm{N}$ çeker: ağırlığın altı katı.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,340);const ww=slider(L,'$w$',20,400,5,200,'N',null,0),DD=slider(L,'$D$',0.02,0.15,0.005,0.05,'m',null,3),LL=slider(L,'$L$',0.15,0.45,0.01,0.3,'m',null,2),th=slider(L,'$\\theta$',30,90,1,80,'°',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{ww.v=200;DD.v=0.05;LL.v=0.3;th.v=80;}]]);const ro=readout(Rt);
+  return {step(){const w=ww.v,D=DD.v,Lf=LL.v,t=th.v*DEG,Tn=Lf*w/(D*Math.sin(t)),Ex=Tn*Math.cos(t),Ey=w-Tn*Math.sin(t),E=Math.hypot(Ex,Ey),h=D*Math.tan(t);
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const ex=90,ey=150,S=1000;const Dv=Math.max(D*S,70);/* tendon drawn farther out */
+   ctx.fillStyle='#e9c7a3';ctx.fillRect(ex,ey-12,Lf*S,24);circle(ctx,ex,ey,14,'#d9b08a','#17324a');circle(ctx,ex+Lf*S+12,ey,16,'#4a5a68');ctx.fillStyle='#4a5a68';ctx.fillRect(ex+Lf*S,ey-30,24,60);
+   const k=125/Math.max(Tn,E,w);
+   arrow(ctx,ex+Dv,ey,ex+Dv+Math.cos(t)*Tn*k,ey-Math.sin(t)*Tn*k,'#d7263d',3.5);text(ctx,'$\\vec T$',ex+Dv+Math.cos(t)*Tn*k+8,ey-Math.sin(t)*Tn*k,'#d7263d',15);
+   arrow(ctx,ex+Lf*S+12,ey+16,ex+Lf*S+12,ey+16+w*k,'#1f77b4',3);text(ctx,'$\\vec w$',ex+Lf*S+20,ey+16+w*k,'#1f77b4',15);
+   arrow(ctx,ex,ey,ex-Ex*k,ey-Ey*k,'#7b4bb7',3);text(ctx,'$\\vec E$',ex-Ex*k-24,ey-Ey*k,'#7b4bb7',15);
+   ctx.strokeStyle='#d7263d';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(ex+Dv,ey,30,-t,0);ctx.stroke();text(ctx,'$\\theta$',ex+Dv+40,ey-14,'#d7263d',14);
+   line(ctx,ex,ey+40,ex+Dv,ey+40,'#4a5a68',1.2);text(ctx,'$D$',ex+Dv/2,ey+54,'#4a5a68',13,'center');line(ctx,ex,ey+72,ex+Lf*S+12,ey+72,'#4a5a68',1.2);text(ctx,'$L$',ex+Lf*S/2,ey+86,'#4a5a68',13,'center');
+   text(ctx,T('elbow','dirsek'),ex,ey+26,'#17324a',12,'center');text(ctx,T('(tendon drawn farther from the elbow for clarity)','(tendon görünürlük için dirsekten uzak çizildi)'),20,H-14,'#6b7a86',11.5);
+   ro([W(qs('w',ww,'N'),qs('D',DD,'m'),qs('L',LL,'m'),qs('\\theta',th,'°')),[R`$\sum\tau_\mathrm{elbow}=Lw-DT_y=0\Rightarrow T=\dfrac{Lw}{D\sin\theta}$`,q(Tn,'N')],
+     [R`$h=D\tan\theta$`,q(h,'m')],[R`$E_x=T\cos\theta=\dfrac{Lw}{h}$`,q(Ex,'N')],[R`$E_y=w-T\sin\theta=-\dfrac{(L-D)w}{D}$`,q(Ey,'N')],[R`$E=\sqrt{E_x^2+E_y^2}$`,q(E,'N')],[R`$T/w$`,'$'+fx(Tn/w)+'$'],
+     [T('Book','Kitap'),B(R`T=1220\,\mathrm{N}`,R`E_x=210\,\mathrm{N}`,R`E_y=-1000\,\mathrm{N}`,R`E=1020\,\mathrm{N}`),'book']]);}};}});
+
+/* ---------- 11.5 tensile stress ---------- */
+const MAT=[['Aluminum','Alüminyum',7.0e10,7.5e10,2.5e10,2.2e8],['Brass','Pirinç',9.0e10,6.0e10,3.5e10,4.7e8],['Copper','Bakır',11e10,14e10,4.4e10,null],['Iron','Demir',21e10,16e10,7.7e10,3.0e8],
+ ['Lead','Kurşun',1.6e10,4.1e10,0.6e10,null],['Nickel','Nikel',21e10,17e10,7.8e10,null],['Steel','Çelik',20e10,16e10,7.5e10,5e8],['Tendon (typical)','Tendon (tipik)',0.12e10,null,null,1e8]];
+sim({id:'ex115',grp:GB,title:'Ex 11.5 · Tensile stress and strain',tr:'Örnek 11.5 · Çekme gerilmesi ve birim uzama',
+ task:()=>T(R`A $2.0\ \mathrm{m}$ steel rod with cross-section $0.30\ \mathrm{cm^2}$ holds a $550\ \mathrm{kg}$ milling machine. Stress $=F_\perp/A$, strain $=$ stress$/Y$, elongation $\Delta l=$ strain$\times l_0$: only $1.8\ \mathrm{mm}$ for over half a tonne. The stretch is drawn magnified. Try other materials from Table 11.1; the bar turns red if the stress passes the breaking stress of Table 11.3 (lower end for steel).`,
+  R`Kesiti $0{,}30\ \mathrm{cm^2}$ olan $2{,}0\ \mathrm{m}$'lik çelik çubuk $550\ \mathrm{kg}$'lık freze makinesini taşıyor. Gerilme $=F_\perp/A$, birim uzama $=$ gerilme$/Y$, uzama $\Delta l=$ birim uzama $\times\,l_0$: yarım tonu aşan yük için yalnızca $1{,}8\ \mathrm{mm}$. Uzama büyütülerek çizildi. Tablo 11.1'den başka malzemeler deneyin; gerilme Tablo 11.3'teki kopma gerilmesini aşarsa çubuk kırmızı olur (çelik için alt sınır).`),
+ build(box){const {L,Rt,c,ctx}=cards(box,380);let mi=6;select(L,T('material','malzeme'),MAT.map((m,i)=>[T(m[0],m[1]),i]),v=>mi=+v,6);
+  const mm=slider(L,T('hanging mass $m$','asılı kütle $m$'),10,5000,10,550,'kg',null,0),AA=slider(L,R`$A$`,0.05,2,0.01,0.3,'cm²',null,2),ll=slider(L,'$l_0$',0.5,5,0.1,2,'m',null,1),mag=slider(L,T('drawing magnification','çizim büyütmesi'),1,500,1,100,'×',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{mm.v=550;AA.v=0.3;ll.v=2;}]]);const ro=readout(Rt);
+  return {step(){const M_=MAT[mi],Y=M_[2],brk=M_[5],F=mm.v*G,A=AA.v*1e-4,st=F/A,sn=st/Y,dl=sn*ll.v,broken=brk&&st>brk;
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);hatch(ctx,80,10,220,16);const x=190,y0=26,S=110,l=ll.v*S*0.9,lex=Math.min(120,dl*S*0.9*mag.v);
+   ctx.fillStyle=broken?'#d7263d':'#7d8b95';const wpx=4+AA.v*8;ctx.fillRect(x-wpx/2,y0,wpx,l+lex);
+   ctx.fillStyle='#4a5a68';ctx.fillRect(x-45,y0+l+lex,90,50);text(ctx,'$'+fx(mm.v)+R`\,\mathrm{kg}$`,x,y0+l+lex+25,'#fff',13,'center');
+   line(ctx,x+60,y0,x+60,y0+l,'#1f77b4',1.5);text(ctx,'$l_0$',x+68,y0+l/2,'#1f77b4',14);if(lex>2){line(ctx,x+60,y0+l,x+60,y0+l+lex,'#d7263d',3);text(ctx,'$\\Delta l$ (×'+mag.v+')',x+68,y0+l+lex/2,'#d7263d',13);}
+   const p=plot(ctx,{x:380,y:40,w:W_-400,h:250},[0,Math.max(sn*1.5,1e-4)],[0,Math.max(st*1.5,(brk||0)*1.15)],{xl:T('strain','birim uzama'),yl:T('stress (Pa)','gerilme (Pa)'),nx:3,ticks:false});
+   p.curve(e=>Y*e,'#006d77',2);p.dot(sn,st,broken?'#d7263d':'#1f77b4',5);if(brk){line(ctx,p.X(0),p.Y(brk),p.X(Math.max(sn*1.5,1e-4)),p.Y(brk),'#d7263d',1.2,[5,4]);text(ctx,T('breaking stress','kopma gerilmesi'),p.X(0)+6,p.Y(brk)-10,'#d7263d',11.5);}
+   text(ctx,T('slope = Young\'s modulus $Y$','eğim = Young modülü $Y$'),p.X(0)+6,p.Y(0)-14,'#006d77',11.5);
+   ro([W(qs('m',mm,'kg'),qv('A',A,'m²'),qs('l_0',ll,'m'),qv('Y',Y,'Pa')),[R`$F_\perp=mg$`,q(F,'N')],[R`$\text{stress}=\dfrac{F_\perp}{A}$`,q(st,'Pa')],[R`$\text{strain}=\dfrac{\text{stress}}{Y}$`,'$'+fx(sn)+'$'],
+     [R`$\Delta l=\text{strain}\times l_0$`,'$'+fx(dl)+R`\,\mathrm{m}=`+fx(dl*1000)+R`\,\mathrm{mm}$`],[T('breaking stress (Table 11.3)','kopma gerilmesi (Tablo 11.3)'),brk?q(brk,'Pa')+(broken?' <span style="color:#d7263d;font-weight:650">'+T('exceeded','aşıldı')+'</span>':' <span class="ok">✓</span>'):T('not listed','listede yok')],
+     [T('Book (steel)','Kitap (çelik)'),B(R`1.8\times10^{8}\,\mathrm{Pa}`,R`9.0\times10^{-4}`,R`1.8\,\mathrm{mm}`),'book']]);}};}});
+
+/* ---------- 11.6 bulk stress ---------- */
+sim({id:'ex116',grp:GB,title:'Ex 11.6 · Bulk stress and strain',tr:'Örnek 11.6 · Hacim gerilmesi ve hacim değişimi',
+ task:()=>T(R`A hydraulic press holds $V_0=0.25\ \mathrm{m^3}$ of oil ($B=5.0\times10^9\ \mathrm{Pa}$). A pressure increase $\Delta p=1.6\times10^7\ \mathrm{Pa}$ (about $160\ \mathrm{atm}$) changes its volume by $\Delta V=-V_0\Delta p/B=-0.80\ \mathrm{L}$, only $-0.32\%$. The cube is drawn with the change magnified. Compare liquids from Table 11.2.`,
+  R`Hidrolik pres $V_0=0{,}25\ \mathrm{m^3}$ yağ ($B=5{,}0\times10^9\ \mathrm{Pa}$) içeriyor. $\Delta p=1{,}6\times10^7\ \mathrm{Pa}$ (yaklaşık $160\ \mathrm{atm}$) basınç artışı hacmi $\Delta V=-V_0\Delta p/B=-0{,}80\ \mathrm{L}$ değiştirir; yalnızca $-\%0{,}32$. Küp, değişim büyütülerek çizildi. Tablo 11.2'deki sıvıları karşılaştırın.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,340);const LQ=[[T('oil (book)','yağ (kitap)'),5.0e9],[T('water','su'),1/45.8e-11],[T('glycerin','gliserin'),1/21e-11],[T('mercury','cıva'),1/3.7e-11],[T('ethyl alcohol','etil alkol'),1/110e-11],[T('carbon disulfide','karbon disülfür'),1/93e-11]];
+  let li=0;select(L,T('liquid','sıvı'),LQ.map((x,i)=>[x[0],i]),v=>li=+v);const VV=slider(L,'$V_0$',0.01,1,0.01,0.25,'m³',null,2),pp=slider(L,R`$\Delta p$`,0.1,50,0.1,16,'MPa',null,1),mag=slider(L,T('drawing magnification','çizim büyütmesi'),1,50,1,20,'×',null,0);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{VV.v=0.25;pp.v=16;}]]);const ro=readout(Rt);
+  return {step(){const Bm=LQ[li][1],dp=pp.v*1e6,V0=VV.v,dV=-V0*dp/Bm,fr=dV/V0;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
+   const s0=170,s=s0*Math.cbrt(Math.max(0.05,1+fr*mag.v)),cx=200,cy=180;ctx.strokeStyle='#9fb3bf';ctx.setLineDash([5,4]);ctx.strokeRect(cx-s0/2,cy-s0/2,s0,s0);ctx.setLineDash([]);
+   ctx.fillStyle='rgba(224,122,31,.75)';ctx.fillRect(cx-s/2,cy-s/2,s,s);[[0,-1],[0,1],[-1,0],[1,0]].forEach(([dx,dy])=>arrow(ctx,cx+dx*(s/2+50),cy+dy*(s/2+50),cx+dx*(s/2+6),cy+dy*(s/2+6),'#1f77b4',3));
+   text(ctx,'$p_0+\\Delta p$',cx+s0/2+40,cy-s0/2,'#1f77b4',14);text(ctx,T('dashed: $V_0$ before','kesikli: önceki $V_0$'),20,H-16,'#6b7a86',12);
+   bar(ctx,470,40,44,240,-fr/0.01,'#d7263d',R`$-\Delta V/V_0$`,'$'+fx(-100*fr)+R`\,\%$`);
+   ro([W(qs('V_0',VV,'m³'),qv('\\Delta p',dp,'Pa'),qv('B',Bm,'Pa')),[R`$B=-\dfrac{\Delta p}{\Delta V/V_0}\Rightarrow\Delta V=-\dfrac{V_0\Delta p}{B}$`,'$'+fx(dV)+R`\,\mathrm{m^3}=`+fx(dV*1000)+R`\,\mathrm{L}$`],
+     [R`$\dfrac{\Delta V}{V_0}$`,q(100*fr,'%')],[R`$k=\dfrac1B$`,'$'+fx(1/Bm)+R`\,\mathrm{Pa^{-1}}=`+fx(1.013e5/Bm)+R`\,\mathrm{atm^{-1}}$`],
+     [T('Book (oil)','Kitap (yağ)'),B(R`\Delta V=-8.0\times10^{-4}\,\mathrm{m^3}=-0.80\,\mathrm{L}`,R`-0.32\%`),'book']]);}};}});
+
+/* ---------- 11.7 shear ---------- */
+sim({id:'ex117',grp:GB,title:'Ex 11.7 · Shear stress and strain',tr:'Örnek 11.7 · Kayma gerilmesi ve kayma açısı',
+ task:()=>T(R`The brass base plate of a sculpture ($0.80\ \mathrm{m}$ square, $0.50\ \mathrm{cm}$ thick) is sheared in an earthquake so that one edge moves $x=0.16\ \mathrm{mm}$ relative to the other. Shear strain $=x/h$, shear stress $=S\times$ strain, and $F_\parallel=$ stress $\times A$ with $A=(0.80\ \mathrm{m})(0.0050\ \mathrm{m})$: about $2.8\times10^4\ \mathrm{N}$, more than three tons.`,
+  R`Bir heykelin pirinç taban plakası ($0{,}80\ \mathrm{m}$ kare, $0{,}50\ \mathrm{cm}$ kalın) depremde kayma kuvvetiyle şekil değiştiriyor; bir kenar ötekine göre $x=0{,}16\ \mathrm{mm}$ kayıyor. Kayma birim şekil değiştirmesi $=x/h$, kayma gerilmesi $=S\times$ şekil değiştirme, $F_\parallel=$ gerilme $\times A$, $A=(0{,}80\ \mathrm{m})(0{,}0050\ \mathrm{m})$: yaklaşık $2{,}8\times10^4\ \mathrm{N}$, üç tondan fazla.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,340);const SM=MAT.filter(m=>m[4]);let mi=1;select(L,T('material','malzeme'),SM.map((m,i)=>[T(m[0],m[1]),i]),v=>mi=+v,1);
+  const xx=slider(L,'$x$',0.01,1,0.01,0.16,'mm',null,2),hh=slider(L,T('side $h$','kenar $h$'),0.2,2,0.01,0.8,'m',null,2),tt=slider(L,T('thickness','kalınlık'),0.1,3,0.05,0.5,'cm',null,2);
+  buttons(L,[[T('Book values','Kitap değerleri'),()=>{mi=1;xx.v=0.16;hh.v=0.8;tt.v=0.5;}]]);const ro=readout(Rt);
+  return {step(){const S_=SM[mi][4],x=xx.v/1000,h=hh.v,A=h*tt.v/100,sn=x/h,st=S_*sn,F=st*A;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
+   const s=200,x0=110,y0=60,sh=Math.min(90,sn*s*2000);ctx.strokeStyle='#9fb3bf';ctx.setLineDash([5,4]);ctx.strokeRect(x0,y0,s,s);ctx.setLineDash([]);
+   ctx.fillStyle='rgba(201,160,60,.85)';ctx.beginPath();ctx.moveTo(x0,y0+s);ctx.lineTo(x0+s,y0+s);ctx.lineTo(x0+s+sh,y0);ctx.lineTo(x0+sh,y0);ctx.closePath();ctx.fill();
+   arrow(ctx,x0+sh+20,y0-14,x0+sh+s*0.8,y0-14,'#d7263d',3.5);arrow(ctx,x0+s-20,y0+s+14,x0+s*0.2,y0+s+14,'#d7263d',3.5);text(ctx,'$F_\\parallel$',x0+s*0.5,y0-30,'#d7263d',14,'center');
+   line(ctx,x0+s,y0,x0+s+sh,y0,'#1f77b4',3);text(ctx,'$x$',x0+s+sh/2,y0+14,'#1f77b4',14,'center');line(ctx,x0-20,y0,x0-20,y0+s,'#4a5a68',1.2);text(ctx,'$h$',x0-34,y0+s/2,'#4a5a68',14);
+   text(ctx,T('shear drawn magnified ×2000','kayma ×2000 büyütülerek çizildi'),20,H-14,'#6b7a86',12);
+   ro([W(qv('x',x,'m'),qs('h',hh,'m'),qv('A',A,'m²'),qv('S',S_,'Pa')),[R`$\text{shear strain}=\dfrac{x}{h}$`,'$'+fx(sn)+'$'],[R`$\text{shear stress}=S\cdot\dfrac{x}{h}$`,q(st,'Pa')],
+     [R`$F_\parallel=\text{stress}\times A$`,q(F,'N')],[T('as a weight','ağırlık olarak')+R` $F_\parallel/g$`,q(F/G,'kg')],[T('Book (brass)','Kitap (pirinç)'),B(R`2.0\times10^{-4}`,R`7.0\times10^{6}\,\mathrm{Pa}`,R`2.8\times10^{4}\,\mathrm{N}`),'book']]);}};}});
+
+/* ---------- beyond: tipping on a slope ---------- */
+sim({id:'tip',grp:GX,title:'Car or truck on a slope: when does it tip?',tr:'Ötesi · Eğimde otomobil ya da kamyon: ne zaman devrilir?',
+ task:()=>T(R`Figure 11.5: a vehicle stays upright while the vertical line through its center of gravity falls inside the area of support (between the wheels). On a side slope $\beta$ it tips when $\tan\beta=\dfrac{w/2}{h}$, where $w$ is the track width and $h$ the height of the cg. A higher cg tips on a gentler slope.`,
+  R`Şekil 11.5: araç, ağırlık merkezinden geçen düşey doğru destek alanının içine (tekerlekler arasına) düştükçe devrilmez. $\beta$ yan eğiminde $\tan\beta=\dfrac{w/2}{h}$ olunca devrilir; $w$ iz genişliği, $h$ ağırlık merkezinin yüksekliğidir. Ağırlık merkezi yüksek olan daha az eğimde devrilir.`),
+ build(box){const {L,Rt,c,ctx}=cards(box,340);const bb=slider(L,R`slope $\beta$`,0,60,0.5,20,'°',null,1),ww=slider(L,T('track width $w$','iz genişliği $w$'),1,2.5,0.05,1.6,'m',null,2),hh=slider(L,T('cg height $h$','ağırlık merkezi yüksekliği $h$'),0.3,2.5,0.05,0.55,'m',null,2);
+  buttons(L,[[T('car','otomobil'),()=>{ww.v=1.6;hh.v=0.55;}],[T('truck','kamyon'),()=>{ww.v=2.0;hh.v=1.6;}]]);let roll=0;const ro=readout(Rt);
+  return {step(dt){const b=bb.v*DEG,w=ww.v,h=hh.v,tipA=Math.atan((w/2)/h),tips=b>tipA;roll+=((tips?Math.min(1.2,(b-tipA)*4+0.6):0)-roll)*Math.min(1,dt*3);
+   const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=80,px=300,py=280;ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(40,py+Math.tan(b)*260);ctx.lineTo(600,py-Math.tan(b)*300);ctx.lineTo(600,H);ctx.lineTo(40,H);ctx.closePath();ctx.fill();
+   line(ctx,40,py+Math.tan(b)*260,600,py-Math.tan(b)*300,'#17324a',2);
+   ctx.save();ctx.translate(px,py);ctx.rotate(-b);const piv=-w/2*S;ctx.translate(piv,0);ctx.rotate(-roll);ctx.translate(-piv,0);
+   ctx.fillStyle='#1f77b4';ctx.fillRect(-w/2*S-10,-(h*2-0.1)*S,(w)*S+20,(h*2-0.35)*S);circle(ctx,-w/2*S+12,-12,12,'#17324a');circle(ctx,w/2*S-12,-12,12,'#17324a');
+   const cgx=0,cgy=-h*S;circle(ctx,cgx,cgy,6,'#d7263d','#fff');ctx.restore();
+   const ca=-b-roll;const pvx=px+Math.cos(-b)*(-w/2*S),pvy=py+Math.sin(-b)*(-w/2*S);/* cg position in screen coords */
+   const lx=-w/2*S,ly=0;const rx=(0-lx),ry=(-h*S-ly);const gx=pvx+(rx*Math.cos(ca)-ry*Math.sin(ca)),gy=pvy+(rx*Math.sin(ca)+ry*Math.cos(ca));
+   line(ctx,gx,gy,gx,gy+200,'#d7263d',1.5,[5,4]);text(ctx,tips?T('cg outside the wheels: it tips','ağırlık merkezi tekerleklerin dışında: devrilir'):T('cg line falls between the wheels','ağırlık merkezi doğrusu tekerlekler arasında'),20,24,tips?'#d7263d':'#2e8b57',14);
+   ro([W(qs('\\beta',bb,'°'),qs('w',ww,'m'),qs('h',hh,'m')),[R`$\tan\beta_\mathrm{tip}=\dfrac{w/2}{h}$`,q(tipA/DEG,'°')],[T('status','durum'),tips?T('tips over','devrilir'):T('stable','dengede')]]);}};}});
+/*@APP@*/
+
+</script>
+</body>
+</html>
