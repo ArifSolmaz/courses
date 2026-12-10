@@ -8,11 +8,13 @@ const T=(en,tr)=>LANG==='tr'&&tr?tr:en;
 const KC=new Map();
 function K(tex){let h=KC.get(tex);if(h===undefined){try{h=katex.renderToString(tex,{throwOnError:false,strict:'ignore',output:'html'});}catch(e){h=tex;}if(KC.size>5000)KC.clear();KC.set(tex,h);}return h;}
 /* text with $…$ pieces → HTML */
-const md=s=>String(s).replace(/\$([^$]+)\$/g,(m,t)=>K(t));
+const md=s=>String(s).replace(/\$([^$]+)\$/g,(m,t)=>K(t)).replace(/\{,\}/g,','); /* a number left outside $…$ keeps a plain comma */
+/* Turkish numbers: decimal comma, thousands point (TeX needs {,} for a comma without a space) */
+const TRN=s=>LANG==='tr'?String(s).replace(/\{,\}/g,'\u0001').replace(/\./g,'{,}').replace(/\u0001/g,'.'):s;
 /* a number as TeX */
 const fx=(x,d=3)=>{if(!isFinite(x))return R`\text{—}`;const a=Math.abs(x);
-  if(a!==0&&(a>=1e5||a<1e-3)){const [m,e]=x.toExponential(2).split('e');return `${m}\\times 10^{${+e}}`;}
-  return (+x.toPrecision(d)).toLocaleString('en-US',{maximumFractionDigits:6}).replace(/,/g,'{,}');};
+  if(a!==0&&(a>=1e5||a<1e-3)){const [m,e]=x.toExponential(2).split('e');return `${TRN(m)}\\times 10^{${+e}}`;}
+  return TRN((+x.toPrecision(d)).toLocaleString('en-US',{maximumFractionDigits:6}).replace(/,/g,'{,}'));};
 /* a unit as TeX (upright, thin space before) */
 const U=u=>{if(!u)return '';if(u==='°')return R`^\circ`;if(u==='%')return R`\,\%`;if(u==='×')return R`\times`;
   return R`\,\mathrm{`+u.replace(/·/g,R`{\cdot}`).replace(/²/g,'^2').replace(/³/g,'^3')+'}';};
@@ -36,13 +38,13 @@ let SLID=0;
 function slider(parent,label,min,max,step,val,unit,cb,dec){
   const d=el('div',{class:'ctrl'});
   const id='s'+(++SLID);const l=el('label',{for:id},md(label));const r=el('input',{type:'range',min,max,step,value:val,id});const o=el('output');
-  const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
+  const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?TRN(v.toFixed(dec).replace(/^(-?\d+)/,m=>m.replace(/\B(?=(\d{3})+$)/g,'{,}'))):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
-  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value,dd=dec!==undefined?dec:((String(step).split('.')[1]||'').length);return dd>=0?v.toFixed(dd).replace(/^(-?\d+)/,m=>m.replace(/\B(?=(\d{3})+$)/g,'{,}')):fx(v,4);},el:r};
+  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value,dd=dec!==undefined?dec:((String(step).split('.')[1]||'').length);return dd>=0?TRN(v.toFixed(dd).replace(/^(-?\d+)/,m=>m.replace(/\B(?=(\d{3})+$)/g,'{,}'))):fx(v,4);},el:r};
 }
 function buttons(parent,list){const b=el('div',{class:'btns'});list.forEach(([t,f,on])=>{const x=el('button',{},md(t));if(on)x.classList.add('on');x.onclick=()=>f(x,b);b.appendChild(x);});parent.appendChild(b);return b;}
-function radio(parent,list,cb){const b=el('div',{class:'btns'});list.forEach(([t,v],i)=>{const x=el('button',{},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.classList.remove('on'));x.classList.add('on');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
+function radio(parent,list,cb){const b=el('div',{class:'btns radio'});list.forEach(([t,v],i)=>{const x=el('button',{'aria-pressed':i===0?'true':'false'},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>{y.classList.remove('on');y.setAttribute('aria-pressed','false');});x.classList.add('on');x.setAttribute('aria-pressed','true');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
 /* readout rows: [label, value, 'book'?]; both cells may hold $…$ */
 function readout(parent){const t=el('table',{class:'ro'});parent.appendChild(t);let prev='';
   return rows=>{const h=rows.map(r=>r[2]==='with'?`<tr class="with"><td colspan="2">${md(r[0])}</td></tr>`:`<tr class="${r[2]||''}"><td>${md(r[0])}</td><td>${md(r[1])}</td></tr>`).join('');if(h!==prev){t.innerHTML=h;prev=h;}};}
@@ -53,7 +55,7 @@ const qs=(sym,sl,u)=>sym+'='+sl.t+U(u);
 const W=(...items)=>[T('with ','burada ')+items.map(t=>'$'+t+'$').join(', '),'','with'];
 const WITH=W; /* same, for pages whose drawings use a local W for the canvas width */
 /* a dropdown: list of [label, value] */
-function select(parent,label,list,cb,val){const d=el('div',{class:'ctrl'});const l=el('label',{},md(label));const s=el('select');
+function select(parent,label,list,cb,val){const d=el('div',{class:'ctrl'});const id='s'+(++SLID);const l=el('label',{for:id},md(label));const s=el('select',{id});
   list.forEach(([t,v])=>{const o=el('option',{value:v},t);s.appendChild(o);});if(val!==undefined)s.value=val;s.addEventListener('change',()=>cb&&cb(s.value));
   d.append(l,s,el('span'));parent.appendChild(d);return {get v(){return s.value},set v(x){s.value=x;cb&&cb(x);},el:s};}
 
@@ -120,14 +122,14 @@ function text(ctx,s,x,y,col='#17324a',size=13,align='left',base='middle',font){
   const parts=s.split('$');const items=[];let w=0;const msz=size*1.12;
   parts.forEach((p,k)=>{if(!p)return;
     if(k%2){const b=mlay(ctx,mparse(p.replace(/\^\{?\\circ\}?/g,'°')),msz,false);b.items.forEach(o=>items.push({...o,x:o.x+w}));w+=b.w;}
-    else{ctx.font=font?`${size}px ${font}`:PLAIN(size);items.push({x:w,dy:0,str:p,font:ctx.font});w+=ctx.measureText(p).width;}});
+    else{p=p.replace(/\{,\}/g,',');ctx.font=font?`${size}px ${font}`:PLAIN(size);items.push({x:w,dy:0,str:p,font:ctx.font});w+=ctx.measureText(p).width;}});
   const x0=align==='center'?x-w/2:align==='right'?x-w:x;
   const yb=base==='middle'?y+.34*size:base==='top'?y+.86*size:y;
   items.forEach(o=>{if(o.rule){ctx.fillRect(x0+o.x,yb+o.dy-o.th/2,o.rule,o.th);}else{ctx.font=o.font;ctx.fillText(o.str,x0+o.x,yb+o.dy);}});
   ctx.restore();}
 /* tick values at steps of 1, 2, 2.5 or 5 × 10^k */
 function nice(a,b,n){const raw=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(m=>m*p).find(x=>x>=raw*0.999);const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+1e-9*st;v+=st)out.push(Math.abs(v)<st*1e-6?0:+v.toPrecision(10));return out;}
-const NUM=v=>{const s=(+v.toPrecision(3))+'';return s.replace('-','−');};
+const NUM=v=>{const s=(+v.toPrecision(3))+'';return (LANG==='tr'?s.replace('.',','):s).replace('-','−');};
 function arrow(ctx,x0,y0,x1,y1,col,w=2.5,head=10){const a=Math.atan2(y1-y0,x1-x0),L=Math.hypot(x1-x0,y1-y0);if(L<1)return;ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1-Math.cos(a)*head*.8,y1-Math.sin(a)*head*.8);ctx.stroke();ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-head*Math.cos(a-.4),y1-head*Math.sin(a-.4));ctx.lineTo(x1-head*Math.cos(a+.4),y1-head*Math.sin(a+.4));ctx.closePath();ctx.fill();ctx.restore();}
 /* a coil spring from (x0,y0) to (x1,y1) */
 function spring(ctx,x0,y0,x1,y1,col='#4a5a68',coils=10,amp=9,lw=2){const L=Math.hypot(x1-x0,y1-y0);if(L<1)return;const ux=(x1-x0)/L,uy=(y1-y0)/L,nx=-uy,ny=ux;const lead=Math.min(10,L*0.12);
