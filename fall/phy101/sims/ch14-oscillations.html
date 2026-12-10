@@ -110,7 +110,7 @@ function slider(parent,label,min,max,step,val,unit,cb,dec){
   const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
-  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value;return dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4);},el:r};
+  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value,dd=dec!==undefined?dec:((String(step).split('.')[1]||'').length);return dd>=0?v.toFixed(dd).replace(/^(-?\d+)/,m=>m.replace(/\B(?=(\d{3})+$)/g,'{,}')):fx(v,4);},el:r};
 }
 function buttons(parent,list){const b=el('div',{class:'btns'});list.forEach(([t,f,on])=>{const x=el('button',{},md(t));if(on)x.classList.add('on');x.onclick=()=>f(x,b);b.appendChild(x);});parent.appendChild(b);return b;}
 function radio(parent,list,cb){const b=el('div',{class:'btns'});list.forEach(([t,v],i)=>{const x=el('button',{},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.classList.remove('on'));x.classList.add('on');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
@@ -122,6 +122,7 @@ const qv=(sym,x,u,d)=>sym+'='+fx(x,d)+U(u);
 /* the same, read from a slider so the number matches what the slider shows */
 const qs=(sym,sl,u)=>sym+'='+sl.t+U(u);
 const W=(...items)=>[T('with ','burada ')+items.map(t=>'$'+t+'$').join(', '),'','with'];
+const WITH=W; /* same, for pages whose drawings use a local W for the canvas width */
 /* a dropdown: list of [label, value] */
 function select(parent,label,list,cb,val){const d=el('div',{class:'ctrl'});const l=el('label',{},md(label));const s=el('select');
   list.forEach(([t,v])=>{const o=el('option',{value:v},t);s.appendChild(o);});if(val!==undefined)s.value=val;s.addEventListener('change',()=>cb&&cb(s.value));

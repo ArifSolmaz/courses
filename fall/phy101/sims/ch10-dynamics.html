@@ -110,7 +110,7 @@ function slider(parent,label,min,max,step,val,unit,cb,dec){
   const show=()=>{const v=+r.value;o.innerHTML=K((dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4))+U(unit));};
   r.addEventListener('input',()=>{show();cb&&cb(+r.value);});show();
   d.append(l,r,o);parent.appendChild(d);
-  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value;return dec!==undefined?v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'):fx(v,4);},el:r};
+  return {get v(){return +r.value},set v(x){r.value=x;show();},get t(){const v=+r.value,dd=dec!==undefined?dec:((String(step).split('.')[1]||'').length);return dd>=0?v.toFixed(dd).replace(/^(-?\d+)/,m=>m.replace(/\B(?=(\d{3})+$)/g,'{,}')):fx(v,4);},el:r};
 }
 function buttons(parent,list){const b=el('div',{class:'btns'});list.forEach(([t,f,on])=>{const x=el('button',{},md(t));if(on)x.classList.add('on');x.onclick=()=>f(x,b);b.appendChild(x);});parent.appendChild(b);return b;}
 function radio(parent,list,cb){const b=el('div',{class:'btns'});list.forEach(([t,v],i)=>{const x=el('button',{},md(t));if(i===0)x.classList.add('on');x.onclick=()=>{b.querySelectorAll('button').forEach(y=>y.classList.remove('on'));x.classList.add('on');cb(v);};b.appendChild(x);});parent.appendChild(b);return b;}
@@ -122,6 +122,7 @@ const qv=(sym,x,u,d)=>sym+'='+fx(x,d)+U(u);
 /* the same, read from a slider so the number matches what the slider shows */
 const qs=(sym,sl,u)=>sym+'='+sl.t+U(u);
 const W=(...items)=>[T('with ','burada ')+items.map(t=>'$'+t+'$').join(', '),'','with'];
+const WITH=W; /* same, for pages whose drawings use a local W for the canvas width */
 /* a dropdown: list of [label, value] */
 function select(parent,label,list,cb,val){const d=el('div',{class:'ctrl'});const l=el('label',{},md(label));const s=el('select');
   list.forEach(([t,v])=>{const o=el('option',{value:v},t);s.appendChild(o);});if(val!==undefined)s.value=val;s.addEventListener('change',()=>cb&&cb(s.value));
@@ -447,7 +448,7 @@ sim({id:'ex1010',grp:GC,title:'Ex 10.10 · Anyone can be a ballerina',tr:'Örnek
    circle(ctx,0,0,30,'#f2c79a','#17324a',2);circle(ctx,0,-12,9,'#17324a');[-1,1].forEach(sg=>{ctx.fillStyle='#4a5a68';ctx.fillRect(sg*rr.v*S-10,-14,20,28);});ctx.restore();
    text(ctx,T('top view (slowed ×2)','üstten görünüm (×2 yavaş)'),cx,20,'#4a5a68',12,'center');
    bar(ctx,390,40,40,240,1,'#006d77','$L_z$','$'+fx(Lz*2*Math.PI)+'$');bar(ctx,460,40,40,240,w/(w1.v*6),'#1f77b4','$\\omega_z$','$'+fx(w)+R`\,\mathrm{rev/s}$`);bar(ctx,530,40,40,240,K/(K1*6),'#d7263d','$K$','$'+fx(K)+R`\,\mathrm{J}$`);
-   ro([W(qv('m',m,'kg'),qv('r_1',1.0,'m'),qs('r_2',rr,'m'),qs('\\omega_{1z}',w1,'rev/s')),[R`$I_1=I_\mathrm{prof,1}+2mr_1^2$`,q(I1,'kg·m²')],[R`$I_2=I_\mathrm{prof,2}+2mr_2^2$`,q(I,'kg·m²')],
+   ro([W(qs('m',mm,'kg'),R`r_1=1.00\,\mathrm{m}`,qs('r_2',rr,'m'),qs('\\omega_{1z}',w1,'rev/s')),[R`$I_1=I_\mathrm{prof,1}+2mr_1^2$`,q(I1,'kg·m²')],[R`$I_2=I_\mathrm{prof,2}+2mr_2^2$`,q(I,'kg·m²')],
      [R`$\omega_{2z}=\dfrac{I_1}{I_2}\,\omega_{1z}$`,q(w,'rev/s')],[R`$L_z=I\omega_z$ `+T('(constant)','(sabit)'),q(Lz*2*Math.PI,'kg·m²/s')],[R`$K_1=\tfrac12I_1\omega_1^2$`,q(K1,'J')],[R`$K_2=\tfrac12I_2\omega_2^2$`,q(K,'J')],
      [T('work done by the professor $K_2-K_1$','profesörün yaptığı iş $K_2-K_1$'),q(K-K1,'J')],
      [T('Book','Kitap'),B(R`I_1=13\,\mathrm{kg{\cdot}m^2}`,R`I_2=2.6\,\mathrm{kg{\cdot}m^2}`,R`\omega_{2z}=2.5\,\mathrm{rev/s}`,R`K_1=64\,\mathrm{J}`,R`K_2=320\,\mathrm{J}`),'book']]);}};}});
