@@ -54,6 +54,16 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run responsive browser regression tests
         run: python spring/phy102/qa/check_browser.py
+      - name: Independent analytical physics regressions
+        if: success()
+        run: python spring/phy102/qa/check_physics.py
+      - name: Preserve numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phy102-physics-results
+          path: spring/phy102/qa-results/physics/
+          retention-days: 7
       - name: Preserve screenshots and reports
         if: always()
         uses: actions/upload-artifact@v4
