@@ -165,26 +165,35 @@ sim({id:'ex106',grp:GB,title:'Ex 10.6 · Acceleration of a primitive yo-yo',tr:'
 
 /* ---------- 10.7 rolling sphere ---------- */
 sim({id:'ex107',grp:GB,title:'Ex 10.7 · Acceleration of a rolling sphere',tr:'Örnek 10.7 · Yuvarlanan kürenin ivmesi',
- task:()=>T(R`A bowling ball (uniform solid sphere, $I_\mathrm{cm}=\tfrac25 MR^2$) rolls without slipping down a ramp at angle $\beta$. Only static friction $f$ has a torque about the center: $Mg\sin\beta-f=Ma_{\mathrm{cm},x}$ and $fR=I_\mathrm{cm}\alpha_z$, so $a_{\mathrm{cm},x}=\tfrac57 g\sin\beta$ and $f=\tfrac27 Mg\sin\beta$. Beyond the book: rolling needs $\mu_s\ge\tfrac27\tan\beta$; lower $\mu_s$ to see when it would slip.`,
-  R`Bovling topu (düzgün dolu küre, $I_\mathrm{km}=\tfrac25 MR^2$) $\beta$ açılı rampadan kaymadan yuvarlanıyor. Merkeze göre yalnızca statik sürtünme $f$'nin torku var: $Mg\sin\beta-f=Ma_{\mathrm{km},x}$ ve $fR=I_\mathrm{km}\alpha_z$; buradan $a_{\mathrm{km},x}=\tfrac57 g\sin\beta$, $f=\tfrac27 Mg\sin\beta$. Kitabın ötesi: yuvarlanma için $\mu_s\ge\tfrac27\tan\beta$ gerekir; $\mu_s$'yi düşürüp ne zaman kayacağını görün.`),
+ task:()=>T(R`A bowling ball (uniform solid sphere, $I_\mathrm{cm}=\tfrac25 MR^2$) rolls without slipping down a ramp at angle $\beta$. Only static friction $f$ has a torque about the center: $Mg\sin\beta-f=Ma_{\mathrm{cm},x}$ and $fR=I_\mathrm{cm}\alpha_z$, so $a_{\mathrm{cm},x}=\tfrac57 g\sin\beta$ and $f=\tfrac27 Mg\sin\beta$. Beyond the book: rolling needs $\mu_s\ge\tfrac27\tan\beta$. Below that the rolling equations are no longer valid; the page then switches to the sliding model, in which kinetic friction $\mu_kn$ (enter $\mu_k\le\mu_s$) slows the center less and spins the ball up more slowly.`,
+  R`Bovling topu (düzgün dolu küre, $I_\mathrm{km}=\tfrac25 MR^2$) $\beta$ açılı rampadan kaymadan yuvarlanıyor. Merkeze göre yalnızca statik sürtünme $f$'nin torku var: $Mg\sin\beta-f=Ma_{\mathrm{km},x}$ ve $fR=I_\mathrm{km}\alpha_z$; buradan $a_{\mathrm{km},x}=\tfrac57 g\sin\beta$, $f=\tfrac27 Mg\sin\beta$. Kitabın ötesi: yuvarlanma için $\mu_s\ge\tfrac27\tan\beta$ gerekir. Bunun altında yuvarlanma denklemleri geçersizdir; sayfa kayma modeline geçer: kinetik sürtünme $\mu_kn$ ($\mu_k\le\mu_s$ girin) merkezi daha az yavaşlatır ve topu daha yavaş döndürür.`),
  build(box){const {L,Rt,c,ctx}=cards(box,380);let sh=2;select(L,T('body','cisim'),SHAPES.map((s,i)=>[s[0],i]),v=>sh=+v,2);
-  const bb=slider(L,'$\\beta$',2,70,1,30,'°',null,0),MM=slider(L,'$M$',1,10,0.1,7,'kg',null,1),mu=slider(L,'$\\mu_s$',0,1,0.01,0.5,'',null,2);let t=0;const ro=readout(Rt);
-  return {step(dt){const cc=SHAPES[sh][1],b=bb.v*DEG,M=MM.v,a=G*Math.sin(b)/(1+cc),f=cc/(1+cc)*M*G*Math.sin(b),n=M*G*Math.cos(b),need=cc/(1+cc)*Math.tan(b),ok=mu.v>=need;
-   t+=dt;const Ls=2.0,tf=Math.sqrt(2*Ls/a);if(t>tf+0.8)t=0;const s=Math.min(Ls,0.5*a*t*t);
+  const bb=slider(L,'$\\beta$',2,70,1,30,'°',null,0),MM=slider(L,'$M$',1,10,0.1,7,'kg',null,1),mu=slider(L,'$\\mu_s$',0,1,0.01,0.5,'',null,2),muk=slider(L,T('$\\mu_k$ (used only if it slips)','$\\mu_k$ (yalnızca kayarsa)'),0,1,0.01,0.1,'',null,2);let t=0;const ro=readout(Rt);
+  return {step(dt){const cc=SHAPES[sh][1],b=bb.v*DEG,M=MM.v,n=M*G*Math.cos(b),need=cc/(1+cc)*Math.tan(b),ok=mu.v>=need;
+   /* rolling without slipping (book), valid only if mu_s >= need */
+   const aR=G*Math.sin(b)/(1+cc),fR=cc/(1+cc)*M*G*Math.sin(b);
+   /* slipping: kinetic friction mu_k n acts up the slope; it cannot exceed mu_s n, so mu_k is capped at mu_s */
+   const mk=Math.min(muk.v,mu.v),aS=Math.max(0,G*(Math.sin(b)-mk*Math.cos(b))),fS=mk*n,rS=mk*G*Math.cos(b)/cc;/* R*alpha_z while slipping */
+   const a=ok?aR:aS,f=ok?fR:fS,Ra=ok?aR:rS;
+   t+=dt;const Ls=2.0,tf=a>0?Math.sqrt(2*Ls/a):1e9;if(t>Math.min(tf,8)+0.8)t=0;const s=Math.min(Ls,0.5*a*t*t),sRot=Math.min(Ls*10,0.5*Ra*t*t);
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const x0=40,y0=H-40,len=360,ex=x0+len*Math.cos(b),ey=y0-len*Math.sin(b);
    ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(ex,y0);ctx.lineTo(ex,ey);ctx.closePath();ctx.fill();line(ctx,x0,y0,ex,ey,'#17324a',2);
-   const R_=20,ux=-Math.cos(b),uy=Math.sin(b),nx=-Math.sin(b),ny=-Math.cos(b),pos=len-40-s/Ls*(len-80);const px=x0+pos*Math.cos(b)+nx*R_*-1,py=y0-pos*Math.sin(b)+ny*R_*-1;
-   const cx=x0+pos*Math.cos(b)-Math.sin(b)*R_,cy=y0-pos*Math.sin(b)-Math.cos(b)*R_;circle(ctx,cx,cy,R_,'#1f2f3f','#000');const th=-s/0.11;line(ctx,cx,cy,cx+R_*Math.cos(th),cy+R_*Math.sin(th),'#9fb3bf',2);
+   const R_=20,pos=len-40-s/Ls*(len-80);
+   const cx=x0+pos*Math.cos(b)-Math.sin(b)*R_,cy=y0-pos*Math.sin(b)-Math.cos(b)*R_;circle(ctx,cx,cy,R_,'#1f2f3f','#000');const th=-sRot/0.11;line(ctx,cx,cy,cx+R_*Math.cos(th),cy+R_*Math.sin(th),'#9fb3bf',2);
    /* forces on the free-body sketch at the right */
    const fx0=520,fy0=170,k=95/(M*G);circle(ctx,fx0,fy0,26,'#1f2f3f');const cdx=Math.sin(b),cdy=Math.cos(b);
    arrow(ctx,fx0,fy0,fx0,fy0+M*G*k,'#7b4bb7',3);text(ctx,'$Mg$',fx0+8,fy0+M*G*k-4,'#7b4bb7',13);
    arrow(ctx,fx0+cdx*26,fy0+cdy*26,fx0+cdx*26-cdx*n*k,fy0+cdy*26-cdy*n*k,'#1f77b4',3);text(ctx,'$n$',fx0+cdx*26-cdx*n*k-18,fy0+cdy*26-cdy*n*k,'#1f77b4',13);
-   const tx=Math.cos(b),ty=-Math.sin(b);arrow(ctx,fx0+cdx*26,fy0+cdy*26,fx0+cdx*26+tx*f*k,fy0+cdy*26+ty*f*k,'#d7263d',3);text(ctx,'$f$',fx0+cdx*26+tx*f*k+6,fy0+cdy*26+ty*f*k,'#d7263d',13);
-   text(ctx,ok?T('rolls without slipping','kaymadan yuvarlanır'):T('static friction cannot hold: it slips','statik sürtünme yetmez: kayar'),20,24,ok?'#2e8b57':'#d7263d',14);
-   ro([W(qv('M',M,'kg'),qs('\\beta',bb,'°'),qv('\\mu_s',mu.v),'I_\\mathrm{cm}='+SHAPES[sh][2]+'MR^2'),[R`$Mg\sin\beta-f=Ma_{\mathrm{cm},x},\quad fR=I_\mathrm{cm}\alpha_z$`,''],
-     [R`$a_{\mathrm{cm},x}=\dfrac{g\sin\beta}{1+I_\mathrm{cm}/MR^2}$`,q(a,'m/s²')],[R`$f=\dfrac{I_\mathrm{cm}/MR^2}{1+I_\mathrm{cm}/MR^2}\,Mg\sin\beta$`,q(f,'N')],
-     [R`$n=Mg\cos\beta$`,q(n,'N')],[R`$\mu_{s,\min}=\dfrac{f}{n}$`,'$'+fx(need)+'$ '+(ok?'<span class="ok">✓</span>':'<span style="color:#d7263d;font-weight:650">✗</span>')],
-     [T('Book (solid sphere)','Kitap (dolu küre)'),B(R`a_{\mathrm{cm},x}=\tfrac57g\sin\beta`,R`f=\tfrac27Mg\sin\beta`,R`v_\mathrm{cm}=\sqrt{\tfrac{10}{7}gh}`),'book']]);}};}});
+   const tx=Math.cos(b),ty=-Math.sin(b);arrow(ctx,fx0+cdx*26,fy0+cdy*26,fx0+cdx*26+tx*f*k,fy0+cdy*26+ty*f*k,'#d7263d',3);text(ctx,ok?'$f_s$':'$f_k$',fx0+cdx*26+tx*f*k+6,fy0+cdy*26+ty*f*k,'#d7263d',13);
+   text(ctx,ok?T('rolls without slipping','kaymadan yuvarlanır'):T('static friction is not enough: it slides while turning','statik sürtünme yetmez: dönerken kayar'),20,24,ok?'#2e8b57':'#d7263d',14);
+   const head=[W(qv('M',M,'kg'),qs('\\beta',bb,'°'),qs('\\mu_s',mu),qs('\\mu_k',muk),'I_\\mathrm{cm}='+SHAPES[sh][2]+'MR^2'),[R`$n=Mg\cos\beta$`,q(n,'N')],
+     [R`$\mu_{s,\min}=\dfrac{I_\mathrm{cm}/MR^2}{1+I_\mathrm{cm}/MR^2}\tan\beta$`,'$'+fx(need)+'$ '+(ok?'<span class="ok">✓</span>':'<span style="color:#d7263d;font-weight:650">✗</span>')]];
+   const rows=ok?[[R`$Mg\sin\beta-f_s=Ma_{\mathrm{cm},x},\quad f_sR=I_\mathrm{cm}\alpha_z,\quad a_{\mathrm{cm},x}=R\alpha_z$`,''],
+     [R`$a_{\mathrm{cm},x}=\dfrac{g\sin\beta}{1+I_\mathrm{cm}/MR^2}$`,q(aR,'m/s²')],[R`$f_s=\dfrac{I_\mathrm{cm}/MR^2}{1+I_\mathrm{cm}/MR^2}\,Mg\sin\beta$`,q(fR,'N')]]
+    :[[T('rolling-without-slipping equations','kaymadan yuvarlanma denklemleri'),'<span style="color:#d7263d;font-weight:650">'+T('not valid: $\\mu_s<\\mu_{s,\\min}$','geçersiz: $\\mu_s<\\mu_{s,\\min}$')+'</span>'],
+     [R`$Mg\sin\beta-\mu_kn=Ma_{\mathrm{cm},x},\quad \mu_knR=I_\mathrm{cm}\alpha_z$`,''],[R`$a_{\mathrm{cm},x}=g(\sin\beta-\mu_k\cos\beta)$`,q(aS,'m/s²')],
+     [R`$f_k=\mu_kn$`,q(fS,'N')],[R`$R\alpha_z=\dfrac{\mu_kg\cos\beta}{I_\mathrm{cm}/MR^2}$`,q(rS,'m/s²')],[T('$v_\\mathrm{cm}$ grows faster than $R\\omega$: the contact point slides','$v_\\mathrm{km}$, $R\\omega$\'dan hızlı artar: temas noktası kayar'),'']];
+   ro([...head,...rows,[T('Book (solid sphere, rolling)','Kitap (dolu küre, yuvarlanma)'),B(R`a_{\mathrm{cm},x}=\tfrac57g\sin\beta`,R`f=\tfrac27Mg\sin\beta`,R`v_\mathrm{cm}=\sqrt{\tfrac{10}{7}gh}`),'book']]);}};}});
 
 /* ---------- 10.8 power ---------- */
 sim({id:'ex108',grp:GC,title:'Ex 10.8 · Calculating power from torque',tr:'Örnek 10.8 · Torktan gücün hesaplanması',
@@ -212,7 +221,7 @@ sim({id:'ex109',grp:GC,title:'Ex 10.9 · Angular momentum and torque',tr:'Örnek
   return {step(dt){const I=II.v,b=bb.v,t=tt.v,w=b*t*t,Lz=I*w,tau=2*I*b*t;ph+=dt*Math.min(w,25)*0.3;
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const cx=100,cy=150,Rr=72;circle(ctx,cx,cy,Rr+6,'#eef3f5','#9fb3bf',2);
    for(let k=0;k<10;k++){ctx.save();ctx.translate(cx,cy);ctx.rotate(-ph+k*Math.PI/5);ctx.fillStyle='#7d8b95';ctx.beginPath();ctx.moveTo(10,-4);ctx.lineTo(Rr,-12);ctx.lineTo(Rr,6);ctx.lineTo(10,5);ctx.fill();ctx.restore();}circle(ctx,cx,cy,14,'#17324a');
-   text(ctx,'$\\omega_z='+fx(w)+R`\,\mathrm{rad/s}$`,cx,cy+Rr+30,'#1f77b4',13,'center');
+   text(ctx,'$\\omega_z='+fx(w)+R`\,\mathrm{rad/s}$`,cx,cy+Rr+30,'#1f77b4',13,'center');text(ctx,T('(blades drawn much slower than real)','(kanatlar gerçekten çok yavaş çizildi)'),cx,cy+Rr+52,'#6b7a86',11.5,'center');
    const p=plot(ctx,{x:250,y:26,w:W_-270,h:H-80},[0,5],[0,I*b*25*1.05],{xl:R`$t\ (\mathrm{s})$`,yl:R`$L_z\ (\mathrm{kg{\cdot}m^2/s})$`});p.curve(x=>I*b*x*x,'#006d77');
    const dx=0.8;line(ctx,p.X(Math.max(0,t-dx)),p.Y(Lz-tau*Math.min(dx,t)),p.X(Math.min(5,t+dx)),p.Y(Lz+tau*Math.min(dx,5-t)),'#1f77b4',2,[6,3]);p.dot(t,Lz,'#d7263d',5);
    text(ctx,T('slope = ','eğim = ')+'$\\tau_z='+fx(tau)+R`\,\mathrm{N{\cdot}m}$`,p.X(0)+8,p.Y(I*b*25)+18,'#1f77b4',13);
@@ -235,7 +244,7 @@ sim({id:'ex1010',grp:GC,title:'Ex 10.10 · Anyone can be a ballerina',tr:'Örnek
    text(ctx,T('top view (slowed ×2)','üstten görünüm (×2 yavaş)'),cx,20,'#4a5a68',12,'center');
    bar(ctx,390,40,40,240,1,'#006d77','$L_z$','$'+fx(Lz*2*Math.PI)+'$');bar(ctx,460,40,40,240,w/(w1.v*6),'#1f77b4','$\\omega_z$','$'+fx(w)+R`\,\mathrm{rev/s}$`);bar(ctx,530,40,40,240,K/(K1*6),'#d7263d','$K$','$'+fx(K)+R`\,\mathrm{J}$`);
    ro([W(qs('m',mm,'kg'),R`r_1=1.00\,\mathrm{m}`,qs('r_2',rr,'m'),qs('\\omega_{1z}',w1,'rev/s')),[R`$I_1=I_\mathrm{prof,1}+2mr_1^2$`,q(I1,'kg·m²')],[R`$I_2=I_\mathrm{prof,2}+2mr_2^2$`,q(I,'kg·m²')],
-     [R`$\omega_{2z}=\dfrac{I_1}{I_2}\,\omega_{1z}$`,q(w,'rev/s')],[R`$L_z=I\omega_z$ `+T('(constant)','(sabit)'),q(Lz*2*Math.PI,'kg·m²/s')],[R`$K_1=\tfrac12I_1\omega_1^2$`,q(K1,'J')],[R`$K_2=\tfrac12I_2\omega_2^2$`,q(K,'J')],
+     [R`$\omega_{2z}=\dfrac{I_1}{I_2}\,\omega_{1z}$`,'$'+fx(w)+R`\,\mathrm{rev/s}=`+fx(2*Math.PI*w)+R`\,\mathrm{rad/s}$`],[R`$L_z=I\omega_z$ `+T('($\\omega_z$ in rad/s; constant)','($\\omega_z$ rad/s cinsinden; sabit)'),q(Lz*2*Math.PI,'kg·m²/s')],[R`$K_1=\tfrac12I_1\omega_1^2$`,q(K1,'J')],[R`$K_2=\tfrac12I_2\omega_2^2$`,q(K,'J')],
      [T('work done by the professor $K_2-K_1$','profesörün yaptığı iş $K_2-K_1$'),q(K-K1,'J')],
      [T('Book','Kitap'),B(R`I_1=13\,\mathrm{kg{\cdot}m^2}`,R`I_2=2.6\,\mathrm{kg{\cdot}m^2}`,R`\omega_{2z}=2.5\,\mathrm{rev/s}`,R`K_1=64\,\mathrm{J}`,R`K_2=320\,\mathrm{J}`),'book']]);}};}});
 
@@ -245,7 +254,7 @@ sim({id:'ex1011',grp:GC,title:'Ex 10.11 · A rotational "collision"',tr:'Örnek 
   R`Motor volanı A ile debriyaj diski B aynı eksende dönüyor. Onları eksen boyunca kuvvetlerle bastırmak dış tork uygulamaz: $I_A\omega_A+I_B\omega_B=(I_A+I_B)\omega$. Diskler arasındaki sürtünme, ortak bir $\omega$'ya ulaşana kadar etki eder ve kinetik enerji kaybolur; tam esnek olmayan çarpışma gibi. Kitabın sayılarıyla son $K$, ilk $K$'nin üçte ikisidir. $\omega_B<0$ (zıt dönme) deneyin.`),
  build(box){const {L,Rt,c,ctx}=cards(box,380);const mA=slider(L,'$m_A$',0.5,6,0.1,2,'kg',null,1),RA=slider(L,'$R_A$',0.05,0.3,0.01,0.2,'m',null,2),wA=slider(L,'$\\omega_A$',-300,300,5,50,'rad/s',null,0),
   mB=slider(L,'$m_B$',0.5,6,0.1,4,'kg',null,1),RB=slider(L,'$R_B$',0.05,0.3,0.01,0.1,'m',null,2),wB=slider(L,'$\\omega_B$',-300,300,5,200,'rad/s',null,0);
-  let state=0,a=0,b=0,ta=0,tb=0,t=0,hist=[];const reset=()=>{state=0;t=0;hist=[];};buttons(L,[[T('▶ push together','▶ birbirine bastır'),()=>{reset();state=1;a=wA.v;b=wB.v;}],[T('↺ separate','↺ ayır'),reset]]);const ro=readout(Rt);
+  let state=0,a=0,b=0,ta=0,tb=0,t=0,hist=[];const reset=()=>{state=0;t=0;hist=[];};[mA,RA,wA,mB,RB,wB].forEach(sl=>sl.el.addEventListener('input',reset));/* changing a disk mid-contact restarts the collision */buttons(L,[[T('▶ push together','▶ birbirine bastır'),()=>{reset();state=1;a=wA.v;b=wB.v;}],[T('↺ separate','↺ ayır'),reset]]);const ro=readout(Rt);
   return {step(dt){const IA=0.5*mA.v*RA.v**2,IB=0.5*mB.v*RB.v**2,wf=(IA*wA.v+IB*wB.v)/(IA+IB),K1=0.5*IA*wA.v**2+0.5*IB*wB.v**2,K2=0.5*(IA+IB)*wf*wf;
    if(state===0){a=wA.v;b=wB.v;}else{const tq=Math.min(IA,IB)*Math.abs(wA.v-wB.v)/1.2+1e-9;const s=Math.sign(b-a);const h=Math.min(dt,0.03);t+=h;a+=s*tq/IA*h;b-=s*tq/IB*h;if(Math.sign(b-a)!==s||Math.abs(b-a)<1e-6){a=b=wf;}hist.push([t,a,b]);if(hist.length>400)hist.shift();}
    ta+=dt*a*0.02;tb+=dt*b*0.02;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=300,gap=state===0?50:0;

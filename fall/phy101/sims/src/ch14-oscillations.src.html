@@ -49,22 +49,22 @@ sim({id:'ex141',grp:GA,title:'Ex 14.1 · Period, frequency and angular frequency
    arcArrow(ctx,cx,cy,28,0,-Math.min(ph%(2*Math.PI),6.2),'#2e8b57',2);text(ctx,T('reference circle','referans çemberi'),cx,cy+A+26,'#4a5a68',12,'center');
    const p=plot(ctx,{x:240,y:30,w:W_-260,h:H-90},[0,3*T_],[-1.2,1.2],{yl:'$x/A$',ticks:false});p.curve(t=>Math.cos(2*Math.PI*f*t),'#1f77b4');const tn=(ph/(2*Math.PI)%3)*T_;p.dot(tn,Math.cos(2*Math.PI*f*tn),'#d7263d',5);
    for(let k=1;k<=3;k++){line(ctx,p.X(k*T_),p.Y(-1.2),p.X(k*T_),p.Y(1.2),'#e3eaee',1);text(ctx,'$'+k+'T$',p.X(k*T_),p.Y(-1.2)+14,'#4a5a68',12,'center');}
-   text(ctx,'$T='+tPref(T_)+'$',p.X(0)+8,p.Y(1.2)+14,'#17324a',13);
+   text(ctx,'$T='+tPref(T_)+'$',p.X(0)+8,p.Y(1.2)+14,'#17324a',13);text(ctx,T('display slowed: 1 cycle = 2 s on screen','gösterim yavaşlatıldı: 1 çevrim ekranda 2 s'),20,H-12,'#6b7a86',11.5);
    ro([W(qv('f',f,'Hz')),[R`$T=\dfrac1f$`,'$'+tPref(T_)+'$'],[R`$\omega=2\pi f$`,q(w,'rad/s')],[T('cycles in one second','bir saniyedeki çevrim'),'$'+fx(f)+'$'],
      [T('Book','Kitap'),B(R`T=1.5\times10^{-7}\,\mathrm{s}=0.15\,\mu\mathrm{s}`,R`\omega=4.2\times10^{7}\,\mathrm{rad/s}`),'book']]);}};}});
 
 /* ---------- 14.2 k, omega, f, T ---------- */
 sim({id:'ex142',grp:GA,title:'Ex 14.2 · Angular frequency, frequency and period in SHM',tr:'Örnek 14.2 · BHH\'de açısal frekans, frekans ve periyot',
- task:()=>T(R`A spring balance shows that $6.0\ \mathrm{N}$ stretches the spring $0.030\ \mathrm{m}$, so $k=-F_x/x=200\ \mathrm{N/m}$. A $0.50\ \mathrm{kg}$ glider is pulled $0.020\ \mathrm{m}$ and released: $\omega=\sqrt{k/m}=20\ \mathrm{rad/s}$, $f=3.2\ \mathrm{Hz}$, $T=0.31\ \mathrm{s}$. The stopwatch times ten periods. Change the amplitude $A$: the period does not change.`,
-  R`Bir yaylı kantar $6{,}0\ \mathrm{N}$'un yayı $0{,}030\ \mathrm{m}$ uzattığını gösteriyor: $k=-F_x/x=200\ \mathrm{N/m}$. $0{,}50\ \mathrm{kg}$'lık kızak $0{,}020\ \mathrm{m}$ çekilip bırakılıyor: $\omega=\sqrt{k/m}=20\ \mathrm{rad/s}$, $f=3{,}2\ \mathrm{Hz}$, $T=0{,}31\ \mathrm{s}$. Kronometre on periyot ölçer. Genliği $A$ değiştirin: periyot değişmez.`),
+ task:()=>T(R`A spring balance shows that $6.0\ \mathrm{N}$ stretches the spring $0.030\ \mathrm{m}$, so $k=-F_x/x=200\ \mathrm{N/m}$. A $0.50\ \mathrm{kg}$ glider is pulled $0.020\ \mathrm{m}$ and released: $\omega=\sqrt{k/m}=20\ \mathrm{rad/s}$, $f=3.2\ \mathrm{Hz}$, $T=0.31\ \mathrm{s}$. The stopwatch logs each rightward pass through $x=0$ and divides the elapsed time by the number of cycles. Change the amplitude $A$: the period does not change.`,
+  R`Bir yaylı kantar $6{,}0\ \mathrm{N}$'un yayı $0{,}030\ \mathrm{m}$ uzattığını gösteriyor: $k=-F_x/x=200\ \mathrm{N/m}$. $0{,}50\ \mathrm{kg}$'lık kızak $0{,}020\ \mathrm{m}$ çekilip bırakılıyor: $\omega=\sqrt{k/m}=20\ \mathrm{rad/s}$, $f=3{,}2\ \mathrm{Hz}$, $T=0{,}31\ \mathrm{s}$. Kronometre her $x=0$'dan sağa geçişi kaydeder ve geçen süreyi çevrim sayısına böler. Genliği $A$ değiştirin: periyot değişmez.`),
  build(box){const {L,Rt,c,ctx}=cards(box,300);const FF=slider(L,T('balance reading $F$','kantar okuması $F$'),1,20,0.5,6,'N',null,1),xx=slider(L,T('its stretch $x$','uzama $x$'),0.005,0.1,0.001,0.03,'m',null,3),mm=slider(L,'$m$',0.1,3,0.05,0.5,'kg',null,2),AA=slider(L,'$A$',0.005,0.05,0.001,0.02,'m',null,3),sl=slider(L,T('slow motion','ağır çekim'),0.05,1,0.05,0.25,'×',null,2);
-  let t=0,run=false;buttons(L,[[T('▶ release','▶ bırak'),()=>{t=0;run=true;}],[T('↺ reset','↺ sıfırla'),()=>{t=0;run=false;}],[T('Book values','Kitap değerleri'),()=>{FF.v=6;xx.v=0.03;mm.v=0.5;AA.v=0.02;t=0;run=false;}]]);const ro=readout(Rt);
-  return {step(dt){const k=FF.v/xx.v,w=Math.sqrt(k/mm.v),T_=2*Math.PI/w;if(run)t+=dt*sl.v;const x=AA.v*Math.cos(w*t);
+  let t=0,run=false,xp=null,cross=[];const clr=()=>{t=0;xp=null;cross=[];};[FF,xx,mm,AA].forEach(s_=>s_.el.addEventListener('input',clr));buttons(L,[[T('▶ release','▶ bırak'),()=>{clr();run=true;}],[T('↺ reset','↺ sıfırla'),()=>{clr();run=false;}],[T('Book values','Kitap değerleri'),()=>{FF.v=6;xx.v=0.03;mm.v=0.5;AA.v=0.02;clr();run=false;}]]);const ro=readout(Rt);
+  return {step(dt){const k=FF.v/xx.v,w=Math.sqrt(k/mm.v),T_=2*Math.PI/w;const t0=t;if(run)t+=dt*sl.v;const x=AA.v*Math.cos(w*t);/* stopwatch: log each time the glider passes x=0 moving right (linear interpolation between frames) */if(run&&xp!==null&&xp<0&&x>=0)cross.push(t0+(t-t0)*(-xp)/(x-xp));xp=x;
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=3000,eq=330;track(ctx,0,150,60,eq+x*S);line(ctx,eq,90,eq,190,'#9fb3bf',1,[4,4]);text(ctx,'$x=0$',eq,205,'#4a5a68',12,'center');
    line(ctx,eq+AA.v*S,95,eq+AA.v*S,180,'#d7263d',1,[3,3]);line(ctx,eq-AA.v*S,95,eq-AA.v*S,180,'#d7263d',1,[3,3]);text(ctx,'$A$',eq+AA.v*S+6,100,'#d7263d',12);
-   const n=Math.floor(t/T_);text(ctx,'⏱ $t='+t.toFixed(3)+R`\,\mathrm{s}$`,20,250,'#17324a',14);text(ctx,T('cycles completed: ','tamamlanan çevrim: ')+'$'+n+'$'+(n>=1?' → $t/n='+(n*T_/n).toFixed(3)+R`\,\mathrm{s}$`:''),20,276,'#17324a',13);
-   ro([W(qs('F',FF,'N'),qs('x',xx,'m'),qs('m',mm,'kg'),qs('A',AA,'m')),[R`$k=-\dfrac{F_x}{x}$`,q(k,'N/m')],[R`$\omega=\sqrt{\dfrac km}$`,q(w,'rad/s')],[R`$f=\dfrac{\omega}{2\pi}$`,q(w/(2*Math.PI),'Hz')],[R`$T=\dfrac1f$`,q(T_,'s')],
-     [T('depends on $A$?','$A$\'ya bağlı mı?'),T('no','hayır')],[T('Book','Kitap'),B(R`k=200\,\mathrm{N/m}`,R`\omega=20\,\mathrm{rad/s}`,R`f=3.2\,\mathrm{Hz}`,R`T=0.31\,\mathrm{s}`),'book']]);}};}});
+   const n=Math.max(0,cross.length-1),Tm=n>=1?(cross[n]-cross[0])/n:null;text(ctx,'⏱ $t='+t.toFixed(3)+R`\,\mathrm{s}$`,20,250,'#17324a',14);text(ctx,T('cycles timed (between rightward passes of $x=0$): ','ölçülen çevrim ($x=0$\'dan sağa geçişler arası): ')+'$'+n+'$'+(Tm?R` → $T_\mathrm{meas}=`+Tm.toFixed(3)+R`\,\mathrm{s}$`:''),20,276,'#17324a',13);
+   ro([W(qs('F',FF,'N'),qv('F_x',-FF.v,'N'),qs('x',xx,'m'),qs('m',mm,'kg'),qs('A',AA,'m')),[R`$k=-\dfrac{F_x}{x}$`,q(k,'N/m')],[R`$\omega=\sqrt{\dfrac km}$`,q(w,'rad/s')],[R`$f=\dfrac{\omega}{2\pi}$`,q(w/(2*Math.PI),'Hz')],[R`$T=\dfrac1f$`,q(T_,'s')],
+     [T('stopwatch $T_\\mathrm{meas}$','kronometre $T_\\text{ölç}$'),Tm?q(Tm,'s'):T('release and wait two passes','bırakın, iki geçiş bekleyin')],[T('depends on $A$?','$A$\'ya bağlı mı?'),T('no','hayır')],[T('Book','Kitap'),B(R`k=200\,\mathrm{N/m}`,R`\omega=20\,\mathrm{rad/s}`,R`f=3.2\,\mathrm{Hz}`,R`T=0.31\,\mathrm{s}`),'book']]);}};}});
 
 /* ---------- 14.3 describing SHM ---------- */
 sim({id:'ex143',grp:GA,title:'Ex 14.3 · Describing SHM',tr:'Örnek 14.3 · BHH\'yi tanımlamak',
@@ -209,10 +209,10 @@ sim({id:'damp',grp:GX,title:'Damped oscillations (Section 14.7)',tr:'Ötesi · S
   return {step(dt){const k=kk.v,m=mm.v,bc=2*Math.sqrt(k*m),b=bb.v*bc,w0=Math.sqrt(k/m),T0=2*Math.PI/w0,A=1;t+=dt*0.5;if(t>5*T0)t=0;
    const sol=tt=>{const g=b/(2*m);if(g<w0-1e-9){const wd=Math.sqrt(w0*w0-g*g);return Math.exp(-g*tt)*(Math.cos(wd*tt)+g/wd*Math.sin(wd*tt));}if(Math.abs(g-w0)<1e-9)return Math.exp(-w0*tt)*(1+w0*tt);const s=Math.sqrt(g*g-w0*w0),r1=-g+s,r2=-g-s;return (r2*Math.exp(r1*tt)-r1*Math.exp(r2*tt))/(r2-r1);};
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const x=sol(t);track(ctx,0,80,40,300+x*150,40,'#1f77b4','');
-   const p=plot(ctx,{x:60,y:130,w:W_-80,h:H-180},[0,5*T0],[-1.1,1.1],{xl:R`$t\ (\mathrm{s})$`,yl:'$x/A$'});p.curve(sol,'#1f77b4',2);if(bb.v<1){p.curve(tt=>Math.exp(-b/(2*m)*tt),'#d7263d',1.2);p.curve(tt=>-Math.exp(-b/(2*m)*tt),'#d7263d',1.2);}p.dot(t,x,'#1f77b4',5);
+   const p=plot(ctx,{x:60,y:130,w:W_-80,h:H-180},[0,5*T0],[-1.1,1.1],{xl:R`$t\ (\mathrm{s})$`,yl:'$x/A$'});p.curve(sol,'#1f77b4',2);if(bb.v<0.999){const env=w0/Math.sqrt(w0*w0-b*b/(4*m*m));/* released from rest: x/A=e^{-γt}(cos+γ/ω' sin), whose envelope is (ω/ω')e^{-γt} */p.curve(tt=>env*Math.exp(-b/(2*m)*tt),'#d7263d',1.2);p.curve(tt=>-env*Math.exp(-b/(2*m)*tt),'#d7263d',1.2);}p.dot(t,x,'#1f77b4',5);
    const wd2=k/m-b*b/(4*m*m),reg=bb.v<0.999?T('underdamped','az sönümlü'):bb.v<=1.001?T('critically damped','kritik sönümlü'):T('overdamped','aşırı sönümlü');
-   ro([W(qs('k',kk,'N/m'),qs('m',mm,'kg'),qv('b',b,'kg/s')),[R`$\omega=\sqrt{k/m}$`,q(w0,'rad/s')],[R`$\omega'=\sqrt{\dfrac km-\dfrac{b^2}{4m^2}}$`,wd2>0?q(Math.sqrt(wd2),'rad/s'):T('imaginary: no oscillation','sanal: salınım yok')],
-     [R`$b_\mathrm{crit}=2\sqrt{km}$`,q(bc,'kg/s')],[T('regime','durum'),reg],[R`$e^{-(b/2m)T_0}$ `+T('(amplitude kept per cycle)','(çevrim başına kalan genlik)'),'$'+fx(Math.exp(-b/(2*m)*T0))+'$']]);}};}});
+   ro([W(qs('k',kk,'N/m'),qs('m',mm,'kg'),qv('b',b,'kg/s')),[R`$\omega=\sqrt{k/m}$`,q(w0,'rad/s')],[R`$\omega'=\sqrt{\dfrac km-\dfrac{b^2}{4m^2}}$`,bb.v<0.999?q(Math.sqrt(wd2),'rad/s'):bb.v<=1.001?'$0$ — '+T('no oscillation','salınım yok'):T('imaginary: no oscillation','sanal: salınım yok')],
+     [R`$b_\mathrm{crit}=2\sqrt{km}$`,q(bc,'kg/s')],[T('regime','durum'),reg],[R`$e^{-(b/2m)T'}$, $T'=2\pi/\omega'$ `+T('(amplitude kept per cycle)','(çevrim başına kalan genlik)'),bb.v<0.999?'$'+fx(100*Math.exp(-b/(2*m)*2*Math.PI/Math.sqrt(wd2)))+R`\,\%$`:'—']]);}};}});
 
 /* ---------- beyond: forced oscillations and resonance ---------- */
 sim({id:'reso',grp:GX,title:'Forced oscillations and resonance (Section 14.8)',tr:'Ötesi · Zorlanmış salınımlar ve rezonans (Kısım 14.8)',
@@ -229,7 +229,7 @@ sim({id:'reso',grp:GX,title:'Forced oscillations and resonance (Section 14.8)',t
    ctx.save();ctx.strokeStyle='#d7263d';ctx.lineWidth=1.8;ctx.beginPath();hist.forEach((s,i)=>{if(s[0]<tw-8)return;i?ctx.lineTo(q_.X(s[0]),q_.Y(s[1])):ctx.moveTo(q_.X(s[0]),q_.Y(s[1]));});ctx.stroke();ctx.restore();
    line(ctx,q_.X(tw-8),q_.Y(A),q_.X(tw),q_.Y(A),'#4a5a68',1,[4,4]);line(ctx,q_.X(tw-8),q_.Y(-A),q_.X(tw),q_.Y(-A),'#4a5a68',1,[4,4]);
    ro([W(qv('k',k,'N/m'),qv('m',m,'kg'),qv('F_\\mathrm{max}',F,'N'),qv('\\omega_d',wd,'rad/s'),qv('b',b,'kg/s')),[R`$A=\dfrac{F_\mathrm{max}}{\sqrt{(k-m\omega_d^2)^2+b^2\omega_d^2}}$`,q(A,'m')],[R`$\omega_d=0:\ A=F_\mathrm{max}/k$`,q(F/k,'m')],
-     [T('peak height grows as','tepe yüksekliği şöyle büyür')+R` $1/b$`,''],[T('peak vanishes for','tepe kaybolur')+R` $b\ge\sqrt{2km}$`,q(Math.sqrt(2*k*m),'kg/s')]]);}};}});
+     [T('at $\\omega_d=\\omega$: $A=F_\\mathrm{max}/(b\\omega)$ (≈ the peak for light damping)','$\\omega_d=\\omega$ iken: $A=F_\\mathrm{maks}/(b\\omega)$ (az sönümde ≈ tepe)'),q(F/(b*w0),'m')],[T('peak vanishes for','tepe kaybolur')+R` $b\ge\sqrt{2km}$`,q(Math.sqrt(2*k*m),'kg/s')]]);}};}});
 /*@APP@*/
 
 </script>

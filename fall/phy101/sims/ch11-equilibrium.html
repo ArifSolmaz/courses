@@ -263,7 +263,8 @@ sim({id:'ex111',grp:GA,title:'Ex 11.1 · Walking the plank',tr:'Örnek 11.1 · K
    text(ctx,tipR||tipL?T('cg outside the supports: the plank tips','ağırlık merkezi desteklerin dışında: kalas devrilir'):T('cg between the supports: equilibrium','ağırlık merkezi destekler arasında: denge'),20,24,tipR||tipL?'#d7263d':'#2e8b57',14);
    const mmax=x>xr?M*(D/2)/(x-xr):x<xl?M*(D/2)/(xl-x):Infinity;
    ro([W(qs('m',mm,'kg'),qs('x',xx,'m'),qs('M',MM,'kg'),qv('L',Lp,'m'),qs('D',DD,'m')),[R`$x_\mathrm{cg}=\dfrac{M\cdot0+mx}{M+m}$`,q(xcg,'m')],
-     [R`$n_R=\dfrac{g\left[M\frac{D}{2}+m\left(x+\frac{D}{2}\right)\right]}{D}$`,q(nr,'N')],[R`$n_L=(M+m)g-n_R$`,q(nl,'N')],
+     [R`$n_R=\dfrac{g\left[M\frac{D}{2}+m\left(x+\frac{D}{2}\right)\right]}{D}$`,tipR||tipL?'—':q(nr,'N')],[R`$n_L=(M+m)g-n_R$`,tipR||tipL?'—':q(nl,'N')],
+     ...(tipR||tipL?[[T('static equilibrium impossible: a support would have to pull down','statik denge olanaksız: bir destek aşağı çekmek zorunda kalırdı'),'<span style="color:#d7263d;font-weight:650">'+T('tips','devrilir')+'</span>']]:[]),
      [T('largest $m$ at this $x$','bu $x$\'te en büyük $m$')+R` $=\dfrac{M\,D/2}{|x|-D/2}$`,isFinite(mmax)?q(mmax,'kg'):T('any (between supports)','her değer (destekler arasında)')],
      [T('Book','Kitap'),B(R`m=M\dfrac{D}{L-D}=30\,\mathrm{kg}`,T(R`60\,\mathrm{kg}:\ x=1.9\,\mathrm{m}\ \text{(halfway)}`,R`60\,\mathrm{kg}:\ x=1{,}9\,\mathrm{m}\ \text{(yarı yolda)}`)),'book']]);}};}});
 
@@ -299,11 +300,12 @@ sim({id:'ex113',grp:GA,title:'Ex 11.3 · Will the ladder slip?',tr:'Örnek 11.3 
    arrow(ctx,bx,by,bx,by-n2*k,'#2e8b57',3);text(ctx,'$n_2$',bx-30,by-n2*k+10,'#2e8b57',14);arrow(ctx,bx,by,bx+fs*k,by,'#d7263d',3);text(ctx,'$f_s$',bx+fs*k+4,by+14,'#d7263d',14);
    arrow(ctx,bx,by,bx+fs*k,by-n2*k,'#7b4bb7',2);text(ctx,'$\\vec F_B$',bx+fs*k+6,by-n2*k,'#7b4bb7',13);text(ctx,'$B$',bx-18,by+14,'#17324a',14);
    const mx=(bx+tx)/2,my=(by+ty)/2;arrow(ctx,mx,my,mx,my+wl*k,'#1f77b4',2);arrow(ctx,px,py,px,py+wp*k,'#1f77b4',2.5);
-   text(ctx,ok?T('static friction holds','statik sürtünme yeter'):T('needs more friction than $\\mu_s n_2$: it slips','$\\mu_s n_2$\'den fazla sürtünme gerekir: kayar'),20,22,ok?'#2e8b57':'#d7263d',14);
+   text(ctx,ok?T('static friction holds','statik sürtünme yeter'):T('needs more friction than $\\mu_s n_2$: it slips','$\\mu_s n_2$\'den fazla sürtünme gerekir: kayar'),20,22,ok?'#2e8b57':'#d7263d',14);if(!ok)text(ctx,T('arrows: forces equilibrium would require, not the actual ones','oklar: dengenin gerektireceği kuvvetler, gerçek kuvvetler değil'),20,44,'#6b7a86',11.5);
    ro([W(qv('L',Ld,'m'),qv('w_\\mathrm{ladder}',wl,'N'),qs('w_\\mathrm{L}',wL,'N'),qs('\\theta',th,'°'),qv('s',s*Ld,'m')),
      [R`$\sum F_y=n_2-w_\mathrm{L}-w_\mathrm{ladder}=0$`,'$n_2='+fx(n2)+R`\,\mathrm{N}$`],[R`$\sum\tau_B=n_1L\sin\theta-w_\mathrm{ladder}\tfrac{L}{2}\cos\theta-w_\mathrm{L}\,s\cos\theta=0$`,'$n_1='+fx(n1)+R`\,\mathrm{N}$`],
      [R`$\sum F_x=f_s-n_1=0$`,'$f_s='+fx(fs)+R`\,\mathrm{N}$`],[R`$(\mu_s)_\mathrm{min}=\dfrac{f_s}{n_2}$`,'$'+fx(need,2)+'$ '+(ok?'<span class="ok">✓</span>':'<span style="color:#d7263d;font-weight:650">✗</span>')],
      [R`$F_B=\sqrt{f_s^2+n_2^2},\quad\arctan\dfrac{n_2}{f_s}$`,'$'+fx(FB)+R`\,\mathrm{N},\ `+fx(ang/DEG,2)+R`^\circ$`],
+     ...(ok?[]:[[T('With $\\mu_s<(\\mu_s)_\\mathrm{min}$ the forces above are what equilibrium would require; the floor cannot supply that friction, so there is no equilibrium and the ladder slides.','$\\mu_s<(\\mu_s)_\\mathrm{min}$ iken yukarıdaki kuvvetler dengenin gerektirdiği değerlerdir; zemin bu sürtünmeyi veremez, denge yoktur ve merdiven kayar.'),'','with']]),
      [T('slips when he passes','şu noktayı geçince kayar')+R` $s$`,sslip>=Ld||!(wp>0)?T('never (top is safe)','hiç (tepe güvenli)'):sslip<=0?T('already slipping','zaten kayıyor'):q(sslip,'m')],
      [T('Book','Kitap'),B(R`n_1=f_s=268\,\mathrm{N}`,R`n_2=980\,\mathrm{N}`,R`(\mu_s)_\mathrm{min}=0.27`,R`F_B=1020\,\mathrm{N},\ 75^\circ`),'book']]);}};}});
 
@@ -341,11 +343,14 @@ sim({id:'ex115',grp:GB,title:'Ex 11.5 · Tensile stress and strain',tr:'Örnek 1
    ctx.fillStyle=broken?'#d7263d':'#7d8b95';const wpx=4+AA.v*8;ctx.fillRect(x-wpx/2,y0,wpx,l+lex);
    ctx.fillStyle='#4a5a68';ctx.fillRect(x-45,y0+l+lex,90,50);text(ctx,'$'+fx(mm.v)+R`\,\mathrm{kg}$`,x,y0+l+lex+25,'#fff',13,'center');
    line(ctx,x+60,y0,x+60,y0+l,'#1f77b4',1.5);text(ctx,'$l_0$',x+68,y0+l/2,'#1f77b4',14);if(lex>2){line(ctx,x+60,y0+l,x+60,y0+l+lex,'#d7263d',3);text(ctx,'$\\Delta l$ (×'+mag.v+')',x+68,y0+l+lex/2,'#d7263d',13);}
-   const p=plot(ctx,{x:380,y:40,w:W_-400,h:250},[0,Math.max(sn*1.5,1e-4)],[0,Math.max(st*1.5,(brk||0)*1.15)],{xl:T('strain','birim uzama'),yl:T('stress (Pa)','gerilme (Pa)'),nx:3,ticks:false});
-   p.curve(e=>Y*e,'#006d77',2);p.dot(sn,st,broken?'#d7263d':'#1f77b4',5);if(brk){line(ctx,p.X(0),p.Y(brk),p.X(Math.max(sn*1.5,1e-4)),p.Y(brk),'#d7263d',1.2,[5,4]);text(ctx,T('breaking stress','kopma gerilmesi'),p.X(0)+6,p.Y(brk)-10,'#d7263d',11.5);}
-   text(ctx,T('slope = Young\'s modulus $Y$','eğim = Young modülü $Y$'),p.X(0)+6,p.Y(0)-14,'#006d77',11.5);
-   ro([W(qs('m',mm,'kg'),qv('A',A,'m²'),qs('l_0',ll,'m'),qv('Y',Y,'Pa')),[R`$F_\perp=mg$`,q(F,'N')],[R`$\text{stress}=\dfrac{F_\perp}{A}$`,q(st,'Pa')],[R`$\text{strain}=\dfrac{\text{stress}}{Y}$`,'$'+fx(sn)+'$'],
-     [R`$\Delta l=\text{strain}\times l_0$`,'$'+fx(dl)+R`\,\mathrm{m}=`+fx(dl*1000)+R`\,\mathrm{mm}$`],[T('breaking stress (Table 11.3)','kopma gerilmesi (Tablo 11.3)'),brk?q(brk,'Pa')+(broken?' <span style="color:#d7263d;font-weight:650">'+T('exceeded','aşıldı')+'</span>':' <span class="ok">✓</span>'):T('not listed','listede yok')],
+   const eB=brk?brk/Y:Infinity,xm=broken?eB*1.6:Math.max(sn*1.5,1e-4),ym=broken?brk*1.4:Math.max(st*1.5,(brk||0)*1.15);
+   const p=plot(ctx,{x:380,y:40,w:W_-400,h:250},[0,xm],[0,ym],{xl:T('strain','birim uzama'),yl:T('stress (Pa)','gerilme (Pa)'),nx:3,ticks:false});
+   p.curve(e=>Y*e,'#006d77',2,0,Math.min(xm,eB));if(eB<xm){text(ctx,'✕',p.X(eB),p.Y(brk),'#d7263d',16,'center');text(ctx,T('fracture','kopma'),p.X(eB)+12,p.Y(brk)+16,'#d7263d',11.5);}
+   if(!broken)p.dot(sn,st,'#1f77b4',5);else text(ctx,T('applied stress ','uygulanan gerilme ')+'$'+fx(st)+R`\,\mathrm{Pa}$ `+T('is off this scale ↑','bu ölçeğin dışında ↑'),p.X(xm)-6,p.Y(ym)+14,'#d7263d',11.5,'right');
+   if(brk){line(ctx,p.X(0),p.Y(brk),p.X(xm),p.Y(brk),'#d7263d',1.2,[5,4]);text(ctx,T('breaking stress','kopma gerilmesi'),p.X(0)+6,p.Y(brk)-10,'#d7263d',11.5);}
+   text(ctx,T('slope = Young\'s modulus $Y$','eğim = Young modülü $Y$'),p.X(xm)-6,p.Y(0)-14,'#006d77',11.5,'right');text(ctx,T('straight line = elastic region only;','doğru = yalnızca elastik bölge;'),p.X(0),p.Y(0)+36,'#6b7a86',11);text(ctx,T('real metals yield before they break (Fig. 11.19)','gerçek metaller kopmadan önce akar (Şekil 11.19)'),p.X(0),p.Y(0)+52,'#6b7a86',11);
+   ro([W(qs('m',mm,'kg'),qv('A',A,'m²'),qs('l_0',ll,'m'),qv('Y',Y,'Pa')),[R`$F_\perp=mg$`,q(F,'N')],[R`$\text{stress}=\dfrac{F_\perp}{A}$`,q(st,'Pa')],[R`$\text{strain}=\dfrac{\text{stress}}{Y}$`,broken?'—':'$'+fx(sn)+'$'],
+     [R`$\Delta l=\text{strain}\times l_0$`,broken?T('— (beyond the breaking stress Hooke\'s law does not apply)','— (kopma gerilmesinin ötesinde Hooke yasası geçerli değil)'):'$'+fx(dl)+R`\,\mathrm{m}=`+fx(dl*1000)+R`\,\mathrm{mm}$`],[T('breaking stress (Table 11.3)','kopma gerilmesi (Tablo 11.3)'),brk?q(brk,'Pa')+(broken?' <span style="color:#d7263d;font-weight:650">'+T('exceeded','aşıldı')+'</span>':' <span class="ok">✓</span>'):T('not listed','listede yok')],
      [T('Book (steel)','Kitap (çelik)'),B(R`1.8\times10^{8}\,\mathrm{Pa}`,R`9.0\times10^{-4}`,R`1.8\,\mathrm{mm}`),'book']]);}};}});
 
 /* ---------- 11.6 bulk stress ---------- */
@@ -358,7 +363,7 @@ sim({id:'ex116',grp:GB,title:'Ex 11.6 · Bulk stress and strain',tr:'Örnek 11.6
   return {step(){const Bm=LQ[li][1],dp=pp.v*1e6,V0=VV.v,dV=-V0*dp/Bm,fr=dV/V0;const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);
    const s0=170,s=s0*Math.cbrt(Math.max(0.05,1+fr*mag.v)),cx=200,cy=180;ctx.strokeStyle='#9fb3bf';ctx.setLineDash([5,4]);ctx.strokeRect(cx-s0/2,cy-s0/2,s0,s0);ctx.setLineDash([]);
    ctx.fillStyle='rgba(224,122,31,.75)';ctx.fillRect(cx-s/2,cy-s/2,s,s);[[0,-1],[0,1],[-1,0],[1,0]].forEach(([dx,dy])=>arrow(ctx,cx+dx*(s/2+50),cy+dy*(s/2+50),cx+dx*(s/2+6),cy+dy*(s/2+6),'#1f77b4',3));
-   text(ctx,'$p_0+\\Delta p$',cx+s0/2+40,cy-s0/2,'#1f77b4',14);text(ctx,T('dashed: $V_0$ before','kesikli: önceki $V_0$'),20,H-16,'#6b7a86',12);
+   text(ctx,'$p_0+\\Delta p$',cx+s0/2+40,cy-s0/2,'#1f77b4',14);text(ctx,T('dashed: $V_0$ before; the volume change is drawn ×','kesikli: önceki $V_0$; hacim değişimi ×')+mag.v+T(' larger than real',' büyütülerek çizildi'),20,H-16,'#6b7a86',12);
    bar(ctx,470,40,44,240,-fr/0.01,'#d7263d',R`$-\Delta V/V_0$`,'$'+fx(-100*fr)+R`\,\%$`);
    ro([W(qs('V_0',VV,'m³'),qv('\\Delta p',dp,'Pa'),qv('B',Bm,'Pa')),[R`$B=-\dfrac{\Delta p}{\Delta V/V_0}\Rightarrow\Delta V=-\dfrac{V_0\Delta p}{B}$`,'$'+fx(dV)+R`\,\mathrm{m^3}=`+fx(dV*1000)+R`\,\mathrm{L}$`],
      [R`$\dfrac{\Delta V}{V_0}$`,q(100*fr,'%')],[R`$k=\dfrac1B$`,'$'+fx(1/Bm)+R`\,\mathrm{Pa^{-1}}=`+fx(1.013e5/Bm)+R`\,\mathrm{atm^{-1}}$`],
@@ -384,9 +389,9 @@ sim({id:'ex117',grp:GB,title:'Ex 11.7 · Shear stress and strain',tr:'Örnek 11.
 sim({id:'tip',grp:GX,title:'Car or truck on a slope: when does it tip?',tr:'Ötesi · Eğimde otomobil ya da kamyon: ne zaman devrilir?',
  task:()=>T(R`Figure 11.5: a vehicle stays upright while the vertical line through its center of gravity falls inside the area of support (between the wheels). On a side slope $\beta$ it tips when $\tan\beta=\dfrac{w/2}{h}$, where $w$ is the track width and $h$ the height of the cg. A higher cg tips on a gentler slope.`,
   R`Şekil 11.5: araç, ağırlık merkezinden geçen düşey doğru destek alanının içine (tekerlekler arasına) düştükçe devrilmez. $\beta$ yan eğiminde $\tan\beta=\dfrac{w/2}{h}$ olunca devrilir; $w$ iz genişliği, $h$ ağırlık merkezinin yüksekliğidir. Ağırlık merkezi yüksek olan daha az eğimde devrilir.`),
- build(box){const {L,Rt,c,ctx}=cards(box,340);const bb=slider(L,R`slope $\beta$`,0,60,0.5,20,'°',null,1),ww=slider(L,T('track width $w$','iz genişliği $w$'),1,2.5,0.05,1.6,'m',null,2),hh=slider(L,T('cg height $h$','ağırlık merkezi yüksekliği $h$'),0.3,2.5,0.05,0.55,'m',null,2);
+ build(box){const {L,Rt,c,ctx}=cards(box,340);const bb=slider(L,R`slope $\beta$`,0,60,0.5,20,'°',null,1),ww=slider(L,T('track width $w$','iz genişliği $w$'),1,2.5,0.05,1.6,'m',null,2),hh=slider(L,T('cg height $h$','ağırlık merkezi yüksekliği $h$'),0.3,2.5,0.05,0.55,'m',null,2),mu=slider(L,T('tire–road $\\mu_s$','lastik–yol $\\mu_s$'),0.2,1.5,0.05,1.0,'',null,2);
   buttons(L,[[T('car','otomobil'),()=>{ww.v=1.6;hh.v=0.55;}],[T('truck','kamyon'),()=>{ww.v=2.0;hh.v=1.6;}]]);let roll=0;const ro=readout(Rt);
-  return {step(dt){const b=bb.v*DEG,w=ww.v,h=hh.v,tipA=Math.atan((w/2)/h),tips=b>tipA;roll+=((tips?Math.min(1.2,(b-tipA)*4+0.6):0)-roll)*Math.min(1,dt*3);
+  return {step(dt){const b=bb.v*DEG,w=ww.v,h=hh.v,tipA=Math.atan((w/2)/h),slipA=Math.atan(mu.v),slides=b>slipA&&slipA<tipA,tips=b>tipA&&!slides;roll+=((tips?Math.min(1.2,(b-tipA)*4+0.6):0)-roll)*Math.min(1,dt*3);
    const W_=c.W,H=c.H;ctx.clearRect(0,0,W_,H);const S=80,px=300,py=280;ctx.fillStyle='#eef3f5';ctx.beginPath();ctx.moveTo(40,py+Math.tan(b)*260);ctx.lineTo(600,py-Math.tan(b)*300);ctx.lineTo(600,H);ctx.lineTo(40,H);ctx.closePath();ctx.fill();
    line(ctx,40,py+Math.tan(b)*260,600,py-Math.tan(b)*300,'#17324a',2);
    ctx.save();ctx.translate(px,py);ctx.rotate(-b);const piv=-w/2*S;ctx.translate(piv,0);ctx.rotate(-roll);ctx.translate(-piv,0);
@@ -394,8 +399,8 @@ sim({id:'tip',grp:GX,title:'Car or truck on a slope: when does it tip?',tr:'Öte
    const cgx=0,cgy=-h*S;circle(ctx,cgx,cgy,6,'#d7263d','#fff');ctx.restore();
    const ca=-b-roll;const pvx=px+Math.cos(-b)*(-w/2*S),pvy=py+Math.sin(-b)*(-w/2*S);/* cg position in screen coords */
    const lx=-w/2*S,ly=0;const rx=(0-lx),ry=(-h*S-ly);const gx=pvx+(rx*Math.cos(ca)-ry*Math.sin(ca)),gy=pvy+(rx*Math.sin(ca)+ry*Math.cos(ca));
-   line(ctx,gx,gy,gx,gy+200,'#d7263d',1.5,[5,4]);text(ctx,tips?T('cg outside the wheels: it tips','ağırlık merkezi tekerleklerin dışında: devrilir'):T('cg line falls between the wheels','ağırlık merkezi doğrusu tekerlekler arasında'),20,24,tips?'#d7263d':'#2e8b57',14);
-   ro([W(qs('\\beta',bb,'°'),qs('w',ww,'m'),qs('h',hh,'m')),[R`$\tan\beta_\mathrm{tip}=\dfrac{w/2}{h}$`,q(tipA/DEG,'°')],[T('status','durum'),tips?T('tips over','devrilir'):T('stable','dengede')]]);}};}});
+   line(ctx,gx,gy,gx,gy+200,'#d7263d',1.5,[5,4]);text(ctx,slides?T('$\\tan\\beta>\\mu_s$: it slides down before it can tip','$\\tan\\beta>\\mu_s$: devrilmeden önce aşağı kayar'):tips?T('cg outside the wheels: it tips','ağırlık merkezi tekerleklerin dışında: devrilir'):T('cg line falls between the wheels','ağırlık merkezi doğrusu tekerlekler arasında'),20,24,slides?'#c77d00':tips?'#d7263d':'#2e8b57',14);text(ctx,T('assumes friction holds the tires ($\\tan\\beta\\le\\mu_s$)','lastiklerin kaymadığı varsayılır ($\\tan\\beta\\le\\mu_s$)'),20,48,'#6b7a86',11.5);
+   ro([W(qs('\\beta',bb,'°'),qs('w',ww,'m'),qs('h',hh,'m'),qs('\\mu_s',mu,'')),[R`$\tan\beta_\mathrm{tip}=\dfrac{w/2}{h}$`,q(tipA/DEG,'°')],[R`$\tan\beta_\mathrm{slide}=\mu_s$`,q(slipA/DEG,'°')],[T('status','durum'),slides?T('slides (friction too small to hold it)','kayar (sürtünme tutmaya yetmez)'):tips?T('tips over','devrilir'):T('stable','dengede')]]);}};}});
 /* ================= app ================= */
 let cur=null,last=0;
 function buildNav(){const nav=$('#nav');nav.innerHTML='';let g='';SIMS.forEach(s=>{if(s.grp!==g){g=s.grp;nav.appendChild(el('div',{class:'grp'},g));}const a=el('a',{href:'#'+s.id},`${md(s.title)}<small>${md(s.tr)}</small>`);nav.appendChild(a);});}
