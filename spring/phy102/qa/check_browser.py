@@ -44,7 +44,8 @@ with sync_playwright() as p:
                     width: document.documentElement.clientWidth,
                     scroll: document.documentElement.scrollWidth,
                     ids: [...document.querySelectorAll('[id]')].map(e=>e.id),
-                    figures: document.querySelectorAll('.worked-example svg').length,
+                    figures: document.querySelectorAll('.worked-example figure svg[role="img"]').length,
+                    figureCounts: [...document.querySelectorAll('.worked-example')].map(e=>e.querySelectorAll('figure svg[role="img"]').length),
                     katexErrors: document.querySelectorAll('.katex-error').length,
                     links: [...document.querySelectorAll('a[href], script[src], iframe[src], link[href], img[src]')].map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(Boolean),
                     canvases: document.querySelectorAll('canvas').length
@@ -54,8 +55,8 @@ with sync_playwright() as p:
                 dup=[k for k,v in Counter(metrics["ids"]).items() if v>1]
                 if dup: fail(rel,width,"duplicate IDs",dup)
                 if metrics["katexErrors"]: fail(rel,width,"KaTeX error count",metrics["katexErrors"])
-                if re.fullmatch(r"w\d+/index.html",rel) and metrics["figures"]!=3:
-                    fail(rel,width,"worked example figure count",metrics["figures"])
+                if re.fullmatch(r"w\d+/index.html",rel) and metrics["figureCounts"] != [1,1,1]:
+                    fail(rel,width,"worked example figure count",metrics["figureCounts"])
                 if width==1440:
                     for href in metrics["links"]:
                         target=urlsplit(urljoin(page.url,href))
