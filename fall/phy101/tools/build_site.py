@@ -1245,7 +1245,7 @@ def root_index(calendar, built):
       <span class="wk-t">Notebooks and downloads</span>
       <span class="wk-s">Every week's notebook, plus the course reference material.</span></a></li>
     <li class="wk-card"><a href="sims/tour-9-14.html"><span class="wk-n">Review</span>
-      <span class="wk-t">Chapters 9&ndash;14 in one week</span>
+      <span class="wk-t">Chapters 9, 10, 11 and 14 in one week</span>
       <span class="wk-s">Rotation, torque, equilibrium, elasticity and oscillations: a map and five linked simulations. Works offline.</span></a></li>
   </ul>
 </main>
