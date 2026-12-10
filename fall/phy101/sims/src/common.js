@@ -6,7 +6,7 @@ const T=(en,tr)=>LANG==='tr'&&tr?tr:en;
 
 /* ---- typeset maths with the embedded KaTeX ---- */
 const KC=new Map();
-function K(tex){let h=KC.get(tex);if(h===undefined){try{h=katex.renderToString(tex,{throwOnError:false,strict:'ignore',output:'html'});}catch(e){h=tex;}if(KC.size>5000)KC.clear();KC.set(tex,h);}return h;}
+function K(tex){let h=KC.get(tex);if(h===undefined){try{h=katex.renderToString(tex,{throwOnError:false,strict:'ignore',output:'htmlAndMathml'}) /* MathML for screen readers */;}catch(e){h=tex;}if(KC.size>5000)KC.clear();KC.set(tex,h);}return h;}
 /* text with $…$ pieces → HTML */
 const md=s=>String(s).replace(/\$([^$]+)\$/g,(m,t)=>K(t)).replace(/\{,\}/g,','); /* a number left outside $…$ keeps a plain comma */
 /* Turkish numbers: decimal comma, thousands point (TeX needs {,} for a comma without a space) */

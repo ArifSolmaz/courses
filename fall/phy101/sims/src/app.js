@@ -16,12 +16,14 @@ if(!errShown){errShown=true;const b=el('div',{class:'simerr'},T('This simulation
 window.addEventListener('hashchange',()=>open(location.hash.slice(1)));
 window.addEventListener('resize',()=>document.querySelectorAll('canvas').forEach(c=>c.fit&&c.fit()));
 function setLang(l){LANG=l;document.documentElement.lang=l;document.querySelectorAll('[data-tr]').forEach(e=>{if(!e.dataset.en)e.dataset.en=e.innerHTML;e.innerHTML=l==='tr'?e.dataset.tr:e.dataset.en;});buildNav();pb();$('#bEN').classList.toggle('on',l==='en');$('#bTR').classList.toggle('on',l==='tr');
+ const st=cur&&cur.save?cur.save():null; /* the experiment's own state (time, phase, exact positions, sandbag ...) */
  const keep={r:[...document.querySelectorAll('main input[type=range]')].map(x=>x.value),s:[...document.querySelectorAll('main select')].map(x=>x.value),b:[...document.querySelectorAll('main .btns.radio')].map(g=>[...g.children].findIndex(x=>x.classList.contains('on')))};
  open(location.hash.slice(1));
  /* put the sliders, menus and choices back; a running animation restarts from these settings */
  document.querySelectorAll('main select').forEach((x,i)=>{if(keep.s[i]!==undefined&&x.value!==keep.s[i]){x.value=keep.s[i];x.dispatchEvent(new Event('change'));}});
  document.querySelectorAll('main .btns.radio').forEach((g,i)=>{const k=keep.b[i];if(k>0&&g.children[k])g.children[k].click();});
- document.querySelectorAll('main input[type=range]').forEach((x,i)=>{if(keep.r[i]!==undefined&&x.value!==keep.r[i]){x.value=keep.r[i];x.dispatchEvent(new Event('input'));}});}
+ document.querySelectorAll('main input[type=range]').forEach((x,i)=>{if(keep.r[i]!==undefined&&x.value!==keep.r[i]){x.value=keep.r[i];x.dispatchEvent(new Event('input'));}});
+ if(st&&cur&&cur.load)cur.load(st);}
 /* one pause button for every simulation on the page: time stops, sliders and readouts still work */
 const bP=el('button',{id:'bPause'});const pb=()=>{bP.innerHTML=paused?T('▶ Play','▶ Oynat'):T('⏸ Pause','⏸ Duraklat');bP.classList.toggle('on',paused);};bP.onclick=()=>{paused=!paused;pb();};pb();$('.lang').prepend(bP);
 $('#bEN').onclick=()=>setLang('en');$('#bTR').onclick=()=>setLang('tr');
