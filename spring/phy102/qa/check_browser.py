@@ -16,7 +16,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(ROOT)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}/spring/phy102/"
-pages = ["index.html", "sims/index.html"] + [f"w{i}/index.html" for i in range(1,15)]
+current = ["index.html", "syllabus.html", "print.html", "sims/index.html",
+           "supplementary/index.html", "exam-prep/index.html",
+           "exam-prep/midterm.html", "exam-prep/final.html"] + [f"week-{i:02d}/index.html" for i in range(1,15)]
+legacy = [f"w{i}/index.html" for i in range(1,15)]
+pages = current + legacy
 sims = sorted(p for p in (COURSE / "sims").glob("*.html") if p.name != "index.html")
 assert len(sims) == 33, f"Expected 33 simulators, found {len(sims)}"
 pages += ["sims/" + p.name for p in sims]
@@ -47,6 +51,8 @@ with sync_playwright() as p:
                     figures: document.querySelectorAll('.worked-example figure svg[role="img"]').length,
                     figureCounts: [...document.querySelectorAll('.worked-example')].map(e=>e.querySelectorAll('figure svg[role="img"]').length),
                     katexErrors: document.querySelectorAll('.katex-error').length,
+                    katexCount: document.querySelectorAll('.katex').length,
+                    expectsMath: !!document.querySelector('script[src*="auto-render"]') && document.body.innerText.includes("$"),
                     links: [...document.querySelectorAll('a[href], script[src], iframe[src], link[href], img[src]')].map(e=>e.getAttribute('href')||e.getAttribute('src')).filter(Boolean),
                     canvases: document.querySelectorAll('canvas').length
                 })""")
@@ -55,6 +61,10 @@ with sync_playwright() as p:
                 dup=[k for k,v in Counter(metrics["ids"]).items() if v>1]
                 if dup: fail(rel,width,"duplicate IDs",dup)
                 if metrics["katexErrors"]: fail(rel,width,"KaTeX error count",metrics["katexErrors"])
+                if rel.startswith("week-") and any(x!=1 for x in metrics["figureCounts"]):
+                    fail(rel,width,"canonical worked example missing/duplicate diagram",metrics["figureCounts"])
+                if rel in current and metrics["expectsMath"] and not metrics["katexCount"]:
+                    fail(rel,width,"math not rendered","KaTeX produced zero elements")
                 if re.fullmatch(r"w\d+/index.html",rel) and metrics["figureCounts"] != [1,1,1]:
                     fail(rel,width,"worked example figure count",metrics["figureCounts"])
                 if width==1440:
@@ -95,6 +105,27 @@ with sync_playwright() as p:
                         button=page.locator(selector)
                         if button.count() and button.is_visible(): button.click()
                     page.wait_for_timeout(150)
+                if width==1440 and rel in current:
+                    theme=page.locator("[data-theme-toggle]").first
+                    if theme.count() and theme.is_visible():
+                        theme.click()
+                        if page.locator("html").get_attribute("data-theme")!="dark":
+                            fail(rel,width,"theme toggle","dark theme not applied")
+                        theme.click()
+                    if rel.startswith("week-"):
+                        examples=page.locator(".worked-example")
+                        for i in range(examples.count()):
+                            examples.nth(i).screenshot(path=str(OUT/f"example-{rel.split('/')[0]}-{i+1}.png"),timeout=30000)
+                    if rel=="week-08/index.html":
+                        page.locator("#sec-meters").screenshot(path=str(OUT/"meters-desktop.png"),timeout=30000)
+                    if rel=="print.html":
+                        page.emulate_media(media="print")
+                        packet=page.pdf(path=str(OUT/"current-print-packet.pdf"),format="A4",print_background=True)
+                        if not packet.startswith(b"%PDF") or len(packet)<10000:
+                            fail(rel,width,"print packet","PDF empty or invalid")
+                        page.emulate_media(media="screen")
+                if width==390 and rel=="week-08/index.html":
+                    page.locator("#sec-meters").screenshot(path=str(OUT/"meters-mobile.png"),timeout=30000)
                 if rel.startswith("sims/") and rel!="sims/index.html" and metrics["canvases"]==0:
                     fail(rel,width,"missing canvas","No canvas found")
                 records.append(dict(page=rel,viewport=width,**{k:metrics[k] for k in ('width','scroll','figures','canvases')}))
