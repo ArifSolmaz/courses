@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 13: Alternating Current Circuits — PHY102</title>
+  <meta name="description" content="Sinusoidal AC, RMS, reactance, impedance, phase, series RLC resonance and power factor.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 13</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero"><p class="eyebrow">Teaching Week 13 · Young &amp; Freedman Ch. 31</p><h1>Alternating Current Circuits</h1><p class="lede">Sinusoidal AC, RMS, reactance, impedance, phase, series RLC resonance and power factor.</p><div class="meta-row"><span class="chip chip-accent">Study time: ~3 hours</span><a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Teaching_Week_13.ipynb" target="_blank" rel="noopener">Open Week 13 Colab</a></div></header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives"><span class="box-label">Learning objective · LO11</span><p>Sinusoidal AC, RMS, reactance, impedance, phase, series RLC resonance and power factor.</p><p>Configuration → Law → Equation → Prediction → Verify.</p></div><section id="sec-ac">
+      <h2>Driven AC RLC Circuits, Resonance &amp; Power Factor</h2>
+      <p>In sinusoidal steady state, drive an ideal series RLC circuit with positive total resistance $R$ and a sinusoidal voltage $v(t) = V_0 \sin(\omega t)$ ($\omega = 2\pi f$, RMS value $V_{\text{rms}} = V_0/\sqrt{2}$). Because the inductor voltage leads current by $90^\circ$ ($X_L = \omega L$) and the capacitor voltage lags current by $90^\circ$ ($X_C = \frac{1}{\omega C}$), their phasors oppose directly, yielding total <strong>impedance</strong> $Z$ and <strong>phase angle</strong> $\phi$ (voltage relative to current):</p>
+      <div class="key-eq">
+        <div class="key-eq-head">AC Impedance, Resonance, Quality Factor &amp; Average Power</div>
+        <div class="key-eq-body">$$Z = \sqrt{R^2 + (X_L - X_C)^2}, \qquad \tan\phi = \frac{X_L - X_C}{R}, \qquad f_0 = \frac{1}{2\pi\sqrt{LC}}, \qquad Q = \frac{\omega_0 L}{R} = \frac{f_0}{\Delta f}$$
+        $$I_{\text{rms}} = \frac{V_{\text{rms}}}{Z}, \qquad P_{\text{avg}} = I_{\text{rms}} V_{\text{rms}}\cos\phi = I_{\text{rms}}^2 R$$</div>
+      </div>
+      <ul>
+        <li><strong>Resonance ($f = f_0$, $X_L = X_C$):</strong> Impedance drops to its minimum $Z = R$, current peaks at $I_{\max} = V/R$, $\phi = 0$, and the <strong>power factor</strong> $\cos\phi = R/Z = 1$ (100% real power transfer). Note that $V_L$ and $V_C$ can individually exceed $V_0$ by a factor of $Q$ (voltage magnification!), while cancelling each other in the loop sum.</li>
+        <li><strong>Power factor correction:</strong> Industrial AC induction motors are inductive ($X_L &gt; 0$, $\cos\phi &lt; 1$), drawing extra reactive current that heats supply cables without doing mechanical work. Adding shunt power-factor capacitors cancels $X_L$, bringing $\cos\phi$ close to $1$.</li>
+      </ul>
+    </section><section id="sec-examples">
+      <h2>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 13.1</span>
+          <h3>Driven 60 Hz AC Series RLC Circuit &amp; Power Factor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A $120\ \mathrm{V}_{\text{rms}}$, $60.0\ \mathrm{Hz}$ AC source drives a series RLC load with $R = 30.0\ \Omega$, $L = 0.150\ \mathrm{H}$, and $C = 100\ \mu\mathrm{F}$. Compute $X_L$, $X_C$, impedance $Z$, $I_{\text{rms}}$, phase angle $\phi$, power factor $\cos\phi$, and average power $P_{\text{avg}}$.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewbox="0 0 520 230" role="img" aria-label="Sinusoidal series RLC load; all elements carry the same current." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><path d="M65 65H115M195 65H245M325 65H430V99M430 161V190H65V149M65 107V65" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M115 65L123 70L131 60L139 70L147 60L155 70L163 60L171 70L179 60L187 70L195 65" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M245 65q8 -18 16 0 q8 -18 16 0 q8 -18 16 0 q8 -18 16 0 q8 -18 16 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M430 99V125M412 125H448M412 135H448M430 135V161" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="65" cy="128" r="21" stroke="currentColor" stroke-width="2" fill="none"></circle><path d="M50 128q7 -14 15 0t15 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><text x="155" y="44" text-anchor="middle" font-size="15" fill="currentColor">30.0 Ω</text><text x="285" y="44" text-anchor="middle" font-size="15" fill="currentColor">0.150 H</text><text x="405" y="135" text-anchor="end" font-size="15" fill="currentColor">100 µF</text><text x="65" y="165" text-anchor="middle" font-size="13" fill="currentColor">AC</text><text x="255" y="213" text-anchor="middle" font-size="15" fill="currentColor">Source: 120 V rms, 60.0 Hz</text></svg><figcaption style="font-size:.9em">Figure 10.3. Sinusoidal series RLC load; all elements carry the same current.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> $\omega = 2\pi(60.0) = 377.0\ \mathrm{rad/s}$; $X_L = \omega L$, $X_C = 1/(\omega C)$, $Z = \sqrt{R^2 + (X_L - X_C)^2}$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$X_L = (377.0)(0.150) = 56.55\ \Omega, \qquad X_C = \frac{1}{(377.0)(100 \times 10^{-6})} = 26.53\ \Omega$$
+            $$X_L - X_C = +30.02\ \Omega \implies Z = \sqrt{30.0^2 + 30.02^2} = 42.4\ \Omega$$
+            $$I_{\text{rms}} = \frac{120\ \mathrm{V}}{42.44\ \Omega} = 2.83\ \mathrm{A}, \qquad \phi = \arctan\!\left(\frac{30.02}{30.0}\right) = +45.0^\circ\text{ (voltage leads current)}$$
+            $$\cos\phi = \frac{R}{Z} = 0.707, \qquad P_{\text{avg}} = I_{\text{rms}} V_{\text{rms}}\cos\phi = (2.828)(120)(0.707) = 240\ \mathrm{W}$$</p>
+            <p><strong>3. Verify.</strong> Check $I_{\text{rms}}^2 R = (2.828)^2(30.0) = 240\ \mathrm{W}$—identical! Only the resistor dissipates average power. Ideal inductors and capacitors alternately store and return energy; their net energy transfer over a full steady-state cycle is zero.</p>
+          </details>
+        </div>
+      </section>
+    </section><section id="sec-labs"><h2>Interactive practice</h2><p><a class="link-pill" href="../sims/rlc-resonance.html">Rlc Resonance</a></p><p>Predict the result before changing a parameter. Check units and limiting cases.</p></section><section id="sec-exercises">
+      <h2>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 13 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.1: Tuning an RLC Bandpass Filter</h3></div>
+          <p>Design an ideal unloaded series RLC bandpass filter with output across the total resistance, centered at $f_0 = 1.00\ \mathrm{kHz}$ with quality factor $Q = 5.0$ using an $L = 10.0\ \mathrm{mH}$ inductor. Find $C$, $R$, and the $-3\ \mathrm{dB}$ bandwidth $\Delta f$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$C = \frac{1}{(2\pi f_0)^2 L} = \frac{1}{(6283)^2(0.010)} = 2.53\ \mu\mathrm{F}, \qquad R = \frac{\omega_0 L}{Q} = \frac{62.83}{5.0} = 12.6\ \Omega, \qquad \Delta f = \frac{1000}{5.0} = 200\ \mathrm{Hz}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.2: Voltage Magnification at Resonance</h3></div>
+          <p>A series RLC circuit with $Q = 10$ is driven at its resonant frequency $f_0$ by a $12.0\ \mathrm{V}_{\text{rms}}$ source. Find the RMS voltages across $R$, $L$, and $C$ at resonance, and explain why they do not violate KVL.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>At resonance, $I_{\text{rms}} = V_{\text{rms}}/R$, so $V_R = 12.0\ \mathrm{V}_{\text{rms}}$, while $V_L = I_{\text{rms}}\omega_0 L = Q V_{\text{rms}} = 120\ \mathrm{V}_{\text{rms}}$ and $V_C = Q V_{\text{rms}} = 120\ \mathrm{V}_{\text{rms}}$. Because $v_L(t)$ and $v_C(t)$ are $180^\circ$ out of phase, $v_L(t) + v_C(t) = 0$ at every instant, satisfying KVL identically.</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 13.3: Power Factor Correction for an AC Motor</h3></div>
+          <p>An AC motor modeled as $R = 20\ \Omega$ in series with $X_L = 15\ \Omega$ operates at $f = 50\ \mathrm{Hz}$. In this fixed-frequency linear equivalent circuit, what series capacitor $C$ cancels $X_L$ to raise the power factor to $1.00$? This is a calculation, not a motor compensation installation recommendation.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Set $X_C = X_L = 15\ \Omega \implies C = \frac{1}{2\pi(50)(15)} = 212\ \mu\mathrm{F}$.</p></details>
+        </article>
+
+        </section>
+    </section><section><h2>Self-check</h2><p>Complete the targeted numerical exercises in <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Teaching_Week_13.ipynb">this week’s Colab notebook</a>; verify the answer with its calculation and units.</p></section><p><a href="../w10/">Full original topic lesson, additional plots and problems (prior sequence)</a></p><nav class="week-nav" aria-label="Week navigation"><a href="../week-12/">← Week 12: Inductance and Inductors</a><a href="../">Course home</a><a href="../week-14/">Week 14: Maxwell's Equations and Electromagnetic Waves →</a></nav></main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 13 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>

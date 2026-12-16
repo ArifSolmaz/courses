@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 07: Electromotive Force and Electrical Power — PHY102</title>
+  <meta name="description" content="Real EMF, terminal voltage, electrical energy and power, voltage dividers, loading.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 07</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero"><p class="eyebrow">Teaching Week 07 · Young &amp; Freedman Ch. 25</p><h1>Electromotive Force and Electrical Power</h1><p class="lede">Real EMF, terminal voltage, electrical energy and power, voltage dividers, loading.</p><div class="meta-row"><span class="chip chip-accent">Study time: ~3 hours</span><a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Teaching_Week_07.ipynb" target="_blank" rel="noopener">Open Week 07 Colab</a></div></header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives"><span class="box-label">Learning objective · LO5</span><p>Real EMF, terminal voltage, electrical energy and power, voltage dividers, loading.</p><p>Configuration → Law → Equation → Prediction → Verify.</p></div><section id="sec-emf">
+      <h2>Real EMF, Internal Resistance &amp; Voltage Dividers</h2>
+      <p>A simplified steady-state model of a battery or DC power supply treats it as an ideal electromotive force $\mathcal{E}$ in series with an <strong>internal resistance</strong> $r$. Assume constant EMF and internal resistance over the operating range. When the supply delivers current $I$ to an external resistive load $R$, and for a separate unloaded voltage divider:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Terminal Voltage &amp; Unloaded Voltage Divider</div>
+        <div class="key-eq-body">$$I = \frac{\mathcal{E}}{R + r}, \qquad V_{\text{term}} = \mathcal{E} - I r, \qquad V_{\text{out}} = V_{\text{in}}\frac{R_2}{R_1 + R_2}$$</div>
+      </div>
+      <ul>
+        <li>At open circuit ($I = 0$): $V_{\text{term}} = \mathcal{E}$.</li>
+        <li>During heavy current draw (such as a stalled DC motor), the $Ir$ drop sags $V_{\text{term}}$ and can brown out microcontrollers sharing the same battery pack!</li>
+        <li><strong>Maximum power transfer:</strong> The load power $P_L = I^2 R = \mathcal{E}^2 R / (R + r)^2$ peaks when $R = r$, yielding $P_{\max} = \mathcal{E}^2 / (4r)$ at $50\%$ efficiency. Power systems run with $R \gg r$ for high efficiency ($\eta = R/(R+r)$), while signal/RF stages match $R = r$ for maximum power transfer.</li>
+        <li><strong>Loading a voltage divider:</strong> Connecting a load $R_L$ across $R_2$ puts $R_2$ in parallel with $R_L$ ($R_{2\parallel L} &lt; R_2$), pulling $V_{\text{out}}$ down unless $R_L \gg R_2$.</li>
+      </ul>
+
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example · Strain-gauge Wheatstone bridge &amp; motor stall</span>
+        <p>A metal-foil strain gauge bonded to a robot arm changes resistance by only $\Delta R / R \sim 0.1\text{--}1\%$ under load. Placing it inside a <strong>Wheatstone bridge</strong> (two parallel voltage dividers compared differentially) cancels the large baseline voltage so a small $\Delta R$ produces a small differential voltage that is approximately proportional to strain in the linear operating range, subject to calibration and temperature compensation. Meanwhile, sizing battery wiring for a DC motor requires checking both continuous current ($I^2 R$ heating) and steady stalled-motor current in a simplified DC resistance model ($I_{\text{stall}} = \mathcal{E}/(r + R_{\text{armature}})$), neglecting driver and wiring resistance.</p>
+      </div>
+    </section><section id="sec-power"><h2>Electrical Energy and Power</h2><p>Power is energy transferred per unit time: $P=IV$. For an ohmic resistor, $P=I^2R=V^2/R$. A discharging source delivers $\mathcal E I$, with $I^2r$ lost internally and $I^2R$ delivered to its load. For constant power, energy $W=Pt$.</p><p>Example: 12 V EMF, 0.5 Ω internal resistance, and 5.5 Ω load give 2 A, 11 V terminal voltage, 22 W delivered to the load and 2 W internal heating. Power balance: 24 W = 22 W + 2 W.</p></section><section id="sec-examples">
+      <h2>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.1</span>
+          <h3>Battery Pack with Internal Resistance Driving a Motor Load</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A $24.0\ \mathrm{V}$ robot battery pack has internal resistance $r = 0.40\ \Omega$ and drives an effective resistive load $R = 5.60\ \Omega$. Find (a) the current $I$ and terminal voltage $V_{\text{term}}$, (b) the power delivered to the load, power lost inside the battery, and electrical efficiency, and (c) the theoretical short-circuit current and maximum resistive-load power predicted by this constant-resistance model. Do not short-circuit a real battery.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewbox="0 0 520 230" role="img" aria-label="Battery and effective resistive load in a single series loop." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><path d="M75 50H150M245 50H420V92M420 162V190H75V145M75 95V50" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M75 95V115M59 115H91M66 125H84M75 125V145" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><text x="52" y="115" text-anchor="middle" font-size="13" fill="currentColor">+</text><text x="52" y="132" text-anchor="middle" font-size="13" fill="currentColor">−</text><path d="M150 50L159.5 55L169 45L178.5 55L188 45L197.5 55L207 45L216.5 55L226 45L235.5 55L245 50" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M420 92L415 99L425 106L415 113L425 120L415 127L425 134L415 141L425 148L415 155L420 162" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><text x="197" y="30" text-anchor="middle" font-size="15" fill="currentColor">r = 0.40 Ω</text><text x="393" y="126" text-anchor="end" font-size="15" fill="currentColor">R = 5.60 Ω</text><text x="43" y="122" text-anchor="middle" font-size="15" fill="currentColor">24 V</text><path d="M280 50L350 50M342.9040406177657 53.69423340433186L350 50L342.9040406177657 46.30576659566814" stroke="#2563eb" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><text x="315" y="38" text-anchor="middle" font-size="15" fill="currentColor">I</text></svg><figcaption style="font-size:.9em">Figure 5.1. Battery and effective resistive load in a single series loop.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Single loop: $\mathcal{E} = 24.0\ \mathrm{V}$ in series with $r = 0.40\ \Omega$ and external load $R = 5.60\ \Omega$.</p>
+            <p><strong>2. Law.</strong> KVL ($\mathcal{E} - Ir - IR = 0$), $V_{\text{term}} = \mathcal{E} - Ir$, and $P = I^2 R$.</p>
+            <p><strong>3. Symbolic equations &amp; limiting check.</strong> $I = \mathcal{E}/(R + r)$, $V_{\text{term}} = \mathcal{E}\frac{R}{R+r}$, $\eta = P_L/P_{\text{tot}} = \frac{R}{R+r}$, $I_{\text{short}} = \mathcal{E}/r$, $P_{\max} = \mathcal{E}^2/(4r)$. For fixed $R&gt;0$, as $r \to 0$, $V_{\text{term}} \to \mathcal{E}$ and $\eta \to 100\%$.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$I = \frac{24.0\ \mathrm{V}}{5.60 + 0.40\ \Omega} = 4.00\ \mathrm{A}, \qquad V_{\text{term}} = 24.0 - (4.00)(0.40) = 22.4\ \mathrm{V}$$
+            $$P_L = I^2 R = (4.00)^2(5.60) = 89.6\ \mathrm{W}, \qquad P_{\text{int}} = I^2 r = (4.00)^2(0.40) = 6.40\ \mathrm{W}$$
+            $$\eta = \frac{89.6}{89.6 + 6.40} = 93.3\%, \qquad I_{\text{short}} = \frac{24.0}{0.40} = 60.0\ \mathrm{A}, \qquad P_{\max} = \frac{(24.0)^2}{4(0.40)} = 360\ \mathrm{W}$$</p>
+            <p><strong>5. Verify.</strong> Total source power is $\mathcal{E} I = (24.0)(4.00) = 96.0\ \mathrm{W}$, which matches $P_L + P_{\text{int}} = 89.6 + 6.40 = 96.0\ \mathrm{W}$ exactly. Also $V_{\text{term}} = IR = (4.00)(5.60) = 22.4\ \mathrm{V}$.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 7.2</span>
+          <h3>Thermistor Voltage Divider &amp; ADC Loading Error</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A temperature sensor circuit places a fixed resistor $R_1 = 10.0\ \mathrm{k\Omega}$ in series with an NTC thermistor $R_2 = 15.0\ \mathrm{k\Omega}$ across $V_{\text{in}} = 5.00\ \mathrm{V}$. Find $V_{\text{out}}$ across the thermistor when (a) unloaded, and (b) connected to a microcontroller ADC represented by a simplified static input resistance $R_L = 100\ \mathrm{k\Omega}$.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewbox="0 0 520 230" role="img" aria-label="Loaded voltage divider; remove RL for the unloaded case." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><path d="M75 43H235V65M235 115V131M235 181V198H75V146M75 96V43M235 131H410V144M410 184V198H235" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M75 96V116M59 116H91M66 126H84M75 126V146" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><text x="52" y="116" text-anchor="middle" font-size="13" fill="currentColor">+</text><text x="52" y="133" text-anchor="middle" font-size="13" fill="currentColor">−</text><path d="M235 65L230 70L240 75L230 80L240 85L230 90L240 95L230 100L240 105L230 110L235 115" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M235 146L230 149.5L240 153L230 156.5L240 160L230 163.5L240 167L230 170.5L240 174L230 177.5L235 181" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M235 131V146" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><path d="M410 144L405 148L415 152L405 156L415 160L405 164L415 168L405 172L415 176L405 180L410 184" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="235" cy="131" r="4" stroke="#2563eb" stroke-width="2" fill="#2563eb"></circle><text x="255" y="92" text-anchor="start" font-size="15" fill="currentColor">R₁ = 10 kΩ</text><text x="255" y="166" text-anchor="start" font-size="15" fill="currentColor">R₂ = 15 kΩ</text><text x="425" y="166" text-anchor="start" font-size="13" fill="currentColor">100 kΩ</text><text x="35" y="125" text-anchor="middle" font-size="15" fill="currentColor">5 V</text><text x="300" y="122" text-anchor="middle" font-size="15" fill="#2563eb">Vout</text></svg><figcaption style="font-size:.9em">Figure 5.3. Loaded voltage divider; remove RL for the unloaded case.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration.</strong> Voltage divider with $R_L$ in parallel with $R_2$ in part (b).</p>
+            <p><strong>2. Law.</strong> Series/parallel resistance and voltage divider formula.</p>
+            <p><strong>3. Symbolic equation &amp; limiting check.</strong> $R_{\text{eff}} = \frac{R_2 R_L}{R_2 + R_L}$ and $V_{\text{out}} = V_{\text{in}}\frac{R_{\text{eff}}}{R_1 + R_{\text{eff}}}$. As $R_L \to \infty$, $R_{\text{eff}} \to R_2$ and the unloaded formula is recovered.</p>
+            <p><strong>4. Prediction with SI units.</strong></p>
+            <p>$$V_{\text{unloaded}} = 5.00\ \mathrm{V}\left(\frac{15.0}{10.0 + 15.0}\right) = 3.00\ \mathrm{V}$$
+            $$R_{\text{eff}} = \frac{(15.0)(100)}{115} = 13.04\ \mathrm{k\Omega}, \qquad V_{\text{loaded}} = 5.00\ \mathrm{V}\left(\frac{13.04}{10.0 + 13.04}\right) = 2.83\ \mathrm{V}$$</p>
+            <p><strong>5. Verify.</strong> The static load reduces the reading by approximately $0.170\ \mathrm{V}$ (5.66% relative to the unloaded value). Real sampled ADCs also have acquisition-time, input-capacitance and settling constraints; select a compatible buffer or acquisition configuration using the ADC specifications, and calibrate residual errors.</p>
+          </details>
+        </div>
+      </section>
+    </section><section id="sec-labs"><h2>Interactive practice</h2><p><a class="link-pill" href="../sims/battery-internal-r.html">Battery Internal R</a></p><p><a class="link-pill" href="../sims/sensor-voltage-divider.html">Sensor Voltage Divider</a></p><p>Predict the result before changing a parameter. Check units and limiting cases.</p></section><section id="sec-exercises">
+      <h2>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 07 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head">
+            <span class="level-badge level-standard">Standard</span>
+            <h3 class="exercise-title">Exercise 7.1: Determining Battery EMF and Internal Resistance</h3>
+          </div>
+          <p>A battery's terminal voltage reads $12.2\ \mathrm{V}$ when supplying $2.0\ \mathrm{A}$ and drops to $11.0\ \mathrm{V}$ when supplying $8.0\ \mathrm{A}$. Find its EMF $\mathcal{E}$ and internal resistance $r$.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Subtracting $V_1 = \mathcal{E} - I_1 r$ and $V_2 = \mathcal{E} - I_2 r$ eliminates $\mathcal{E}$:</p>
+            <p>$$r = \frac{V_1 - V_2}{I_2 - I_1} = \frac{12.2 - 11.0}{8.0 - 2.0} = 0.20\ \Omega, \qquad \mathcal{E} = 12.2 + (2.0)(0.20) = 12.6\ \mathrm{V}$$</p>
+          </details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head">
+            <span class="level-badge level-challenge">Challenge</span>
+            <h3 class="exercise-title">Exercise 7.2: Proof of Maximum Power Transfer</h3>
+          </div>
+          <p>For a source with nonzero constant EMF $\mathcal{E}$ and constant internal resistance $r&gt;0$ connected to a variable load $R$, prove by calculus ($dP_L/dR = 0$) that load power $P_L(R) = \mathcal{E}^2 R/(R+r)^2$ reaches its maximum at $R = r$, and compute the efficiency at that operating point.</p>
+          <details class="solution-toggle">
+            <summary>Show solution</summary>
+            <p>Differentiating with respect to $R$ by the quotient rule:</p>
+            <p>$$\frac{dP_L}{dR} = \mathcal{E}^2\frac{(R + r)^2 - 2R(R + r)}{(R + r)^4} = \mathcal{E}^2\frac{r - R}{(R + r)^3} = 0 \implies R = r$$</p>
+            <p>For $R &lt; r$, the derivative is positive; for $R &gt; r$, negative—confirming a global maximum $P_{\max} = \mathcal{E}^2/(4r)$. At $R = r$, half the power goes to $R$ and half heats $r$, so efficiency is $\eta = r/(r+r) = 50\%$. Maximum power transfer is not maximum efficiency or a recommended battery operating point.</p>
+          </details>
+        </article>
+
+        </section>
+    </section><section><h2>Self-check</h2><p>Complete the targeted numerical exercises in <a href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Teaching_Week_07.ipynb">this week’s Colab notebook</a>; verify the answer with its calculation and units.</p></section><p><a href="../w5/">Full original topic lesson, additional plots and problems (prior sequence)</a></p><nav class="week-nav" aria-label="Week navigation"><a href="../week-06/">← Week 06: Electric Current and Resistance</a><a href="../">Course home</a><a href="../week-08/">Week 08: Direct Current Circuits →</a></nav></main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 07 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>
