@@ -1,0 +1,311 @@
+// Generic per-week contact-sheet walkthrough generator (Rule 6).
+// Captures screenshots into <privateDir>/wN/walkthrough_shots/ and writes
+// <privateDir>/wN/walkthrough.html showing:
+//   - Every student page (desktop 1280px + mobile 360px lesson)
+//   - Every animation (start, middle, end, plus each mode)
+//   - Every game level (BOTH a loss and a win)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const REPO_ROOT = path.resolve(".");
+const DSA_ROOT = path.join(REPO_ROOT, "spring/dsa");
+
+function resolvePrivateDir() {
+  if (process.env.DSA_PRIVATE_DIR) return process.env.DSA_PRIVATE_DIR;
+  const cfgPath = path.join(DSA_ROOT, ".private-config.json");
+  if (fs.existsSync(cfgPath)) {
+    const data = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    if (data.privateDir) return data.privateDir;
+  }
+  throw new Error("Could not resolve private directory from DSA_PRIVATE_DIR or .private-config.json");
+}
+
+function loadPlaywright() {
+  const candidates = [
+    process.env.PLAYWRIGHT_CORE_PATH,
+    path.join(REPO_ROOT, "node_modules/playwright-core"),
+    path.join(REPO_ROOT, ".github/aa-playwright/node_modules/playwright-core"),
+  ].filter(Boolean);
+  const req = createRequire(import.meta.url);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return req(c);
+  }
+  return req("playwright-core");
+}
+
+function parseWeek() {
+  const idx = process.argv.indexOf("--week");
+  if (idx !== -1 && process.argv[idx + 1]) return Number(process.argv[idx + 1]);
+  throw new Error("Pass --week N");
+}
+
+async function waitForVizStable(page) {
+  await page.waitForTimeout(380);
+}
+
+async function captureAnimStates(page, animEl, animKey, shotsDir, entries) {
+  await animEl.scrollIntoViewIfNeeded();
+  // Disable predict so stepping through start -> middle -> end is unobstructed
+  const predBtn = animEl.locator('button[aria-label="Toggle predict mode"]');
+  const pressed = await predBtn.getAttribute("aria-pressed");
+  if (pressed === "true") await predBtn.click();
+
+  const modeBtns = animEl.locator(".viz-modes button");
+  const modeCount = await modeBtns.count();
+  const modeLoops = modeCount > 0 ? modeCount : 1;
+
+  for (let m = 0; m < modeLoops; m++) {
+    let modeLabel = "default";
+    if (modeCount > 0) {
+      await modeBtns.nth(m).click();
+      modeLabel = (await modeBtns.nth(m).textContent()).trim().replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "");
+    }
+    await animEl.locator('button[aria-label="Reset animation"]').click();
+    await waitForVizStable(page);
+
+    const totalText = await animEl.locator(".viz-stat").first().textContent();
+    const match = totalText && totalText.match(/Step:\s*\d+\s*\/\s*(\d+)/);
+    const total = match ? Number(match[1]) : 1;
+
+    // Start (step 1)
+    if (m === 0) {
+      const fStart = `${animKey}__start.png`;
+      await animEl.screenshot({ path: path.join(shotsDir, fStart) });
+      entries.push({ group: `Animation: ${animKey}`, label: "Start (Step 1)", file: fStart });
+    } else {
+      const fMode = `${animKey}__mode_${modeLabel}.png`;
+      await animEl.screenshot({ path: path.join(shotsDir, fMode) });
+      entries.push({ group: `Animation: ${animKey}`, label: `Mode: ${modeLabel} (start)`, file: fMode });
+    }
+
+    if (m === 0) {
+      const midTarget = Math.max(1, Math.floor(total / 2));
+      for (let s = 1; s < midTarget; s++) {
+        await animEl.locator('button[aria-label="Step forward"]').click();
+      }
+      await waitForVizStable(page);
+      const fMid = `${animKey}__mid.png`;
+      await animEl.screenshot({ path: path.join(shotsDir, fMid) });
+      entries.push({ group: `Animation: ${animKey}`, label: `Middle (Step ${midTarget}/${total})`, file: fMid });
+
+      for (let s = midTarget; s < total; s++) {
+        await animEl.locator('button[aria-label="Step forward"]').click();
+      }
+      await waitForVizStable(page);
+      const fEnd = `${animKey}__end.png`;
+      await animEl.screenshot({ path: path.join(shotsDir, fEnd) });
+      entries.push({ group: `Animation: ${animKey}`, label: `End (Step ${total}/${total})`, file: fEnd });
+    }
+  }
+}
+
+async function captureW1Game(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  await game.locator('input[type="checkbox"]').check();
+
+  // Level 1 loss & win
+  await game.locator('[data-slot-btn="0"]').click();
+  await game.locator('[data-slot-btn="1"]').click();
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l1_loss.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 1 Loss", file: "game_l1_loss.png" });
+
+  await game.locator('[data-slot-btn="1"]').click();
+  await game.locator('[data-slot-btn="2"]').click();
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l1_win.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 1 Win", file: "game_l1_win.png" });
+
+  // Level 2 loss & win
+  await game.locator(".game-levels button").nth(1).click();
+  await game.locator('input[type="checkbox"]').check();
+  await game.locator('[data-slot-btn="0"]').click();
+  await game.locator('[data-slot-btn="3"]').click();
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l2_loss.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 2 Loss", file: "game_l2_loss.png" });
+
+  await game.getByRole("button", { name: "↺ Clear" }).click();
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3]]) {
+    await game.locator(`[data-slot-btn="${a}"]`).click();
+    await game.locator(`[data-slot-btn="${b}"]`).click();
+  }
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l2_win.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 2 Win", file: "game_l2_win.png" });
+
+  // Level 3 loss & win
+  await game.locator(".game-levels button").nth(2).click();
+  await game.locator('input[type="checkbox"]').check();
+  for (const [a, b] of [[0, 1], [1, 2]]) {
+    await game.locator(`[data-slot-btn="${a}"]`).click();
+    await game.locator(`[data-slot-btn="${b}"]`).click();
+  }
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 8000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l3_loss.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 3 Loss (reversed tray)", file: "game_l3_loss.png" });
+
+  await game.locator('[data-slot-btn="0"]').click();
+  await game.locator('[data-slot-btn="1"]').click();
+  await game.getByRole("button", { name: "▶ Play Program" }).click();
+  await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 10000 });
+  await game.screenshot({ path: path.join(shotsDir, "game_l3_win.png") });
+  entries.push({ group: "Game: Program the Gripper", label: "Level 3 Win (all 6 perms)", file: "game_l3_win.png" });
+}
+
+async function captureW2Game(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winPlan = {
+    1: [[0], [0], [0]],
+    2: [[0, 1], [0, 2], [0, 1]],
+    3: [[0, 1], [0, 2], [0, 1]],
+  };
+
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(150);
+
+    // Trigger genuine loss: leave all checkboxes unchecked (fails every round)
+    await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await page.waitForTimeout(380);
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Loss`, file: `game_l${lv}_loss.png` });
+
+    // Reset level cleanly and play all 3 rounds with exact winning choices
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(120);
+    for (let r = 0; r < 3; r++) {
+      for (const idx of winPlan[lv][r]) {
+        await game.locator(`input[data-routine-idx="${idx}"]`).check();
+      }
+      await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+      await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+      await page.waitForTimeout(380);
+      if (r < 2) {
+        await game.getByRole("button", { name: "Next Round →" }).click();
+        await page.waitForTimeout(120);
+      }
+    }
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_win.png`) });
+    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Win`, file: `game_l${lv}_win.png` });
+  }
+}
+
+const MARKER = "INSTRUCTOR" + "-ONLY";
+
+function buildContactHtml(weekNum, entries) {
+  const groups = [];
+  const byGroup = new Map();
+  for (const e of entries) {
+    if (!byGroup.has(e.group)) {
+      byGroup.set(e.group, []);
+      groups.push(e.group);
+    }
+    byGroup.get(e.group).push(e);
+  }
+  const sections = groups
+    .map((g) => {
+      const cards = byGroup
+        .get(g)
+        .map(
+          (item) =>
+            `<figure class="shot"><img src="walkthrough_shots/${item.file}" alt="${item.label}"><figcaption>${item.label}</figcaption></figure>`
+        )
+        .join("\n");
+      return `<section><h2>${g}</h2><div class="grid">${cards}</div></section>`;
+    })
+    .join("\n");
+
+  return `<!-- ${MARKER} -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Week ${weekNum} Full Contact-Sheet Walkthrough — DSA</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #f7f7f5; color: #111; }
+    h1 { margin-bottom: 0.25rem; }
+    h2 { margin-top: 1.75rem; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 1rem; margin-top: 0.75rem; }
+    .shot { background: #fff; border: 1px solid #d0d0c8; border-radius: 8px; padding: 0.6rem; margin: 0; }
+    .shot img { width: 100%; height: auto; border: 1px solid #eee; border-radius: 4px; display: block; }
+    .shot figcaption { margin-top: 0.45rem; font-size: 0.88rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <p><strong>${MARKER} · Automated Full Contact Sheet</strong></p>
+  <h1>Week ${weekNum} Walkthrough Contact Sheet (${entries.length} captures)</h1>
+  ${sections}
+</body>
+</html>`;
+}
+
+async function main() {
+  const weekNum = parseWeek();
+  const pw = loadPlaywright();
+  const privDir = resolvePrivateDir();
+  const wPrivDir = path.join(privDir, `w${weekNum}`);
+  const shotsDir = path.join(wPrivDir, "walkthrough_shots");
+  fs.rmSync(shotsDir, { recursive: true, force: true });
+  fs.mkdirSync(shotsDir, { recursive: true });
+
+  const browser = await pw.chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  const baseUrl = `file://${DSA_ROOT}/w${weekNum}/`;
+  const entries = [];
+
+  try {
+    // 1. All student pages at desktop 1280 + lesson mobile 360
+    const pages = ["index.html", "worksheet.html", "cheatsheet.html", "assignment.html"];
+    for (const rel of pages) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${baseUrl}${rel}`, { waitUntil: "load" });
+      await page.waitForTimeout(150);
+      const fname = `page_${rel.replace(".html", "")}_desktop.png`;
+      await page.screenshot({ path: path.join(shotsDir, fname) });
+      entries.push({ group: "Student Pages", label: `${rel} (1280×800)`, file: fname });
+    }
+
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto(`${baseUrl}index.html`, { waitUntil: "load" });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(shotsDir, "page_index_mobile360.png") });
+    entries.push({ group: "Student Pages", label: "index.html (360×780 phone)", file: "page_index_mobile360.png" });
+
+    // 2. Animations on wN/index.html at 1280 (unstick topbar so element captures are clean)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${baseUrl}index.html`, { waitUntil: "load" });
+    await page.addStyleTag({ content: ".topbar { position: static !important; }" });
+    await page.waitForTimeout(150);
+
+    const anims = page.locator("[data-anim]");
+    const animCount = await anims.count();
+    for (let i = 0; i < animCount; i++) {
+      const box = anims.nth(i);
+      const key = await box.getAttribute("data-anim");
+      await captureAnimStates(page, box, key, shotsDir, entries);
+    }
+
+    // 3. Game levels (loss + win)
+    const game = page.locator("[data-game]").first();
+    if (await game.count()) {
+      const gKey = await game.getAttribute("data-game");
+      if (gKey === "w1-gripper") await captureW1Game(page, game, shotsDir, entries);
+      else if (gKey === "w2-deadline") await captureW2Game(page, game, shotsDir, entries);
+    }
+
+    fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");
+    console.log(`Walkthrough written: ${path.join(wPrivDir, "walkthrough.html")} (${entries.length} screenshots)`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main();

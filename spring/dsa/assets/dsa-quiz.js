@@ -53,11 +53,15 @@
       host.className = "quiz-wrap";
 
       var head = el("div", "quiz-head");
-      head.appendChild(el("h3", "", "Practice Quiz (" + currentSet.length + " drawn from " + bank.length + "-question bank)"));
-      var redrawBtn = el("button", "btn btn-secondary", "↻ New 10-question set");
-      redrawBtn.type = "button";
-      redrawBtn.addEventListener("click", renderSet);
-      head.appendChild(redrawBtn);
+      head.appendChild(
+        el("h3", "", opts.title || ("Practice Quiz (" + currentSet.length + " drawn from " + bank.length + "-question bank)"))
+      );
+      if (!opts.hideRedraw) {
+        var redrawBtn = el("button", "btn btn-secondary", "↻ New 10-question set");
+        redrawBtn.type = "button";
+        redrawBtn.addEventListener("click", renderSet);
+        head.appendChild(redrawBtn);
+      }
       host.appendChild(head);
 
       var listEl = el("div", "");
@@ -227,7 +231,7 @@
           if (fn()) right++;
         });
         scoreEl.textContent = "Score: " + right + " / " + checkers.length;
-        if (global.DSACore) {
+        if (global.DSACore && opts.saveScore !== false) {
           global.DSACore.saveQuiz(weekNum, right, checkers.length);
         }
       });

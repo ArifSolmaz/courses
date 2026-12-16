@@ -109,7 +109,7 @@
           "Comparisons (== != < <= > >=) & and / or / not",
           "if / elif / else & print()",
           "list literals, indexing (a[i], a[-1]), len(), .append(), .copy()",
-          "for x in seq / range(), while, def / return"
+          "for x in seq / range(), while, def / return (and None when omitted)"
         ],
         cp1Links: [
           { week: 1, label: "CP1 W1: Variables & print()" },
@@ -120,23 +120,30 @@
           { week: 6, label: "CP1 W6: Lists & Aliasing" },
           { week: 9, label: "CP1 W9: Functions" }
         ],
-        animations: ["Memory & Aliasing Diagram (b = a vs b = a.copy())", "Loop & Accumulator Tracer", "Function Call Flow (copy vs. in-place)"],
+        animations: [
+          "Thermostat Branch Tracer (if/elif/else)",
+          "List Indexing, .append() & IndexError",
+          "range() Forms & while Loop Tracer",
+          "Accumulator Loop Tracer",
+          "Memory & Aliasing Diagram (b = a vs b = a.copy())",
+          "Function Call Flow (copy vs. in-place)"
+        ],
         games: ["Program the Gripper"]
       },
       {
         num: 2,
         slug: "w2",
         title: "Measuring Algorithms: Counting Steps and Big-O",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO2", "CLO7"],
         scenario: "A controller loop must finish in 1 ms as the number of sensors grows.",
         topics: ["Counting primitive operations", "Best vs. worst case", "Growth rates 1, log n, n, n log n, n², 2ⁿ", "Big-O simplification & timing"],
-        pythonNew: ["import (time, math)", "time.perf_counter()", "math.log2()", "Integer floor division //"],
+        pythonNew: ["import (time, math)", "time.perf_counter()", "math.log2()", "Integer floor division //, exponent **, round()"],
         cp1Links: [
           { week: 4, label: "CP1 W4: Nested Loops" },
           { week: 5, label: "CP1 W5: while Halving" }
         ],
-        animations: ["Growth-Rate Race", "Nested-Loop Dot Grid", "Best vs. Worst Case Scanner"],
+        animations: ["Best vs. Worst Case Scanner", "Loop Operation Dot Grid", "Growth-Rate Race vs. 1 ms Deadline"],
         games: ["Will It Finish?"]
       },
       {

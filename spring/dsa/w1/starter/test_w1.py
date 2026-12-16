@@ -29,7 +29,7 @@ def run_tests():
     raw = [18.0, 25.0, 42.0]
     clamped = s.clamp_readings_copy(raw, 20.0, 40.0)
     check("B2 clamped values", clamped, [20.0, 25.0, 40.0])
-    check("B2 input unchanged", raw, [18.0, 25.0, 42.0])
+    check("B2 input unchanged (with valid output)", [clamped, raw], [[20.0, 25.0, 40.0], [18.0, 25.0, 42.0]])
 
     # Part B.3: count_sudden_jumps
     check("B3 jumps mixed", s.count_sudden_jumps([20.0, 21.0, 25.0, 21.5], 2.5), 2)

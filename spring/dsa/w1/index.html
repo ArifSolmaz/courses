@@ -26,7 +26,7 @@
       <p class="lede">Mechatronics scenario: an extruder controller logs six temperature readings into a list. Before studying speed or advanced data structures, we restart Python from the ground up: variables and decisions, lists and indexing, loops, names vs. objects, and functions.</p>
       <div class="meta-row">
         <span class="chip chip-accent">Scenario: 6-sample temperature log</span>
-        <span class="chip">3 animated diagrams</span>
+        <span class="chip">6 animated diagrams</span>
         <span class="chip">Game: Program the Gripper</span>
         <span class="chip">3 coding checks + 24-question bank</span>
       </div>
@@ -55,7 +55,7 @@
         <li><strong>Values &amp; operators:</strong> <code>int</code>, <code>float</code>, <code>str</code>, <code>bool</code>, arithmetic <code>+ - * /</code>, comparisons <code>== != &lt; &lt;= &gt; &gt;=</code>, logic <code>and or not</code>, and <code>print()</code>.</li>
         <li><strong>Decisions &amp; loops:</strong> <code>if / elif / else</code>, <code>for item in seq:</code>, <code>for i in range(...):</code>, and <code>while</code>.</li>
         <li><strong>Lists:</strong> literals <code>[22.0, 24.5]</code>, indexing <code>temps[0]</code> and <code>temps[-1]</code>, <code>len(temps)</code>, <code>.append(x)</code>, and <code>.copy()</code>.</li>
-        <li><strong>Functions:</strong> <code>def name(params):</code> and <code>return value</code>.</li>
+        <li><strong>Functions:</strong> <code>def name(params):</code> and <code>return value</code> (a function without <code>return</code> returns <code>None</code>; we examine <code>None</code> in full in Week 6).</li>
       </ul>
       <p style="margin-bottom:0"><strong>Need a slower CP1 refresher?</strong>
         <a href="../../../fall/cp1/web/Week_01.html">Variables &amp; print()</a> ·
@@ -72,6 +72,8 @@
     <section id="sec-basics" aria-labelledby="h-basics">
       <h2 id="h-basics"><span class="step-tag">1</span>Values, Variables &amp; Decisions (<code>if / elif / else</code>)</h2>
       <p><strong>Mechatronics situation:</strong> A heating controller reads one nozzle temperature <code>temp_c</code> and checks whether the heater is healthy (<code>20.0 &lt;= temp_c &lt;= 30.0</code>), too cold, or overheated. In an <code>if / elif / else</code> chain, Python checks conditions top to bottom and runs <strong>only the first</strong> matching branch.</p>
+
+      <div data-anim="w1-branch-tracer"></div>
 
       <pre data-py-example data-title="Try It · Variables, Comparisons &amp; if/elif/else" data-expected-output="Status: OK
 Heater active: True">temp_c = 26.5
@@ -92,7 +94,7 @@ print("Heater active:", healthy)</pre>
 
       <div class="callout">
         <span class="callout-label">Hand Trace Check · Unit 1</span>
-        <p>Trace <code>x = 32</code> on paper: if we wrote two separate <code>if</code> statements instead of <code>if / elif</code>, when could both run? With <code>if temp_c &gt; 25: ... elif temp_c &gt; 30: ...</code>, why does <code>temp_c = 32</code> stop after the first branch?</p>
+        <p>Trace <code>temp_c = 32</code> on paper: if we wrote two separate <code>if</code> statements instead of <code>if / elif</code>, when could both run? With <code>if temp_c &gt; 25: ... elif temp_c &gt; 30: ...</code>, why does <code>temp_c = 32</code> stop after the first branch?</p>
       </div>
 
       <div class="section-done-bar">
@@ -110,6 +112,8 @@ print("Heater active:", healthy)</pre>
         <li>Negative index <code>temps[-1]</code> reads the last slot; <code>temps[-2]</code> reads the second-to-last slot.</li>
         <li><code>.append(x)</code> adds one reading to the back of the list.</li>
       </ul>
+
+      <div data-anim="w1-index-strip"></div>
 
       <pre data-py-example data-title="Try It · List Indexing, len() and .append()" data-expected-output="Count before append: 5
 First: 22.0 Last: 24.0
@@ -167,10 +171,14 @@ print("Max:", high)
 print("Mean:", mean_val)
 print("Above 26 C:", alerts)</pre>
 
+      <h3>Watch All Three <code>range()</code> Forms &amp; <code>while</code> Step by Step</h3>
+      <p>Switch between the four modes below to see exact Python line order before running your own values.</p>
+      <div data-anim="w1-range-while"></div>
+
       <pre data-py-example data-title="Three range() Forms and while Warmup" data-expected-output="range(4): [0, 1, 2, 3]
 range(1, 5): [1, 2, 3, 4]
 range(0, 8, 2): [0, 2, 4, 6]
-while stops at i = 3">a = []
+while stops at step = 3">a = []
 for i in range(4):
     a.append(i)
 
@@ -189,7 +197,7 @@ print("range(0, 8, 2):", c)
 step = 0
 while step &lt; 3:
     step = step + 1
-print("while stops at i =", step)</pre>
+print("while stops at step =", step)</pre>
 
       <div class="callout">
         <span class="callout-label">Hand Trace Check · Unit 3</span>
@@ -264,7 +272,7 @@ print("After in-place shift:", readings)</pre>
 
       <div class="callout">
         <span class="callout-label">Hand Trace Check · Unit 5</span>
-        <p>Why does calling <code>total = show_sum([4, 6])</code> fail if <code>show_sum</code> uses <code>print(s)</code> instead of <code>return s</code>? What happens if you try <code>total + 10</code> afterwards?</p>
+        <p>Suppose <code>show_sum</code> uses <code>print(s)</code> without a <code>return</code> statement. Calling <code>total = show_sum([4, 6])</code> does <strong>not</strong> fail: it prints <code>10</code> and binds <code>total</code> to <code>None</code> (the placeholder value a function without <code>return</code> gives back; we cover <code>None</code> in full in Week 6). What happens on the next line if you compute <code>total + 10</code>?</p>
       </div>
 
       <div class="section-done-bar">

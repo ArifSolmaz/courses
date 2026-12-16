@@ -91,7 +91,20 @@
     var layer = svgEl("g", { class: "viz-array-layer" });
     var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
     var flyLayer = svgEl("g", { class: "viz-fly-layer" });
+    var defs = svg.querySelector("defs") || svgEl("defs", {});
+    if (!defs.parentNode) svg.appendChild(defs);
+    if (!defs.querySelector("#viz-err-hatch")) {
+      var pat = svgEl("pattern", { id: "viz-err-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+      pat.appendChild(svgEl("rect", { width: 8, height: 8, fill: "var(--sem-error-bg)" }));
+      pat.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: "var(--sem-error)", "stroke-width": 2 }));
+      defs.appendChild(pat);
+    }
+    var errGroup = svgEl("g", { class: "viz-anim-g", style: "opacity:0" });
+    errGroup.appendChild(svgEl("rect", { x: 0, y: 0, width: 52, height: cellH, rx: 5, fill: "url(#viz-err-hatch)", stroke: "var(--sem-error)", "stroke-width": 2, "stroke-dasharray": "4 2" }));
+    errGroup.appendChild(svgEl("text", { x: 26, y: cellH / 2 + 5, "text-anchor": "middle", "font-size": 12, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }, "✕ OOB"));
+    errGroup.appendChild(svgEl("text", { x: 26, y: cellH + 15, "text-anchor": "middle", "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }, ""));
     svg.appendChild(layer);
+    svg.appendChild(errGroup);
     svg.appendChild(ptrLayer);
     svg.appendChild(flyLayer);
 
@@ -102,8 +115,8 @@
     return {
       update: function (items, state) {
         state = state || {};
-        var n = Math.max(1, items.length);
-        var cellW = Math.min(72, Math.floor(totalW / n));
+        var n = Math.max(1, items.length + (state.errorSlot ? 1 : 0));
+        var cellW = Math.min(70, Math.floor(totalW / n));
         var startX = x0 + Math.floor((totalW - cellW * n) / 2);
         var seen = Object.create(null);
 
@@ -142,9 +155,18 @@
               "font-family": "var(--font-mono)",
               fill: "var(--dim)"
             });
+            var negTxt = svgEl("text", {
+              x: (cellW - 4) / 2,
+              y: cellH + 28,
+              "text-anchor": "middle",
+              "font-size": 10,
+              "font-family": "var(--font-mono)",
+              fill: "var(--sem-done)"
+            });
             g.appendChild(rect);
             g.appendChild(txt);
             g.appendChild(idxTxt);
+            g.appendChild(negTxt);
             layer.appendChild(g);
             cellMap[key] = g;
           }
@@ -154,6 +176,7 @@
           var rEl = g.children[0];
           var vEl = g.children[1];
           var iEl = g.children[2];
+          var nEl = g.children[3];
           rEl.setAttribute("width", String(cellW - 4));
           rEl.setAttribute("fill", rc.fill);
           rEl.setAttribute("stroke", rc.stroke);
@@ -163,8 +186,28 @@
           vEl.textContent = String(val);
           iEl.setAttribute("x", String((cellW - 4) / 2));
           iEl.textContent = "[" + idx + "]";
+          if (cfg.showNegIdx) {
+            nEl.setAttribute("x", String((cellW - 4) / 2));
+            nEl.textContent = "[" + (idx - items.length) + "]";
+          } else {
+            nEl.textContent = "";
+          }
           lastSlots[idx] = { x: tx + (cellW - 4) / 2, y: y0 + cellH / 2 };
         });
+
+        if (state.errorSlot) {
+          var exIdx = items.length;
+          var exTx = startX + exIdx * cellW + 2;
+          errGroup.style.opacity = "1";
+          errGroup.style.transform = "translate(" + exTx + "px, " + y0 + "px)";
+          errGroup.children[0].setAttribute("width", String(cellW - 4));
+          errGroup.children[1].setAttribute("x", String((cellW - 4) / 2));
+          errGroup.children[1].textContent = "✕ ERR";
+          errGroup.children[2].setAttribute("x", String((cellW - 4) / 2));
+          errGroup.children[2].textContent = state.errorSlot.label || "[" + exIdx + "]";
+        } else {
+          errGroup.style.opacity = "0";
+        }
 
         Object.keys(cellMap).forEach(function (k) {
           if (!seen[k]) {
@@ -594,6 +637,268 @@
   }
 
   /* --------------------------------------------------------------------------
+     Reusable Component 4: Persistent Branch Diagram (if / elif / else cards)
+     -------------------------------------------------------------------------- */
+  function createBranchDiagram(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x || 16;
+    var y0 = cfg.y || 14;
+    var totalW = cfg.width || 488;
+    var rowH = cfg.rowHeight || 38;
+    var gap = cfg.gap || 8;
+
+    var layer = svgEl("g", { class: "viz-branch-layer" });
+    svg.appendChild(layer);
+    var rowMap = Object.create(null);
+
+    return {
+      update: function (branches) {
+        branches = branches || [];
+        var seen = Object.create(null);
+        branches.forEach(function (b, idx) {
+          var key = String(b.id || "b-" + idx);
+          seen[key] = true;
+          var role = b.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var g = rowMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-anim-g", "data-branch-key": key });
+            g.appendChild(svgEl("rect", { class: "viz-cell-box", x: 0, y: 0, width: totalW, height: rowH, rx: 6, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: 12, y: rowH / 2 + 4, "font-size": 12, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: totalW - 12, y: rowH / 2 + 4, "text-anchor": "end", "font-size": 12, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            layer.appendChild(g);
+            rowMap[key] = g;
+          }
+          var ty = y0 + idx * (rowH + gap);
+          g.style.transform = "translate(" + x0 + "px, " + ty + "px)";
+          g.style.opacity = b.dimmed ? "0.48" : "1";
+          g.children[0].setAttribute("fill", rc.fill);
+          g.children[0].setAttribute("stroke", rc.stroke);
+          g.children[0].setAttribute("stroke-dasharray", rc.dash);
+          g.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          g.children[1].textContent = b.label || "";
+          g.children[2].setAttribute("fill", role === "neutral" ? "var(--muted)" : rc.text);
+          g.children[2].textContent = b.badge || "";
+        });
+        Object.keys(rowMap).forEach(function (k) {
+          if (!seen[k]) {
+            rowMap[k].remove();
+            delete rowMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Reusable Component 5: Persistent Dot Grid (Nested Loops & Halving)
+     -------------------------------------------------------------------------- */
+  function createDotGrid(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x || 56;
+    var y0 = cfg.y || 28;
+    var gridW = cfg.width || 420;
+    var gridH = cfg.height || 148;
+
+    var axisLayer = svgEl("g", {});
+    var dotLayer = svgEl("g", {});
+    svg.appendChild(axisLayer);
+    svg.appendChild(dotLayer);
+    var dotMap = Object.create(null);
+
+    return {
+      update: function (model) {
+        model = model || {};
+        var cols = Math.max(1, model.cols || 1);
+        var rows = Math.max(1, model.rows || 1);
+        var stepX = Math.min(48, Math.floor(gridW / cols));
+        var stepY = Math.min(34, Math.floor(gridH / rows));
+        var startX = x0 + Math.floor((gridW - stepX * cols) / 2);
+        var startY = y0 + Math.floor((gridH - stepY * rows) / 2);
+        var radius = Math.max(4, Math.min(11, Math.floor(Math.min(stepX, stepY) * 0.34)));
+
+        axisLayer.innerHTML = "";
+        (model.colLabels || []).forEach(function (lbl, ci) {
+          axisLayer.appendChild(svgEl("text", {
+            x: startX + ci * stepX + stepX / 2,
+            y: startY - 8,
+            "text-anchor": "middle",
+            "font-size": 10,
+            "font-family": "var(--font-mono)",
+            fill: "var(--muted)"
+          }, lbl));
+        });
+        (model.rowLabels || []).forEach(function (lbl, ri) {
+          axisLayer.appendChild(svgEl("text", {
+            x: startX - 8,
+            y: startY + ri * stepY + stepY / 2 + 4,
+            "text-anchor": "end",
+            "font-size": 10,
+            "font-family": "var(--font-mono)",
+            fill: "var(--muted)"
+          }, lbl));
+        });
+
+        var seen = Object.create(null);
+        (model.dots || []).forEach(function (d) {
+          var key = String(d.key);
+          seen[key] = true;
+          var role = d.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var cx = startX + d.c * stepX + stepX / 2;
+          var cy = startY + d.r * stepY + stepY / 2;
+          var g = dotMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-dot-g", "data-dot-key": key });
+            g.appendChild(svgEl("circle", { class: "viz-dot-node", cx: 0, cy: 0, r: radius, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: 0, y: 3, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            dotLayer.appendChild(g);
+            dotMap[key] = g;
+          }
+          g.style.transform = "translate(" + cx + "px, " + cy + "px)";
+          g.children[0].setAttribute("r", String(role === "active" ? radius + 2 : radius));
+          g.children[0].setAttribute("fill", rc.fill);
+          g.children[0].setAttribute("stroke", rc.stroke);
+          g.children[0].setAttribute("stroke-dasharray", rc.dash);
+          g.children[1].setAttribute("fill", role === "neutral" ? "var(--dim)" : rc.text);
+          g.children[1].textContent = d.mark || (role === "done" ? "✓" : role === "active" ? "▸" : "");
+        });
+
+        Object.keys(dotMap).forEach(function (k) {
+          if (!seen[k]) {
+            dotMap[k].remove();
+            delete dotMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Reusable Component 6: Persistent Growth-Rate Chart with 1 ms Budget Line
+     -------------------------------------------------------------------------- */
+  function createGrowthChart(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x || 54;
+    var y0 = cfg.y || 18;
+    var w = cfg.width || 440;
+    var h = cfg.height || 148;
+    var maxN = cfg.maxN || 32;
+    var maxOps = cfg.maxOps || 1200;
+    var budgetOps = cfg.budgetOps || 1000;
+
+    var gridLayer = svgEl("g", {});
+    var curveLayer = svgEl("g", {});
+    var cursorLine = svgEl("line", { x1: x0, y1: y0, x2: x0, y2: y0 + h, stroke: "var(--sem-active)", "stroke-width": 1.6, "stroke-dasharray": "3 3" });
+    var markerLayer = svgEl("g", {});
+    svg.appendChild(gridLayer);
+    svg.appendChild(curveLayer);
+    svg.appendChild(cursorLine);
+    svg.appendChild(markerLayer);
+
+    function pxX(nVal) {
+      return x0 + Math.round(((Math.max(1, Math.min(maxN, nVal)) - 1) / Math.max(1, maxN - 1)) * w);
+    }
+    function pxY(opsVal) {
+      var clamped = Math.max(0, Math.min(maxOps, opsVal));
+      return y0 + h - Math.round((clamped / maxOps) * h);
+    }
+
+    // Axes & 1 ms deadline line
+    gridLayer.appendChild(svgEl("rect", { x: x0, y: y0, width: w, height: h, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1 }));
+    var budY = pxY(budgetOps);
+    gridLayer.appendChild(svgEl("line", { x1: x0, y1: budY, x2: x0 + w, y2: budY, stroke: "var(--sem-error)", "stroke-width": 2, "stroke-dasharray": "6 3" }));
+    gridLayer.appendChild(svgEl("text", { x: x0 + 6, y: budY - 5, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }, "✕ 1 ms deadline (" + budgetOps + " ops)"));
+    gridLayer.appendChild(svgEl("text", { x: x0, y: y0 + h + 14, "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = 1"));
+    gridLayer.appendChild(svgEl("text", { x: x0 + w, y: y0 + h + 14, "text-anchor": "end", "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = " + maxN));
+    gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + 10, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, maxOps + "+"));
+    gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + h, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "0"));
+
+    var curvesDrawn = false;
+    var markerMap = Object.create(null);
+
+    return {
+      update: function (seriesList, curN) {
+        seriesList = seriesList || [];
+        if (!curvesDrawn) {
+          curvesDrawn = true;
+          seriesList.forEach(function (s) {
+            var pts = [];
+            for (var n = 1; n <= maxN; n++) {
+              pts.push(pxX(n) + "," + pxY(s.fn(n)));
+            }
+            curveLayer.appendChild(svgEl("polyline", {
+              points: pts.join(" "),
+              fill: "none",
+              stroke: s.color || "var(--sem-active)",
+              "stroke-width": 2.2,
+              "stroke-dasharray": s.dash || ""
+            }));
+          });
+        }
+
+        var cx = pxX(curN);
+        cursorLine.setAttribute("x1", String(cx));
+        cursorLine.setAttribute("x2", String(cx));
+
+        // Sort curves by ops ascending so bottom labels stagger upwards cleanly (>= 14px apart)
+        var items = seriesList.map(function (s) {
+          var ops = s.fn(curN);
+          return { s: s, ops: ops, rawY: pxY(ops) };
+        });
+        items.sort(function (a, b) { return a.ops - b.ops; });
+
+        var labelYById = Object.create(null);
+        var minGap = 14;
+        var prevLabelY = y0 + h + 8;
+        items.forEach(function (it) {
+          var targetY = Math.min(y0 + h - 4, it.rawY);
+          if (targetY > prevLabelY - minGap) {
+            targetY = prevLabelY - minGap;
+          }
+          targetY = Math.max(y0 + 10, targetY);
+          labelYById[it.s.id] = targetY;
+          prevLabelY = targetY;
+        });
+
+        seriesList.forEach(function (s) {
+          var ops = s.fn(curN);
+          var over = ops > budgetOps;
+          var mx = cx;
+          var my = pxY(ops);
+          var dy = labelYById[s.id] - my;
+          var mg = markerMap[s.id];
+          if (!mg) {
+            mg = svgEl("g", { class: "viz-anim-g", "data-curve-key": s.id });
+            mg.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 5, stroke: "var(--surface)", "stroke-width": 1.5 }));
+            mg.appendChild(svgEl("text", { x: 8, y: 4, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            mg.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 0, "stroke-width": 1, "stroke-dasharray": "2 2" }));
+            markerLayer.appendChild(mg);
+            markerMap[s.id] = mg;
+          }
+          mg.style.transform = "translate(" + mx + "px, " + my + "px)";
+          mg.children[0].setAttribute("fill", over ? "var(--sem-error)" : s.color || "var(--sem-done)");
+          mg.children[1].setAttribute("x", curN > maxN * 0.58 ? "-10" : "10");
+          mg.children[1].setAttribute("y", String(dy + 4));
+          mg.children[1].setAttribute("text-anchor", curN > maxN * 0.58 ? "end" : "start");
+          mg.children[1].setAttribute("fill", over ? "var(--sem-error)" : s.color || "var(--heading)");
+          mg.children[1].textContent = (over ? "✕ " : "✓ ") + s.label + "=" + ops;
+          if (Math.abs(dy) > 4) {
+            mg.children[2].setAttribute("x1", "0");
+            mg.children[2].setAttribute("y1", "0");
+            mg.children[2].setAttribute("x2", curN > maxN * 0.58 ? "-8" : "8");
+            mg.children[2].setAttribute("y2", String(dy));
+            mg.children[2].setAttribute("stroke", over ? "var(--sem-error)" : s.color || "var(--dim)");
+            mg.children[2].style.opacity = "0.75";
+          } else {
+            mg.children[2].style.opacity = "0";
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -948,6 +1253,9 @@
     createArrayStrip: createArrayStrip,
     createVarStrip: createVarStrip,
     createMemoryDiagram: createMemoryDiagram,
+    createBranchDiagram: createBranchDiagram,
+    createDotGrid: createDotGrid,
+    createGrowthChart: createGrowthChart,
     ROLE_COLORS: ROLE_COLORS
   };
 })(window);

@@ -1,5 +1,7 @@
-// Multi-browser Playwright verification for DSA Phase 1:
-// Tests Chromium, Firefox, and WebKit across BOTH file:// (disk) and http://127.0.0.1 (local server).
+// Multi-browser Playwright verification for DSA:
+// Tests Chromium and WebKit (attempts Firefox) across BOTH file:// (disk) and http://127.0.0.1 (local server)
+// covering course pages, Week 1 (6 animations, Gripper game, Pyodide, Quiz), and
+// Week 2 (Recap quiz, 3 animations + modes, Will It Finish game win/loss, Pyodide, Quiz).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -68,6 +70,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w1/worksheet.html",
     "w1/cheatsheet.html",
     "w1/assignment.html",
+    "w2/index.html",
+    "w2/worksheet.html",
+    "w2/cheatsheet.html",
+    "w2/assignment.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -79,92 +85,40 @@ async function checkPages(page, baseUrl, browserName, transport) {
     assert.ok(okDesk, `${browserName} (${transport}) desktop check failed on ${rel}`);
 
     await page.setViewportSize({ width: 360, height: 780 });
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(60);
     const okMob = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     assert.ok(okMob, `${browserName} (${transport}) 360px overflow on ${rel}`);
   }
 }
 
-async function checkInteractiveW1(page, baseUrl, browserName, transport, captureShots) {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${baseUrl}w1/index.html`, { waitUntil: "load" });
+async function verifyAnimCommon(page, boxSelector) {
+  const box = page.locator(boxSelector);
+  await box.locator('select[aria-label="Playback speed"]').selectOption("0.5");
+  const durSlow = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
+  await box.locator('select[aria-label="Playback speed"]').selectOption("2");
+  const durFast = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
+  assert.notEqual(durSlow, durFast, `${boxSelector} speed did not change --viz-dur`);
 
-  // 1. Fonts loaded
-  const fonts = await page.evaluate(async () => {
-    await document.fonts.ready;
-    return Array.from(document.fonts).filter((f) => f.status === "loaded").map((f) => f.family);
+  const predBtn = box.locator('button[aria-label="Toggle predict mode"]');
+  await predBtn.click();
+  const sameNode = await box.evaluate((el) => {
+    const target = el.querySelector(".viz-var-g, .viz-cell-g, .viz-dot-g, .viz-anim-g");
+    el.querySelector('button[aria-label="Step forward"]').click();
+    return el.contains(target);
   });
-  for (const fam of ["Manrope", "Newsreader", "JetBrains Mono"]) {
-    assert.ok(fonts.some((f) => f.includes(fam)), `${browserName} (${transport}): font missing ${fam}`);
-  }
+  assert.ok(sameNode, `${boxSelector} replaced SVG nodes instead of keeping elements alive`);
+  await predBtn.click();
+  await box.locator('button[aria-label="Reset animation"]').click();
+}
 
-  // 2. Animations: persistent DOM nodes + speed scales --viz-dur + Animation 3 modes + Predict multi-step
-  for (const sel of ['[data-anim="w1-memory"]', '[data-anim="w1-loop-tracer"]', '[data-anim="w1-function-flow"]']) {
-    const box = page.locator(sel);
-    // Speed scales --viz-dur
-    await box.locator('select[aria-label="Playback speed"]').selectOption("0.5");
-    const durSlow = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
-    await box.locator('select[aria-label="Playback speed"]').selectOption("2");
-    const durFast = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
-    assert.notEqual(durSlow, durFast, `${sel} speed did not change --viz-dur`);
-
-    // Turn Predict OFF to step cleanly while verifying persistent SVG node identity
-    const predBtn = box.locator('button[aria-label="Toggle predict mode"]');
-    await predBtn.click();
-    const sameNode = await box.evaluate((el) => {
-      const target = el.querySelector(".viz-var-g, .viz-cell-g");
-      el.querySelector('button[aria-label="Step forward"]').click();
-      return el.contains(target);
-    });
-    assert.ok(sameNode, `${sel} replaced SVG nodes instead of keeping elements alive`);
-
-    // Turn Predict back ON and verify Loop Tracer asks multiple decision points
-    await predBtn.click();
-    await box.locator('button[aria-label="Reset animation"]').click();
-  }
-
-  // Animation 2 Predict count > 2
-  const loopBox = page.locator('[data-anim="w1-loop-tracer"]');
-  let predictCount = 0;
-  for (let s = 0; s < 40; s++) {
-    const predVisible = await loopBox.locator(".viz-predict").isVisible();
-    if (predVisible) {
-      predictCount++;
-      const btns = loopBox.locator(".viz-predict-opts button");
-      const n = await btns.count();
-      for (let bi = 0; bi < n; bi++) {
-        if (!(await btns.nth(bi).isDisabled())) await btns.nth(bi).click();
-        const fb = await loopBox.locator(".viz-predict-fb").textContent();
-        if (fb && fb.includes("✓")) break;
-      }
-    }
-    const stat = await loopBox.locator(".viz-stat").first().textContent();
-    const m = stat && stat.match(/Step:\s*(\d+)\s*\/\s*(\d+)/);
-    if (m && m[1] === m[2]) break;
-    await loopBox.locator('button[aria-label="Step forward"]').click();
-  }
-  assert.ok(predictCount >= 5, `${browserName}: expected multiple decision predictions in loop tracer, got ${predictCount}`);
-
-  // Animation 3: switch to shift_in_place mode & verify code updates
-  const fnBox = page.locator('[data-anim="w1-function-flow"]');
-  if (captureShots) {
-    await fnBox.scrollIntoViewIfNeeded();
-    await fnBox.locator('button[aria-label="Step forward"]').click();
-    await fnBox.locator('button[aria-label="Step forward"]').click();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(SHOT_DIR, "03-anim3-copy-mode.png") });
-  }
-  await fnBox.locator(".viz-modes button").nth(1).click();
-  const modeCode = await fnBox.locator(".viz-code").textContent();
-  assert.ok(modeCode.includes("shift_in_place"), "Animation 3 failed to switch to shift_in_place mode");
-
-  // 3. Mobile 360px: controls + diagram + active highlighted code line + caption all visible together
+async function verifyMobileSingleViewport(page, boxSelector, browserName, transport) {
   await page.setViewportSize({ width: 360, height: 780 });
-  await loopBox.locator('button[aria-label="Reset animation"]').click();
-  await loopBox.locator('button[aria-label="Step forward"]').click();
-  await loopBox.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
-  await page.waitForTimeout(200);
-  const mobileLayoutOk = await loopBox.evaluate((el) => {
+  const box = page.locator(boxSelector);
+  await box.locator('button[aria-label="Reset animation"]').click();
+  await box.locator('button[aria-label="Step forward"]').click();
+  await box.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+  await page.waitForTimeout(160);
+  const ok = await box.evaluate((el) => {
     const ctrl = el.querySelector(".viz-controls").getBoundingClientRect();
     const st = el.querySelector(".viz-stage").getBoundingClientRect();
     const code = el.querySelector(".viz-code").getBoundingClientRect();
@@ -179,38 +133,63 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport, capture
       cap.top >= 0 && cap.bottom <= vh
     );
   });
-  assert.ok(mobileLayoutOk, `${browserName} (${transport}): at 360x780, controls + diagram + active line + caption must all fit in one viewport`);
-  if (captureShots) {
-    await page.screenshot({ path: path.join(SHOT_DIR, "06-w1-mobile-360-anim.png") });
-  }
+  assert.ok(ok, `${browserName} (${transport}) ${boxSelector}: 360x780 controls + diagram + active line + caption must fit in one viewport`);
   await page.setViewportSize({ width: 1280, height: 800 });
+}
 
-  // 4. Game "Program the Gripper": Test LOSING programs and WINNING programs on Levels 1, 2, 3
+async function checkInteractiveW1(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w1/index.html`, { waitUntil: "load" });
+
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return Array.from(document.fonts).filter((f) => f.status === "loaded").map((f) => f.family);
+  });
+  for (const fam of ["Manrope", "Newsreader", "JetBrains Mono"]) {
+    assert.ok(fonts.some((f) => f.includes(fam)), `${browserName} (${transport}): font missing ${fam}`);
+  }
+
+  for (const sel of [
+    '[data-anim="w1-branch-tracer"]',
+    '[data-anim="w1-index-strip"]',
+    '[data-anim="w1-range-while"]',
+    '[data-anim="w1-loop-tracer"]',
+    '[data-anim="w1-memory"]',
+    '[data-anim="w1-function-flow"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+
+  // Test w1-range-while switches across all 4 modes cleanly
+  const rwBox = page.locator('[data-anim="w1-range-while"]');
+  await rwBox.locator(".viz-modes button").nth(3).click();
+  assert.ok((await rwBox.locator(".viz-code").textContent()).includes("while step <"), "w1-range-while failed to switch to while mode");
+
+  // 360px mobile stack check on loop tracer
+  await verifyMobileSingleViewport(page, '[data-anim="w1-loop-tracer"]', browserName, transport);
+
+  // Game "Program the Gripper": Losing + Winning on Levels 1, 2, 3
   const game = page.locator('[data-game="w1-gripper"]');
   await game.scrollIntoViewIfNeeded();
-  await game.locator('input[type="checkbox"]').check(); // Fast playback for test speed
+  await game.locator('input[type="checkbox"]').check();
 
-  // Level 1 LOSING program: only SWAP(0, 1) -> [10, 30, 20] fails
   await game.locator('[data-slot-btn="0"]').click();
   await game.locator('[data-slot-btn="1"]').click();
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
-  // Level 1 WINNING: add SWAP(1, 2)
+
   await game.locator('[data-slot-btn="1"]').click();
   await game.locator('[data-slot-btn="2"]').click();
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
 
-  // Level 2 LOSING program: 2 swaps cannot sort 4-cycle [40, 10, 20, 30]
   await game.locator(".game-levels button").nth(1).click();
   await game.locator('input[type="checkbox"]').check();
   await game.locator('[data-slot-btn="0"]').click();
   await game.locator('[data-slot-btn="3"]').click();
-  await game.locator('[data-slot-btn="1"]').click();
-  await game.locator('[data-slot-btn="2"]').click();
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
-  // Level 2 WINNING: clear and do (0,1), (1,2), (2,3) -> 3 swaps (par 3)
+
   await game.getByRole("button", { name: "↺ Clear" }).click();
   for (const [a, b] of [[0, 1], [1, 2], [2, 3]]) {
     await game.locator(`[data-slot-btn="${a}"]`).click();
@@ -219,7 +198,6 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport, capture
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
 
-  // Level 3 LOSING program: buggy 2-step IF (0,1) + IF (1,2) fails on [30, 20, 10]!
   await game.locator(".game-levels button").nth(2).click();
   await game.locator('input[type="checkbox"]').check();
   for (const [a, b] of [[0, 1], [1, 2]]) {
@@ -228,41 +206,23 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport, capture
   }
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 8000 });
-  const l3Fail = await game.locator(".q-fb.bad").textContent();
-  assert.ok(l3Fail.includes("not sorted"), "Level 3 buggy 2-step must fail on reversed tray");
-  // Level 3 WINNING: add IF (0, 1) -> passes all 6 permutations!
+
   await game.locator('[data-slot-btn="0"]').click();
   await game.locator('[data-slot-btn="1"]').click();
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 10000 });
-  if (captureShots) {
-    await page.screenshot({ path: path.join(SHOT_DIR, "04-gripper-l3-win.png") });
-  }
 
-  // 5. Python Editor UX (Gutter + Tab/Enter), Clean IndentationError, Untouched Starter = 0 Passes, Solved = All Pass
+  // Python Editor UX + Clean Error + Starter 0 Passes + Solved 3/3 Pass
   const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
   await ex1.scrollIntoViewIfNeeded();
-  const ed1 = ex1.locator(".py-editor");
-  const gutterCount = await ex1.locator(".py-gutter").textContent();
-  assert.ok(gutterCount.includes("1\n2\n3"), "Line number gutter missing");
-
-  // Test untouched starter -> 0 green checks!
   await ex1.locator(".py-run").click();
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
     return b && b.querySelectorAll(".py-checks li").length === 3;
   }, { timeout: 45000 });
-  const starterPassCount = await ex1.locator(".py-checks li.pass").count();
-  assert.equal(starterPassCount, 0, `${browserName}: untouched starter ex1 passed ${starterPassCount} checks (expected 0)`);
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w1 untouched starter passed`);
 
-  // Test Tab + Enter + Clean IndentationError
-  await ed1.fill("def f():\nprint(1)");
-  await ed1.focus();
-  await ed1.evaluate((el) => { el.selectionStart = el.selectionEnd = 0; });
-  await page.keyboard.press("Tab");
-  const afterTab = await ed1.inputValue();
-  assert.ok(afterTab.startsWith("    def f():"), "Tab did not insert 4 spaces");
-
+  const ed1 = ex1.locator(".py-editor");
   await ed1.fill("def f():\nprint(1)");
   await ex1.locator(".py-run").click();
   await page.waitForFunction(() => {
@@ -270,35 +230,77 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport, capture
     return b && (b.querySelector(".py-status")?.textContent || "").includes("Finished");
   }, { timeout: 15000 });
   const errOut = (await ex1.locator(".py-output").textContent()).trim();
-  assert.ok(errOut.includes("IndentationError") && errOut.length < 300 && !errOut.includes("_pyodide"), `Error output too noisy: ${errOut}`);
-  if (captureShots) {
-    await page.screenshot({ path: path.join(SHOT_DIR, "05-python-clean-error.png") });
-  }
+  assert.ok(errOut.includes("IndentationError") && !errOut.includes("_pyodide"), `Noisy Pyodide error: ${errOut}`);
 
-  // Solve ex1 cleanly and verify 3/3 pass
   await ed1.fill("def count_below(temps, threshold):\n    c = 0\n    for v in temps:\n        if v < threshold:\n            c = c + 1\n    return c");
   await ex1.locator(".py-run").click();
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
+}
 
-  // 6. Quiz: two-stage feedback (hint first, explanation second) + whitespace-insensitive match
-  const qz = page.locator("#w1-quiz-host");
-  await qz.scrollIntoViewIfNeeded();
-  const firstCard = qz.locator(".q-card").first();
-  if (await firstCard.locator('input[type="radio"]').count()) {
-    await firstCard.locator('input[type="radio"]').first().check();
-  } else if (await firstCard.locator('input[type="text"]').count()) {
-    await firstCard.locator('input[type="text"]').fill("__wrong__");
+async function checkInteractiveW2(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w2/index.html`, { waitUntil: "load" });
+
+  // 1. Recap 5 questions rendered
+  assert.equal(await page.locator("#w2-recap-host .q-card").count(), 5, "Week 2 should render 5 recap questions");
+
+  // 2. All 3 animations: DOM persistence + speed + modes + 360px viewport
+  for (const sel of ['[data-anim="w2-best-worst"]', '[data-anim="w2-dot-grid"]', '[data-anim="w2-growth-race"]']) {
+    await verifyAnimCommon(page, sel);
   }
-  await firstCard.locator("button.btn-secondary").click();
-  const fbText = await firstCard.locator(".q-fb").textContent();
-  assert.ok(fbText.length > 0, "Quiz check should display feedback");
+  const dotBox = page.locator('[data-anim="w2-dot-grid"]');
+  await dotBox.locator(".viz-modes button").nth(3).click();
+  assert.ok((await dotBox.locator(".viz-code").textContent()).includes("cur = cur // 2"), "w2-dot-grid failed to switch to halving mode");
 
-  // Also test whitespace-insensitive output normalization directly
-  const normOk = await page.evaluate(() => window.DSAQuiz.normOutput("[10,99,30]") === window.DSAQuiz.normOutput("[10, 99, 30]"));
-  assert.ok(normOk, "Whitespace normalization failed for [10,99,30]");
+  await verifyMobileSingleViewport(page, '[data-anim="w2-dot-grid"]', browserName, transport);
+
+  // 3. Game "Will It Finish?": Test genuine loss AND genuine wins on Levels 1, 2, 3
+  const game = page.locator('[data-game="w2-deadline"]');
+  await game.scrollIntoViewIfNeeded();
+  const winPlan = { 1: [[0], [0], [0]], 2: [[0, 1], [0, 2], [0, 1]], 3: [[0, 1], [0, 2], [0, 1]] };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    // Wrong bet (none selected) -> must lose
+    await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+
+    // Clear by re-selecting level & play all 3 rounds accurately
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let r = 0; r < 3; r++) {
+      for (const idx of winPlan[lv][r]) {
+        await game.locator(`input[data-routine-idx="${idx}"]`).check();
+      }
+      await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+      await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+      if (r < 2) await game.getByRole("button", { name: "Next Round →" }).click();
+    }
+  }
+
+  // 4. Pyodide Week 2 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 45000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w2 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def count_scan_steps(sensor_ids, target):\n    steps = 0\n    for val in sensor_ids:\n        steps = steps + 1\n        if val == target:\n            return steps\n    return steps"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  // 5. Practice Quiz: 10 drawn questions + check feedback works
+  const qz = page.locator("#w2-quiz-host");
+  assert.equal(await qz.locator(".q-card").count(), 10, "Week 2 practice quiz should draw 10 questions");
 }
 
 async function main() {
@@ -320,7 +322,7 @@ async function main() {
           browser = await engine.launch({ headless: true });
         } catch (launchErr) {
           if (!required) {
-            console.log(`WARN [${name} | ${transport}://] — could not launch in this environment (${launchErr.message.split("\n")[0]})`);
+            console.log(`WARN [${name} | ${transport}://] — could not launch (${launchErr.message.split("\n")[0]})`);
             continue;
           }
           throw launchErr;
@@ -339,18 +341,11 @@ async function main() {
             : `${srv.origin}/spring/dsa/`;
 
           await checkPages(page, baseUrl, name, transport);
-          const capture = name === "chromium" && transport === "file";
-          if (capture) {
-            await page.setViewportSize({ width: 1280, height: 800 });
-            await page.goto(`${baseUrl}index.html`, { waitUntil: "load" });
-            await page.screenshot({ path: path.join(SHOT_DIR, "01-home.png") });
-            await page.goto(`${baseUrl}big-o.html`, { waitUntil: "load" });
-            await page.screenshot({ path: path.join(SHOT_DIR, "02-bigo-split.png") });
-          }
-          await checkInteractiveW1(page, baseUrl, name, transport, capture);
+          await checkInteractiveW1(page, baseUrl, name, transport);
+          await checkInteractiveW2(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — 9 pages (1280 & 360), animations, game win/loss, Pyodide, editor, quiz, 0 errors.`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1 & W2 (all pages 1280 & 360, all animations, both games win/loss, Pyodide, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

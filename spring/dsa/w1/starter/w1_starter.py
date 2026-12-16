@@ -1,6 +1,6 @@
 # ==============================================================================
 # DSA Week 1 Assignment — Starter File (Python 3, Week 1 features only)
-# Do NOT use import, //, class, None, dict, set, tuple, or list slicing.
+# Do NOT use import, //, class, dict, set, tuple, or list slicing.
 # ==============================================================================
 
 # --- PART A: Fill in your Student ID and your hand-traced results ---
@@ -15,19 +15,19 @@ PART_A_PEAK_INDEX = -1
 def longest_overheat_streak(temps, limit):
     """Return length of longest consecutive run of readings > limit."""
     # TODO: Track current streak and best streak in one pass
-    return 0
+    return -1
 
 
 def clamp_readings_copy(temps, low, high):
     """Return a new list with values clamped to [low, high]; keep temps unchanged."""
     # TODO: Build and return a fresh list
-    return []
+    return ["TODO"]
 
 
 def count_sudden_jumps(temps, max_step):
     """Count adjacent pairs whose absolute difference is > max_step."""
     # TODO: Compute diff manually without abs() or imports
-    return 0
+    return -1
 
 
 # --- PART C: Bioreactor Thermal Log Application ---
@@ -41,4 +41,4 @@ BIOREACTOR_LOG_C = [
 def bioreactor_report(temps, low_ok, high_ok, max_jump):
     """Return [out_of_range_count, longest_high_streak, jump_count]."""
     # TODO: Reuse your Part B functions for streak and jumps
-    return [0, 0, 0]
+    return [-1, -1, -1]

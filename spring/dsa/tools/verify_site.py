@@ -193,7 +193,9 @@ def main():
                     assert "the heap" not in p.read_text().lower(), f"Forbidden 'the heap' wording in {p}"
 
         w_html = (wdir / "index.html").read_text()
-        for title, code_raw in re.findall(r'<pre\s+data-py-example\s+data-title="([^"]+)"[^>]*>(.*?)</pre>', w_html, re.DOTALL):
+        for attrs, code_raw in re.findall(r"<pre\s+([^>]*data-py-example[^>]*)>(.*?)</pre>", w_html, re.DOTALL):
+            m_title = re.search(r'data-title="([^"]*)"', attrs)
+            title = html.unescape(m_title.group(1)) if m_title else "example"
             check_ast_for_week(html.unescape(code_raw).strip(), w, f"w{w} example:{title}")
         for ex_id, starter, tests in re.findall(
             r'data-ex-id="([^"]+)".*?<script type="text/plain" class="ex-starter">(.*?)</script>.*?<script type="text/plain" class="ex-tests">(.*?)</script>',
@@ -206,20 +208,20 @@ def main():
         if starter_py.exists():
             check_ast_for_week(starter_py.read_text(), w, f"w{w}_starter.py")
 
-        quiz_js = wdir / "data/quiz.js"
-        if quiz_js.exists():
-            quiz_json = subprocess.check_output(
-                [
-                    "node",
-                    "-e",
-                    f"const fs=require('fs'); const w={{}}; eval(fs.readFileSync({str(quiz_js)!r},'utf8').replace('window.','w.')); console.log(JSON.stringify(w.DSA_QUIZ_W{w}));",
-                ],
-                cwd=REPO_ROOT,
-                text=True,
-            )
-            for q in json.loads(quiz_json):
-                if q.get("code"):
-                    check_ast_for_week(q["code"], w, f"w{w} quiz:{q['id']}")
+        for bank_file, var_prefix in [(wdir / "data/quiz.js", f"DSA_QUIZ_W{w}"), (wdir / "data/recap.js", f"DSA_RECAP_W{w}")]:
+            if bank_file.exists():
+                bank_json = subprocess.check_output(
+                    [
+                        "node",
+                        "-e",
+                        f"const fs=require('fs'); const w={{}}; eval(fs.readFileSync({str(bank_file)!r},'utf8').replace('window.','w.')); console.log(JSON.stringify(w.{var_prefix}));",
+                    ],
+                    cwd=REPO_ROOT,
+                    text=True,
+                )
+                for q in json.loads(bank_json):
+                    if q.get("code"):
+                        check_ast_for_week(q["code"], w, f"w{w} {bank_file.stem}:{q['id']}")
 
         print(f"PASS: Week {w} strict Python allow-list AST & wording checks.")
 

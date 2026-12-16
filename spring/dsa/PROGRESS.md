@@ -3,36 +3,42 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 1 Revision Complete** (awaiting instructor re-review on Draft PR #76 before starting Week 2).
+- **Week 2 Complete** — Awaiting short instructor review before starting Weeks 3–6 and the Midterm pack.
+
+## Standing Rules (Week 2 Onward)
+4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
+5. **Negative test cases mandatory**: Every test suite includes cases that must fail (wrong programs lose in games, wrong answers rejected in quizzes, untouched starters pass 0 checks).
+6. **Full per-week contact-sheet walkthrough**: One contact-sheet page per week in the private folder (`walkthrough.html` + `walkthrough_shots/`), showing screenshots of every student page, every animation (start, middle, end, and each mode), and every game level (both a win and a loss).
+7. **Tracer & seeded randomness**: `trace_python.py` tracks canonical object-identity aliasing (`objK`) and class instances so tests verify arrows as well as values, plus expected exceptions; `verify_animations.cjs` seeds its random generator (`--seed`, default `20260201`) so failures reproduce identically.
+8. **Firefox status**: Playwright Firefox fails headless launch inside this macOS sandbox (`Could not find profile folder.`). Keep listing only tested engines (`Chromium/Chrome` and `WebKit/Safari`) in public pages and supply exact manual Firefox verification steps until solved.
+9. **Baseline platform tests**: Do NOT change `tools/platform-tests/` or `pyquest/config.js` to silence pre-existing / Item G expected failures.
+
+## 14-Week Stretch Plan (Reference Only — Not Built Now)
+- Regular 14-week terms can stretch this config-driven course by splitting:
+  1. Week 7 → Recursion (call stack & recursion trees) + Fast Sorting (merge sort & quicksort)
+  2. Week 9 → General Trees & Traversals + Binary Search Trees
+  3. Week 11 → Graph Representations, BFS & DFS + Shortest Paths (Dijkstra) & Warehouse Grids
 
 ## Done
-- **Phase 0 Approved** with instructor answers & corrections.
-- **Legacy Move & Item G Link Retargeting**:
-  - Tagged `main` (`6f97ab1`) as `dsa-14w`, pushed tag to `origin`, moved legacy 14-week site unchanged via `git mv` to `spring/dsa-14w/`.
-  - Dedicated commit `0c53534` retargeted: 75 Colab links inside `spring/dsa-14w/`, 12 `websiteUrl` paths + comment in `pyquest/packs/dsa/projects-catalog.js`, 2 files in `tools/platform-tests/`, and 4 files in `aa/tools/`. Left `index.html` and `spring/index.html` untouched.
-  - Platform tests run after `0c53534`: `curriculum-validator.mjs` (82/84; failures: pre-existing CP2/DSA vault parity + `git diff main -- aa/` from approved Item G edits), `security-scan.mjs` (192/194), `platform-smoke.mjs` (47/50; all functional & link checks pass including `spring/dsa-14w/web/` links).
-- **Shared Component Library Overhaul (`spring/dsa/assets/`)**:
-  - `dsa-theme.css`: Strict single-meaning visual role table (neutral names, active `▸`, compare `?`, move/copy/swap `⇄` dashed, done `✓`, pivot `◆`, error `✕` + hatch); speed-scaled CSS `--viz-dur` motion transitions (`0.5×`, `1×`, `2×`, `0ms` under `prefers-reduced-motion`); line-numbered editor gutter; compact 360 px mobile stack keeping controls, diagram, highlighted line, and caption visible together.
-  - `dsa-viz.js`: Reusable persistent SVG components (`createMemoryDiagram`, `createArrayStrip`, `createVarStrip`) keeping DOM nodes alive for real motion, role-filtered legend, mode switcher, and shuffled multi-decision Predict Mode.
-  - `dsa-python.js`: `Tab` (+4 spaces), `Shift+Tab` (-4 spaces), `Enter` (auto-indent), synchronized line-number gutter, clean student-only error tracebacks (no Pyodide internal wrapper frames).
-  - `dsa-quiz.js`: Shuffled options preserving per-option misconceptions, two-stage feedback (hint on first miss, explanation on second miss or reveal), whitespace-insensitive typed output matching (`[10,99,30]` == `[10, 99, 30]`).
-  - `course-config.js`, `index.html`, `syllabus.html`, `big-o.html`: `"Coming soon"`, removed 14-week stretch note from student syllabus, split Big-O into Data Structures vs. Core Algorithms tables, updated verified browser support note (`Chromium/Chrome` and `WebKit/Safari`).
-- **Week 1 Public Overhaul (`spring/dsa/w1/`) & Private Updates**:
-  - `anim-w1.js`: Rebuilt all 3 animations on shared `DSAViz` primitives with zero hand-placed coordinates; traces every executed CPython line; Animation 3 includes both `apply_gain_copy` and `shift_in_place` modes.
-  - `game-w1.js`: Cycle-decomposition true minimum par (`2`, `3`, `3`), clickable gantry slot UI, animated claw/crate playback stopping at first wrong move, Level 3 tests all 6 permutations of `[10, 20, 30]`.
-  - `w1/index.html`: Full ground-up Python restart in order (values/decisions → lists/indexing → loops → names/objects/aliasing → functions → data structure & algorithm diagrams → game → exercises → quiz); exact `26.0` mean; untouched starters pass 0 checks.
-  - `w1/cheatsheet.html`: Plain-word operation costs (no Big-O), individually centered index labels.
-  - `w1/data/quiz.js`: Replaced `w1-q14`, added targeted misconceptions for every wrong option and hints on all questions, added declarative `verify` metadata.
-  - `w1/assignment.html` & `w1/starter/test_w1.py`: Added Windows `python test_w1.py` command and readable `[PASS]`/`[FAIL]` output with expected vs. actual values.
-  - Private repo: Added `w1/exercise_solutions.py` and updated `w1/solutions_all.html`.
-- **Verification Tooling Overhaul (`spring/dsa/tools/`)**:
-  - `python_staging.json` & `verify_site.py`: Strict positive Python allow-list (`ast_nodes`, `builtins`, `methods`, `modules`, `allow_str_loop`) enforced across weeks; generic `--week N`.
-  - `trace_python.py` & `verify_animations.cjs`: Non-circular `sys.settrace` verifier testing default + 20 random inputs per animation/mode (84 runs matching executed lines & variables identically). Removed `w1_anim_ref.py`.
-  - `verify_python_snippets.py`: Generic `--week N`, verifies 0 starter passes, checks private `exercise_solutions.py`, uses declarative `verify` metadata (zero question-ID branches).
-  - `verify_browsers.mjs`: Multi-browser Playwright suite testing `Chromium` and `WebKit` across both `file://` and `http://` (attempting `Firefox`, which could not launch inside this macOS sandbox due to profile restriction), testing DOM persistence, speed scaling, 360px single-viewport animation stack, Game losing & winning programs, Tab/Enter + clean `IndentationError` + 0-pass starters + solved exercises, and quiz hint/normalization.
+- **Phase 0 & Phase 1 Approved** (Draft PR #76 on branch `spring-dsa`).
+- **Legacy Move & Item G Link Retargeting**: Tagged `main` (`6f97ab1`) as `dsa-14w`, moved legacy site unchanged to `spring/dsa-14w/`, and updated downstream links cleanly in commit `0c53534`.
+- **Shared Component Library (`spring/dsa/assets/`) & Tooling (`spring/dsa/tools/`)**:
+  - `dsa-theme.css`, `dsa-core.js`, `dsa-python.js`, `dsa-quiz.js` (with custom recap title/saveScore options), `dsa-game.js`, `course-config.js`.
+  - `dsa-viz.js`: Persistent SVG components (`createMemoryDiagram`, `createArrayStrip` with `showNegIdx` & `errorSlot`, `createVarStrip`, `createBranchDiagram`, `createDotGrid`, `createGrowthChart`).
+  - `trace_python.py` & `verify_animations.cjs`: `sys.settrace` step parity including object-identity aliases, class instances, expected exceptions, and seeded PRNG (`--seed 20260201`).
+  - `verify_python_snippets.py` & `verify_site.py`: Strict positive allow-list AST checks (`python_staging.json`), `data-expected-regex` timing checks, untouched assignment starter 0-pass + private reference solution 100%-pass checks.
+  - `capture_walkthrough.mjs`: Generic `--week N` contact-sheet generator into private folder.
+- **Week 1 Finished (`spring/dsa/w1/` & private `w1/`)**:
+  - Added 3 missing interactive animations built on `DSAViz` components: `w1-branch-tracer`, `w1-index-strip` (positive/negative indices, `.append()`, `IndexError`), and `w1-range-while` (4 modes: `range(n)`, `range(a,b)`, `range(a,b,step)`, `while`), bringing Week 1 to 6 animations total (210 traced inputs matching CPython `sys.settrace`).
+  - Fixed Unit 1 (`temp_c = 32`), Unit 3 (`"while stops at step ="`), and Unit 5 (`None` one-sentence intro + `TypeError` on `total + 10`) wording; added `allow_none: true` for Week 1.
+  - Updated `w1_starter.py` & `test_w1.py` so untouched starter passes 0 of 9 checks, and captured Week 1 walkthrough contact sheet (33 screenshots in private repo).
+- **Week 2 Complete (`spring/dsa/w2/` & private `w2/`)**:
+  - `w2/index.html`: Week 1 visual recap + 5 recall questions (`data/recap.js`); Python box + CP1 refresher links; Unit 1 Best vs. Worst Case Scanner (`w2-best-worst`); Unit 2 Loop Operation Dot Grid (`w2-dot-grid`: single, square, triangular, halving); Unit 3 Big-O rules + Growth-Rate Race (`w2-growth-race` with interactive `n` slider) + live `time.perf_counter()` experiment; Unit 4 `"Will It Finish?"` 3-level game (`game-w2.js`); Unit 5 3 coding exercises (0-pass untouched starters); Unit 6 24-question bank (`data/quiz.js`).
+  - `w2/worksheet.html`, `w2/cheatsheet.html`, `w2/assignment.html`, `w2/starter/{w2_starter.py, test_w2.py, data/sensor_batch_w2.txt}`.
+  - Private `w2/`: `session_plan.html`, `checkpoint_quiz.html`, `checkpoint_key.html`, `solutions_all.html`, `assignment_solution_publishable.html`, `exercise_solutions.py`, `reference_solution.py`, `test_w2_hidden.py` (75/75), `part_a_checker.py`, `rubric_and_oral.md`, `walkthrough.html` (24 screenshots).
 
 ## In Progress
-- Phase 1 re-review on Draft PR #76 (`spring-dsa`).
+- Short instructor review of Week 2 (`spring-dsa` Draft PR #76).
 
 ## Next
-- Upon instructor approval of Phase 1 revision: **Phase 2** — build Weeks 2–6 one week at a time, then the Midterm pack.
+- Upon approval of Week 2: build Weeks 3–6 one week at a time and the Midterm pack.
