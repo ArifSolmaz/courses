@@ -3,6 +3,7 @@ name: PHY102 Quality Assurance
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'spring/phy102/**'
       - 'spring/assets/**'
@@ -18,10 +19,27 @@ permissions:
 
 concurrency:
   group: phy102-qa-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   notebooks:
+    name: notebooks (${{ matrix.sequence }} W${{ matrix.start }}–${{ matrix.end }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sequence: current
+            start: 1
+            end: 7
+          - sequence: current
+            start: 8
+            end: 14
+          - sequence: archive
+            start: 1
+            end: 7
+          - sequence: archive
+            start: 8
+            end: 14
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -32,12 +50,12 @@ jobs:
       - name: Install notebook dependencies
         run: python -m pip install numpy scipy matplotlib ipython ipykernel ipywidgets nbformat nbclient sympy pandas
       - name: Validate and execute notebooks
-        run: python spring/phy102/qa/check_notebooks.py
+        run: python -u spring/phy102/qa/check_notebooks.py --sequence ${{ matrix.sequence }} --start ${{ matrix.start }} --end ${{ matrix.end }}
       - name: Preserve execution evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phy102-notebook-results
+          name: phy102-notebook-results-${{ matrix.sequence }}-${{ matrix.start }}-${{ matrix.end }}
           path: spring/phy102/qa-results/notebooks/
           retention-days: 7
   browser:

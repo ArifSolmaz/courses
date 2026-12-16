@@ -1,5 +1,6 @@
 """Validate and execute every PHY102 notebook; aggregate failures."""
 from pathlib import Path
+import argparse
 import ast
 import os
 import traceback
@@ -14,8 +15,16 @@ OUT.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("MPLBACKEND", "Agg")
 failures = []
 subprocess.run([sys.executable, str(ROOT / "qa/check_curriculum.py")], check=True)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--sequence", choices=["all", "current", "archive"], default="all")
+parser.add_argument("--start", type=int, default=1, choices=range(1, 15))
+parser.add_argument("--end", type=int, default=14, choices=range(1, 15))
+args = parser.parse_args()
+if args.start > args.end:
+    parser.error("--start must not exceed --end")
+prefixes = {"all": ("Teaching_", ""), "current": ("Teaching_",), "archive": ("",)}
 paths = [ROOT / "notebooks" / f"{prefix}Week_{week:02d}.ipynb"
-         for prefix in ("Teaching_", "") for week in range(1, 15)]
+         for prefix in prefixes[args.sequence] for week in range(args.start, args.end+1)]
 for path in paths:
     try:
         nb = nbformat.read(path, as_version=4)
