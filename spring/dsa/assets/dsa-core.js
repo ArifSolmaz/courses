@@ -1,6 +1,6 @@
 /* ==========================================================================
    DSA Core — Safe Storage, Theme Toggle, Shared Nav & Progress Tracking
-   Works identically from file:// and https://, even if localStorage is blocked.
+   Works identically from file:// and hosted HTTP/HTTPS, even if localStorage is blocked.
    ========================================================================== */
 (function (global) {
   "use strict";
