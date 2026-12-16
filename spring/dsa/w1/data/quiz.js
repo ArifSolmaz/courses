@@ -1,7 +1,8 @@
 /* ==========================================================================
    DSA Week 1 — Practice Question Bank (24 questions; 10 drawn per attempt)
    Separated from page logic for offline file:// loading, reuse & translation.
-   Strict Week 1 Python only (no import, //, class, None, dict, set, tuple, slicing).
+   Strict Week 1 Python only. Every wrong MCQ option has targeted feedback;
+   every typed/order question has a non-spoiling hint + full explanation.
    ========================================================================== */
 window.DSA_QUIZ_W1 = [
   {
@@ -13,6 +14,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this Python code print?",
     code: "a = [10, 20, 30]\nb = a\nb[1] = 99\nprint(a)",
     answer: "[10, 99, 30]",
+    verify: { mode: "stdout" },
+    hint: "Does b = a create a second list or bind b to the same list object as a?",
     explain: "b = a binds b to the exact same list object as a, so changing b[1] also changes a[1]."
   },
   {
@@ -24,6 +27,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this Python code print?",
     code: "a = [10, 20, 30]\nb = a.copy()\nb[1] = 99\nprint(a)",
     answer: "[10, 20, 30]",
+    verify: { mode: "stdout" },
+    hint: "Notice .copy() allocates a separate list object before b[1] = 99 runs.",
     explain: "a.copy() creates a separate list object in memory, leaving a untouched."
   },
   {
@@ -36,7 +41,9 @@ window.DSA_QUIZ_W1 = [
     options: ["2", "3", "4", "Error"],
     answer: 1,
     misconceptions: {
-      0: "y = x does not copy the list; both names refer to the same list object, so appending to y grows x too."
+      "0": "y = x does not copy the list; both names refer to the same list object, so appending to y grows x too.",
+      "2": "Only one value (12) was appended to a 2-element list.",
+      "3": "Appending to a list via an alias is completely valid Python."
     },
     explain: "x and y are aliases for one list, which now holds [4, 8, 12] (length 3)."
   },
@@ -48,6 +55,7 @@ window.DSA_QUIZ_W1 = [
     type: "numeric",
     prompt: "A sensor list has 6 readings: temps = [21, 24, 29, 25, 31, 23]. What value is temps[-2]?",
     answer: 31,
+    hint: "Count backwards from the end: index -1 is the last reading (23).",
     explain: "Negative index -1 is the last item (23), so -2 is the second-to-last item (31)."
   },
   {
@@ -65,7 +73,9 @@ window.DSA_QUIZ_W1 = [
     ],
     answer: 1,
     misconceptions: {
-      0: "Assigning 0 or temps[0] takes one step; the issue is correctness on negative temperatures."
+      "0": "Assigning 0 or temps[0] takes one step; the issue is correctness on negative temperatures.",
+      "2": "Python freely compares 0 with floats like 0 < -5.2.",
+      "3": "Reading temps[0] only inspects slot 0; it never changes list order."
     },
     explain: "Initializing from temps[0] guarantees best_max starts as an actual reading from the sensor log."
   },
@@ -83,6 +93,11 @@ window.DSA_QUIZ_W1 = [
       "They are two words for the same thing."
     ],
     answer: 0,
+    misconceptions: {
+      "1": "Both work with any kind of engineering data (numbers, flags, sensor logs).",
+      "2": "Speed comes from how a structure and an algorithm work together, not one beating the other.",
+      "3": "Layout of data and the steps operating on it are distinct concepts."
+    },
     explain: "A data structure organizes stored data (like a list of readings), while an algorithm defines exact steps to compute an answer."
   },
   {
@@ -94,6 +109,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this loop print?",
     code: "total = 0\nfor k in range(1, 5):\n    total = total + k\nprint(total)",
     answer: "10",
+    verify: { mode: "stdout" },
+    hint: "Remember range(1, 5) stops BEFORE 5.",
     explain: "range(1, 5) produces 1, 2, 3, 4 (stopping before 5), and 1 + 2 + 3 + 4 = 10."
   },
   {
@@ -105,6 +122,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this function call print?",
     code: "def bump(nums):\n    nums[0] = nums[0] + 5\n\nlog = [10, 20]\nbump(log)\nprint(log)",
     answer: "[15, 20]",
+    verify: { mode: "stdout" },
+    hint: "Parameter nums points to the exact same list object as log.",
     explain: "Passing log to bump binds parameter nums to the same list object, so mutating nums[0] changes log."
   },
   {
@@ -116,6 +135,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this code print?",
     code: "def double_first(x):\n    x = x * 2\n    return x\n\nval = 7\nres = double_first(val)\nprint(val, res)",
     answer: "7 14",
+    verify: { mode: "stdout" },
+    hint: "Reassigning local parameter x inside a function does not overwrite caller variable val.",
     explain: "Rebinding local name x = x * 2 inside the function does not change caller variable val."
   },
   {
@@ -129,8 +150,9 @@ window.DSA_QUIZ_W1 = [
     options: ["0", "1", "2", "3"],
     answer: 2,
     misconceptions: {
-      1: "Check i = 1 (32 > 28) AND i = 2 (29 > 28): both pass the condition.",
-      3: "i = 4 (35 > 28) has not happened yet at the end of i = 2."
+      "0": "Check i = 1 (temps[1] = 32 > 28) and i = 2 (temps[2] = 29 > 28).",
+      "1": "Check i = 1 (32 > 28) AND i = 2 (29 > 28): both pass the condition.",
+      "3": "i = 4 (35 > 28) has not happened yet at the end of i = 2."
     },
     explain: "i=0 (20): 0; i=1 (32): 1; i=2 (29): 2."
   },
@@ -149,6 +171,11 @@ window.DSA_QUIZ_W1 = [
       "for t in temps skips temps[0]"
     ],
     answer: 1,
+    misconceptions: {
+      "0": "Mean divides by the full count len(temps), not len(temps) - 1.",
+      "2": "Starting total at 1 would bias every sum by +1.",
+      "3": "for t in temps starts at index 0; look closely at indentation on line 5."
+    },
     explain: "Because return is inside the loop, the function returns temps[0] / len(temps) on the very first iteration."
   },
   {
@@ -163,9 +190,14 @@ window.DSA_QUIZ_W1 = [
       "out = raw creates an alias, so modifying out also mutates raw",
       "range(len(out)) skips the last item",
       "factor cannot multiply list items",
-      "return out returns None"
+      "return out returns nothing"
     ],
     answer: 0,
+    misconceptions: {
+      "1": "range(len(out)) visits every index 0 through len(out) - 1.",
+      "2": "Multiplying one numeric element out[i] * factor works fine.",
+      "3": "return out explicitly returns the list reference."
+    },
     explain: "Using out = raw.copy() (or building a new empty list out = []) keeps raw unchanged."
   },
   {
@@ -185,6 +217,7 @@ window.DSA_QUIZ_W1 = [
       "boxes[0] = boxes[1]",
       "boxes[1] = temp"
     ],
+    hint: "Save one value in temp BEFORE overwriting boxes[0].",
     explain: "Save boxes[0] into temp first, overwrite boxes[0] with boxes[1], then copy temp into boxes[1]."
   },
   {
@@ -192,25 +225,13 @@ window.DSA_QUIZ_W1 = [
     week: 1,
     clo: "CLO1",
     difficulty: "Core",
-    type: "order",
-    prompt: "Order the 6 steps of our course learning sequence for every new concept:",
-    items: [
-      "Trace by hand",
-      "Control the animation",
-      "Concrete mechatronics situation",
-      "Predict the next step",
-      "Practice coding & problems",
-      "Read line-synced Python code"
-    ],
-    answer: [
-      "Concrete mechatronics situation",
-      "Control the animation",
-      "Predict the next step",
-      "Read line-synced Python code",
-      "Trace by hand",
-      "Practice coding & problems"
-    ],
-    explain: "See the physical situation and animation first, predict, then connect to code, trace by hand, and practice."
+    type: "output",
+    prompt: "What does this stepped range loop print?",
+    code: "out = []\nfor k in range(2, 9, 3):\n    out.append(k)\nprint(out)",
+    answer: "[2, 5, 8]",
+    verify: { mode: "stdout" },
+    hint: "Start at 2, add 3 each time, and stop before reaching 9.",
+    explain: "range(2, 9, 3) produces 2, then 2+3=5, then 5+3=8; 8+3=11 >= 9 so it stops."
   },
   {
     id: "w1-q15",
@@ -221,6 +242,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "How many times does the print statement execute in this while loop?",
     code: "i = 0\nwhile i < 4:\n    print(i)\n    i = i + 1",
     answer: 4,
+    verify: { mode: "line_count" },
+    hint: "List the values of i for which i < 4 is True starting at 0.",
     explain: "It prints for i = 0, 1, 2, 3 (4 times), then stops when i becomes 4."
   },
   {
@@ -232,6 +255,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this code print?",
     code: "a = [5, 10]\nb = a\nc = a.copy()\na.append(15)\nc[0] = 99\nprint(len(b), a[0], c[0])",
     answer: "3 5 99",
+    verify: { mode: "stdout" },
+    hint: "Track which variables share a's object and which has its own copy.",
     explain: "b aliases a, so appending 15 makes len(b) == 3; c is a copy, so c[0] = 99 leaves a[0] at 5."
   },
   {
@@ -248,6 +273,11 @@ window.DSA_QUIZ_W1 = [
       "It must produce a well-defined output from valid input"
     ],
     answer: 2,
+    misconceptions: {
+      "0": "Unambiguous steps are essential—vague rules fail.",
+      "1": "An endless procedure is not an algorithm; it must terminate.",
+      "3": "An algorithm must turn valid input into defined output."
+    },
     explain: "Algorithms existed long before Python classes; they require clear, finite steps transforming input to output."
   },
   {
@@ -259,6 +289,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this code print?",
     code: "vals = [3, 7, 2, 9]\nflag = 0\nfor v in vals:\n    if v >= 3 and v <= 7:\n        flag = flag + 1\nprint(flag)",
     answer: "2",
+    verify: { mode: "stdout" },
+    hint: "Check each value against BOTH v >= 3 and v <= 7.",
     explain: "3 and 7 satisfy 3 <= v <= 7; 2 is too small and 9 is too large, so flag = 2."
   },
   {
@@ -270,6 +302,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "After running this code, what is the list `boxes`?",
     code: "boxes = [30, 10, 20]\nif boxes[0] > boxes[1]:\n    t = boxes[0]\n    boxes[0] = boxes[1]\n    boxes[1] = t\nif boxes[1] > boxes[2]:\n    t = boxes[1]\n    boxes[1] = boxes[2]\n    boxes[2] = t",
     answer: "[10, 20, 30]",
+    verify: { mode: "var", varName: "boxes" },
+    hint: "Trace the list after the first swap, then check indices 1 and 2 on the updated list.",
     explain: "First swap turns [30, 10, 20] into [10, 30, 20]; second swap turns it into [10, 20, 30]."
   },
   {
@@ -286,6 +320,11 @@ window.DSA_QUIZ_W1 = [
       "return can only be called once per program"
     ],
     answer: 1,
+    misconceptions: {
+      "0": "print() only reads and formats values; it does not delete objects.",
+      "2": "print() works with any value (lists, floats, strings).",
+      "3": "Different functions (and multiple branches) can use return freely."
+    },
     explain: "Printing writes text for humans; returning sends a usable Python value back into the caller's expression."
   },
   {
@@ -297,6 +336,8 @@ window.DSA_QUIZ_W1 = [
     prompt: "What does this code print?",
     code: "p = [1, 2, 3]\nq = p\np = [4, 5, 6]\nprint(q)",
     answer: "[1, 2, 3]",
+    verify: { mode: "stdout" },
+    hint: "Did line 3 mutate the list inside p, or rebind only the name p to a brand-new list?",
     explain: "Reassigning p = [4, 5, 6] moves only the label p to a new list; q still points to [1, 2, 3]!"
   },
   {
@@ -314,6 +355,11 @@ window.DSA_QUIZ_W1 = [
       "Lists must have at least 4 elements"
     ],
     answer: 0,
+    misconceptions: {
+      "1": "len() works on any list regardless of element type.",
+      "2": "last is a normal variable name, not a Python keyword.",
+      "3": "Lists can have any length, including 0, 1, or 3."
+    },
     explain: "A list of length 3 has indices 0, 1, 2. Use sensor_log[len(sensor_log) - 1] or sensor_log[-1]."
   },
   {
@@ -323,10 +369,12 @@ window.DSA_QUIZ_W1 = [
     difficulty: "Core",
     type: "numeric",
     prompt: "What does this code print?",
-    code: "readings = [20, 22, 26]\nprint((readings[0] + readings[1] + readings[2]) / len(readings))",
-    answer: 22.666666666666668,
+    code: "readings = [20, 22, 27]\nprint((readings[0] + readings[1] + readings[2]) / len(readings))",
+    answer: 23.0,
+    verify: { mode: "stdout" },
     tolerance: 0.01,
-    explain: "(20 + 22 + 26) / 3 = 68 / 3 = 22.67."
+    hint: "Sum the three readings and divide by len(readings) = 3.",
+    explain: "(20 + 22 + 27) / 3 = 69 / 3 = 23.0."
   },
   {
     id: "w1-q24",
@@ -342,6 +390,11 @@ window.DSA_QUIZ_W1 = [
       "raw_log = test_log"
     ],
     answer: 1,
+    misconceptions: {
+      "0": "test_log = raw_log creates an alias; changes to test_log overwrite raw_log.",
+      "2": "raw_log[0] gives only one number, not a list of readings.",
+      "3": "That overwrites raw_log and fails if test_log does not exist yet."
+    },
     explain: "raw_log.copy() creates an independent list object so edits to test_log never corrupt raw_log."
   }
 ];

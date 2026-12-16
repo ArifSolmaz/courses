@@ -1,20 +1,17 @@
 /* ==========================================================================
-   DSA Week 1 — Truthful Step-by-Step Animation Builders & SVG Renderers
-   Animations:
-     1) w1-memory        : b = a (alias) vs b = a.copy() (separate object)
-     2) w1-loop-tracer   : temperature log scan (min, max, total, above limit)
-     3) w1-function-flow : passing a list to a function & returning a new copy
-   Exported for Node verification (verify_animations.cjs) AND mounted in browser.
+   DSA Week 1 — Animations Built on Shared DSAViz Persistent Components
+   - Zero hand-placed SVG coordinates; uses createMemoryDiagram, createArrayStrip,
+     and createVarStrip.
+   - Traces EVERY executed Python line in exact CPython sys.settrace order.
+   - Strict visual role table: neutral names, active (▸), compare (?), move (⇄),
+     done (✓). Never uses green for "test was true".
+   - Predict Mode asks at every decision point (options shuffled by DSAViz).
    ========================================================================== */
 (function (global) {
   "use strict";
 
   function cloneArr(arr) {
     return arr.slice();
-  }
-
-  function svgEsc(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
   function parseNumList(raw, minLen, maxLen) {
@@ -34,194 +31,125 @@
   /* --------------------------------------------------------------------------
      1. Memory & Aliasing Diagram (b = a vs b = a.copy())
      -------------------------------------------------------------------------- */
-  var MEMORY_CODE = [
-    "a = [22, 25, 29]",
-    "b = a          # alias: same list object",
-    "b[1] = 99      # changes both a and b",
-    "c = a.copy()   # new list object in memory",
-    "c[0] = 15      # only c changes"
-  ];
+  function getMemoryCode(vals) {
+    var arr = vals && vals.length >= 3 ? vals : [22, 25, 29];
+    return [
+      "a = [" + arr.join(", ") + "]",
+      "b = a",
+      "b[1] = 99",
+      "c = a.copy()",
+      "c[0] = 15"
+    ];
+  }
 
   function buildMemoryTrace(inputArr) {
     var src = cloneArr(inputArr && inputArr.length >= 3 ? inputArr : [22, 25, 29]);
     var steps = [];
-    var reads = 0;
     var writes = 0;
     var obj1 = null;
     var obj2 = null;
     var refs = {};
 
-    function snap(line, op, caption, predict, highlightObj) {
+    function snap(line, caption, predict, flyingValue, objRoles) {
+      var vars = {};
+      if (refs.a) vars.a = obj1.slice();
+      if (refs.b) vars.b = obj1.slice();
+      if (refs.c) vars.c = obj2.slice();
       steps.push({
         line: line,
-        op: op,
-        indices: {},
-        vars: { a: refs.a || null, b: refs.b || null, c: refs.c || null },
+        scope: "<module>",
+        vars: vars,
         counters: { Steps: steps.length + 1, Writes: writes },
         caption: caption,
         predict: predict || null,
-        state: {
+        view: {
           refs: { a: refs.a || null, b: refs.b || null, c: refs.c || null },
-          objects: {
-            obj1: obj1 ? obj1.slice() : null,
-            obj2: obj2 ? obj2.slice() : null
-          },
-          highlightObj: highlightObj || null
+          obj1: obj1 ? obj1.slice() : null,
+          obj2: obj2 ? obj2.slice() : null,
+          flyingValue: flyingValue || null,
+          objRoles: objRoles || {}
         }
       });
     }
 
-    // Line 1: a = [...]
     obj1 = cloneArr(src);
     refs.a = "obj1";
     writes += 1;
-    snap(1, "alloc_bind", "Line 1 creates list object #1 in memory and binds name a to it.", null, "obj1");
+    snap(1, "Line 1 creates list object #1 [" + obj1.join(", ") + "] and binds name a to it.", null, null, { obj1: "active" });
 
-    // Line 2: b = a
     refs.b = "obj1";
     writes += 1;
     snap(
       2,
-      "alias_bind",
-      "Line 2 copies the reference, not the numbers: both a and b point to object #1.",
+      "Line 2 binds b to the same list object #1 as a (alias, no numbers copied).",
       {
         prompt: "Line 3 will run b[1] = 99. What will a[1] become?",
-        options: ["Still " + obj1[1], "99 (because a and b share object #1)", "Error"],
-        answer: 1,
-        explain: "Because b = a made b an alias of the same list object, editing b[1] mutates object #1, which a also reads."
+        options: ["99 (a and b share object #1)", "Still " + obj1[1] + " (b has its own copy)", "IndexError"],
+        answer: 0,
+        explain: "Because b = a created an alias to object #1, writing b[1] = 99 updates the list that a also points to."
       },
-      "obj1"
+      null,
+      { obj1: "active" }
     );
 
-    // Line 3: b[1] = 99
     obj1[1] = 99;
     writes += 1;
     snap(
       3,
-      "mutate_alias",
-      "Line 3 writes 99 into slot 1 of object #1, so both a[1] and b[1] are now 99.",
+      "Line 3 writes 99 into object #1[1]; both a and b now read [" + obj1.join(", ") + "].",
       null,
-      "obj1"
+      { fromX: 90, fromY: 96, toObj: "obj1", toSlot: 1, text: "99" },
+      { obj1Cell1: "move" }
     );
 
-    // Line 4: c = a.copy()
     obj2 = cloneArr(obj1);
     refs.c = "obj2";
     writes += 1;
     snap(
       4,
-      "copy_bind",
-      "Line 4 allocates a separate list object #2 with a.copy() and binds c to it.",
+      "Line 4 allocates a brand-new list object #2 via a.copy() and binds c to it.",
       {
         prompt: "Line 5 will run c[0] = 15. What happens to a[0]?",
-        options: ["a[0] changes to 15", "a[0] stays " + obj1[0] + " (separate object)", "Both become empty"],
-        answer: 1,
-        explain: "a.copy() built a brand-new list object #2, so changing c[0] leaves object #1 untouched."
+        options: ["a[0] stays " + obj1[0] + " because c points to object #2", "a[0] changes to 15", "a becomes empty"],
+        answer: 0,
+        explain: "a.copy() created a separate list object #2, so changing c[0] never alters object #1."
       },
-      "obj2"
+      { fromObj: "obj1", fromSlot: 0, toObj: "obj2", toSlot: 0, text: "copy" },
+      { obj2: "done" }
     );
 
-    // Line 5: c[0] = 15
     obj2[0] = 15;
     writes += 1;
     snap(
       5,
-      "mutate_copy",
-      "Line 5 modifies only object #2: c[0] is 15 while a and b remain [" + obj1.join(", ") + "].",
+      "Line 5 writes 15 into object #2[0]; c is [" + obj2.join(", ") + "] while a and b remain [" + obj1.join(", ") + "].",
       null,
-      "obj2"
+      { fromX: 90, fromY: 130, toObj: "obj2", toSlot: 0, text: "15" },
+      { obj2Cell0: "move" }
     );
 
     return steps;
   }
 
-  function renderMemoryStage(stage, frame) {
-    var st = frame.state;
-    var refs = st.refs;
-    var objs = st.objects;
-
-    var w = 520;
-    var h = 210;
-    var parts = [
-      '<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Memory names and list objects diagram">'
-    ];
-    parts.push('<text x="20" y="22" font-size="12" font-family="var(--font-mono)" fill="var(--muted)">NAMES (labels)</text>');
-    parts.push('<text x="220" y="22" font-size="12" font-family="var(--font-mono)" fill="var(--muted)">OBJECT MEMORY</text>');
-
-    var names = [
-      { key: "a", y: 50, color: "var(--sem-active)", bg: "var(--sem-active-bg)" },
-      { key: "b", y: 105, color: "var(--sem-swap)", bg: "var(--sem-swap-bg)" },
-      { key: "c", y: 160, color: "var(--sem-done)", bg: "var(--sem-done-bg)" }
-    ];
-
-    var objPositions = { obj1: { x: 220, y: 45 }, obj2: { x: 220, y: 135 } };
-
-    names.forEach(function (nm) {
-      var bound = refs[nm.key];
-      parts.push(
-        '<rect x="20" y="' + nm.y + '" width="76" height="34" rx="6" fill="' +
-          (bound ? nm.bg : "var(--surface)") + '" stroke="' +
-          (bound ? nm.color : "var(--border)") + '" stroke-width="2"/>'
-      );
-      parts.push(
-        '<text x="58" y="' + (nm.y + 22) + '" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="' +
-          (bound ? nm.color : "var(--dim)") + '">' + nm.key + (bound ? "" : " (unset)") + "</text>"
-      );
-      if (bound && objPositions[bound]) {
-        var tgt = objPositions[bound];
-        var dash = nm.key === "b" ? ' stroke-dasharray="5 3"' : "";
-        parts.push(
-          '<line x1="96" y1="' + (nm.y + 17) + '" x2="' + (tgt.x - 6) + '" y2="' + (tgt.y + 22) +
-            '" stroke="' + nm.color + '" stroke-width="2.5"' + dash + "/>"
-        );
-        parts.push('<circle cx="' + (tgt.x - 4) + '" cy="' + (tgt.y + 22) + '" r="4" fill="' + nm.color + '"/>');
-      }
-    });
-
-    ["obj1", "obj2"].forEach(function (oid, oi) {
-      var arr = objs[oid];
-      if (!arr) return;
-      var pos = objPositions[oid];
-      var isHl = st.highlightObj === oid;
-      var stroke = isHl ? "var(--sem-active)" : "var(--border-strong)";
-      parts.push(
-        '<text x="' + pos.x + '" y="' + (pos.y - 6) + '" font-size="11" font-family="var(--font-mono)" fill="var(--muted)">Object #' + (oi + 1) + "</text>"
-      );
-      var cellW = Math.min(54, Math.floor(270 / arr.length));
-      arr.forEach(function (val, ci) {
-        var cx = pos.x + ci * cellW;
-        parts.push(
-          '<rect x="' + cx + '" y="' + pos.y + '" width="' + cellW + '" height="44" fill="var(--surface)" stroke="' + stroke + '" stroke-width="2"/>'
-        );
-        parts.push(
-          '<text x="' + (cx + cellW / 2) + '" y="' + (pos.y + 27) + '" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">' + svgEsc(val) + "</text>"
-        );
-        parts.push(
-          '<text x="' + (cx + cellW / 2) + '" y="' + (pos.y + 58) + '" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--dim)">[' + ci + "]</text>"
-        );
-      });
-    });
-
-    parts.push("</svg>");
-    stage.innerHTML = parts.join("");
-  }
-
   /* --------------------------------------------------------------------------
-     2. Loop & Accumulator Tracer (temperature sensor log)
+     2. Loop & Accumulator Tracer (traces EVERY executed line in sys.settrace)
      -------------------------------------------------------------------------- */
-  var LOOP_CODE = [
-    "temps = [22, 28, 25, 31, 24]",
-    "limit = 26",
-    "best_max = temps[0]",
-    "above_count = 0",
-    "for i in range(len(temps)):",
-    "    val = temps[i]",
-    "    if val > best_max:",
-    "        best_max = val",
-    "    if val > limit:",
-    "        above_count = above_count + 1",
-    "print(best_max, above_count)"
-  ];
+  function getLoopCode(vals) {
+    var arr = vals && vals.length >= 2 ? vals : [22, 28, 25, 31, 24];
+    return [
+      "temps = [" + arr.join(", ") + "]",
+      "limit = 26",
+      "best_max = temps[0]",
+      "above_count = 0",
+      "for i in range(len(temps)):",
+      "    val = temps[i]",
+      "    if val > best_max:",
+      "        best_max = val",
+      "    if val > limit:",
+      "        above_count = above_count + 1",
+      "print(best_max, above_count)"
+    ];
+  }
 
   function buildLoopTrace(inputArr) {
     var temps = cloneArr(inputArr && inputArr.length >= 2 ? inputArr : [22, 28, 25, 31, 24]);
@@ -230,218 +158,380 @@
     var comps = 0;
     var reads = 0;
 
-    var bestMax = temps[0];
-    reads += 1;
-    var aboveCount = 0;
-    var activeIdx = null;
-    var val = null;
+    var hasTemps = false;
+    var hasLimit = false;
+    var hasBest = false;
+    var hasAbove = false;
+    var hasI = false;
+    var hasVal = false;
+    var bestMax;
+    var aboveCount;
+    var iVal;
+    var valVal;
 
-    function snap(line, op, caption, predict, phase) {
+    function snap(line, caption, predict, opts) {
+      opts = opts || {};
+      var vars = {};
+      if (hasTemps) vars.temps = temps.slice();
+      if (hasLimit) vars.limit = limit;
+      if (hasBest) vars.best_max = bestMax;
+      if (hasAbove) vars.above_count = aboveCount;
+      if (hasI) vars.i = iVal;
+      if (hasVal) vars.val = valVal;
+
       steps.push({
         line: line,
-        op: op,
-        indices: { i: activeIdx },
-        vars: { best_max: bestMax, above_count: aboveCount, val: val, limit: limit },
+        scope: "<module>",
+        vars: vars,
         counters: { Comparisons: comps, Reads: reads },
         caption: caption,
         predict: predict || null,
-        state: { temps: temps.slice(), i: activeIdx, val: val, best_max: bestMax, above_count: aboveCount, limit: limit, phase: phase || "active" }
-      });
-    }
-
-    snap(3, "init_max", "Initialize best_max to the first reading temps[0] = " + bestMax + " so negative logs still work.", null, "active");
-    snap(4, "init_count", "Initialize above_count = 0 before scanning any sensor readings.", null, "active");
-
-    for (var i = 0; i < temps.length; i++) {
-      activeIdx = i;
-      val = temps[i];
-      reads += 1;
-      snap(
-        6,
-        "read_item",
-        "Iteration i = " + i + ": read val = temps[" + i + "] = " + val + ".",
-        i === 1 ? {
-          prompt: "At i = 1, val is " + val + " and best_max is " + bestMax + ". Will best_max change?",
-          options: [val > bestMax ? "Yes, update best_max to " + val : "No, keep " + bestMax, val > bestMax ? "No, keep " + bestMax : "Yes, update best_max to " + val],
-          answer: 0,
-          explain: val > bestMax ? val + " > " + bestMax + " is True, so line 8 updates best_max." : val + " > " + bestMax + " is False, so line 8 is skipped."
-        } : null,
-        "active"
-      );
-
-      comps += 1;
-      if (val > bestMax) {
-        bestMax = val;
-        snap(8, "update_max", "val (" + val + ") exceeds best_max, so best_max updates to " + bestMax + ".", null, "done");
-      } else {
-        snap(7, "keep_max", "val (" + val + ") is not greater than best_max (" + bestMax + "), so best_max stays.", null, "compare");
-      }
-
-      comps += 1;
-      if (val > limit) {
-        aboveCount = aboveCount + 1;
-        snap(10, "inc_above", "val (" + val + ") > limit (" + limit + "), so above_count becomes " + aboveCount + ".", null, "done");
-      } else {
-        snap(9, "skip_above", "val (" + val + ") <= limit (" + limit + "), so above_count stays " + aboveCount + ".", null, "compare");
-      }
-    }
-
-    activeIdx = null;
-    snap(11, "loop_done", "Loop finished! Peak reading best_max = " + bestMax + ", readings above " + limit + " = " + aboveCount + ".", null, "done");
-    return steps;
-  }
-
-  function renderLoopStage(stage, frame) {
-    var st = frame.state;
-    var arr = st.temps;
-    var w = 520;
-    var h = 195;
-    var cellW = Math.min(72, Math.floor(460 / arr.length));
-    var startX = Math.floor((w - cellW * arr.length) / 2);
-
-    var parts = ['<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Loop traversal over temperature readings">'];
-    arr.forEach(function (v, idx) {
-      var x = startX + idx * cellW;
-      var isCur = st.i === idx;
-      var fill = "var(--surface)";
-      var stroke = "var(--border-strong)";
-      if (isCur) {
-        if (st.phase === "done") { fill = "var(--sem-done-bg)"; stroke = "var(--sem-done)"; }
-        else if (st.phase === "compare") { fill = "var(--sem-compare-bg)"; stroke = "var(--sem-compare)"; }
-        else { fill = "var(--sem-active-bg)"; stroke = "var(--sem-active)"; }
-      }
-      if (isCur) {
-        parts.push('<text x="' + (x + cellW / 2) + '" y="24" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="' + stroke + '">i=' + idx + " ▼</text>");
-      }
-      parts.push('<rect x="' + x + '" y="34" width="' + cellW + '" height="46" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>');
-      parts.push('<text x="' + (x + cellW / 2) + '" y="62" text-anchor="middle" font-size="14" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">' + svgEsc(v) + "</text>");
-      parts.push('<text x="' + (x + cellW / 2) + '" y="96" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--dim)">[' + idx + "]</text>");
-    });
-
-    var boxes = [
-      ["val", st.val === null ? "—" : st.val, 40],
-      ["best_max", st.best_max, 160],
-      ["above_count", st.above_count, 290],
-      ["limit", st.limit, 415]
-    ];
-    boxes.forEach(function (b) {
-      parts.push('<rect x="' + b[2] + '" y="120" width="96" height="52" rx="6" fill="var(--surface)" stroke="var(--border-strong)"/>');
-      parts.push('<text x="' + (b[2] + 48) + '" y="139" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--muted)">' + b[0] + "</text>");
-      parts.push('<text x="' + (b[2] + 48) + '" y="161" text-anchor="middle" font-size="14" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">' + svgEsc(b[1]) + "</text>");
-    });
-
-    parts.push("</svg>");
-    stage.innerHTML = parts.join("");
-  }
-
-  /* --------------------------------------------------------------------------
-     3. Function Call Flow (copy + transform without mutating caller list)
-     -------------------------------------------------------------------------- */
-  var FN_CODE = [
-    "def apply_gain_copy(raw, gain):",
-    "    scaled = []",
-    "    for x in raw:",
-    "        scaled.append(x * gain)",
-    "    return scaled",
-    "readings = [10, 20, 30]",
-    "calibrated = apply_gain_copy(readings, 2)"
-  ];
-
-  function buildFunctionTrace(inputArr) {
-    var readings = cloneArr(inputArr && inputArr.length >= 2 ? inputArr : [10, 20, 30]);
-    var gain = 2;
-    var steps = [];
-    var writes = 0;
-    var scaled = null;
-    var activeX = null;
-    var calibrated = null;
-
-    function snap(line, op, caption, predict) {
-      steps.push({
-        line: line,
-        op: op,
-        indices: {},
-        vars: { readings: readings.slice(), scaled: scaled ? scaled.slice() : null, x: activeX, calibrated: calibrated ? calibrated.slice() : null },
-        counters: { Writes: writes },
-        caption: caption,
-        predict: predict || null,
-        state: {
-          readings: readings.slice(),
-          scaled: scaled ? scaled.slice() : null,
-          x: activeX,
-          calibrated: calibrated ? calibrated.slice() : null,
-          gain: gain
+        view: {
+          temps: hasTemps ? temps.slice() : [],
+          i: hasI && !opts.loopDone ? iVal : null,
+          val: hasVal ? valVal : null,
+          best_max: hasBest ? bestMax : null,
+          above_count: hasAbove ? aboveCount : null,
+          limit: hasLimit ? limit : null,
+          cellRole: opts.cellRole || "active",
+          changedVar: opts.changedVar || null,
+          condBadge: opts.condBadge || null,
+          fly: opts.fly || null
         }
       });
     }
 
-    snap(6, "caller_list", "Caller creates readings = [" + readings.join(", ") + "] before calling the function.", null);
-    scaled = [];
-    writes += 1;
-    snap(2, "fn_init", "Inside apply_gain_copy, scaled = [] allocates a fresh empty list for the output.", {
-      prompt: "When apply_gain_copy appends values to scaled, will readings change?",
-      options: ["No — scaled is a separate list object", "Yes — readings doubles too"],
-      answer: 0,
-      explain: "scaled = [] created a brand-new list, so appending to scaled leaves readings unchanged."
+    hasTemps = true;
+    snap(1, "Line 1 stores the sensor readings list temps = [" + temps.join(", ") + "].");
+
+    hasLimit = true;
+    snap(2, "Line 2 sets the safety threshold limit = " + limit + ".");
+
+    bestMax = temps[0];
+    reads += 1;
+    hasBest = true;
+    snap(3, "Line 3 initializes best_max = temps[0] = " + bestMax + " so negative readings still work.", null, {
+      changedVar: "best_max",
+      fly: { fromIdx: 0, varIdx: 1, text: String(bestMax) }
     });
 
-    for (var k = 0; k < readings.length; k++) {
-      activeX = readings[k];
-      scaled.push(activeX * gain);
-      writes += 1;
-      snap(4, "fn_append", "Loop takes x = " + activeX + " and appends x * 2 = " + (activeX * gain) + " to scaled.", null);
+    aboveCount = 0;
+    hasAbove = true;
+    snap(4, "Line 4 initializes above_count = 0 before checking any reading.", null, { changedVar: "above_count" });
+
+    for (var idx = 0; idx < temps.length; idx++) {
+      iVal = idx;
+      hasI = true;
+      snap(5, "Line 5 advances the for-loop index to i = " + idx + ".");
+
+      valVal = temps[idx];
+      reads += 1;
+      hasVal = true;
+      snap(6, "Line 6 reads val = temps[" + idx + "] = " + valVal + ".", null, {
+        changedVar: "val",
+        fly: { fromIdx: idx, varIdx: 0, text: String(valVal) }
+      });
+
+      comps += 1;
+      var gtBest = valVal > bestMax;
+      snap(
+        7,
+        "Line 7 tests val > best_max (" + valVal + " > " + bestMax + ") → " + (gtBest ? "True" : "False") + ".",
+        {
+          prompt: "val is " + valVal + " and best_max is " + bestMax + ". What happens after line 7?",
+          options: [
+            "Execute line 8 (best_max becomes " + valVal + ")",
+            "Skip line 8 (best_max stays " + bestMax + ")"
+          ],
+          answer: gtBest ? 0 : 1,
+          explain: gtBest ? valVal + " > " + bestMax + " is True, so line 8 updates best_max." : valVal + " > " + bestMax + " is False, so line 8 is skipped."
+        },
+        { cellRole: "compare", condBadge: valVal + " > " + bestMax + " → " + (gtBest ? "True" : "False") }
+      );
+
+      if (gtBest) {
+        bestMax = valVal;
+        snap(8, "Line 8 updates best_max to " + bestMax + ".", null, {
+          changedVar: "best_max",
+          cellRole: "move",
+          fly: { fromIdx: idx, varIdx: 1, text: String(bestMax) }
+        });
+      }
+
+      comps += 1;
+      var gtLimit = valVal > limit;
+      snap(
+        9,
+        "Line 9 tests val > limit (" + valVal + " > " + limit + ") → " + (gtLimit ? "True" : "False") + ".",
+        {
+          prompt: "val is " + valVal + " and limit is " + limit + ". Does above_count change?",
+          options: [
+            "Yes, execute line 10 (above_count becomes " + (aboveCount + 1) + ")",
+            "No, skip line 10 (above_count stays " + aboveCount + ")"
+          ],
+          answer: gtLimit ? 0 : 1,
+          explain: gtLimit ? valVal + " > " + limit + " is True, so line 10 increments above_count." : valVal + " > " + limit + " is False, so line 10 is skipped."
+        },
+        { cellRole: "compare", condBadge: valVal + " > " + limit + " → " + (gtLimit ? "True" : "False") }
+      );
+
+      if (gtLimit) {
+        aboveCount = aboveCount + 1;
+        snap(10, "Line 10 increments above_count to " + aboveCount + ".", null, { changedVar: "above_count" });
+      }
     }
 
-    activeX = null;
-    calibrated = scaled.slice();
-    writes += 1;
-    snap(5, "fn_return", "return scaled hands the new list [" + calibrated.join(", ") + "] back to calibrated; readings is untouched.", null);
+    snap(5, "Line 5 checks range(len(temps)): all " + temps.length + " indices finished, so the loop exits.", null, { loopDone: true });
+    snap(11, "Line 11 prints the final results: best_max = " + bestMax + ", above_count = " + aboveCount + ".", null, { loopDone: true, cellRole: "done" });
     return steps;
   }
 
-  function renderFunctionStage(stage, frame) {
-    var st = frame.state;
-    var w = 520;
-    var h = 200;
-    var parts = ['<svg viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Function call data flow">'];
-
-    parts.push('<rect x="16" y="18" width="225" height="162" rx="8" fill="var(--surface)" stroke="var(--border-strong)"/>');
-    parts.push('<text x="28" y="38" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">CALLER SCOPE</text>');
-    parts.push('<text x="28" y="72" font-size="12" font-family="var(--font-mono)" fill="var(--sem-active)">readings:</text>');
-    parts.push('<text x="28" y="92" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">[' + st.readings.join(", ") + "]</text>");
-    parts.push('<text x="28" y="130" font-size="12" font-family="var(--font-mono)" fill="var(--sem-done)">calibrated:</text>');
-    parts.push('<text x="28" y="150" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">' + (st.calibrated ? "[" + st.calibrated.join(", ") + "]" : "(waiting for return)") + "</text>");
-
-    parts.push('<rect x="275" y="18" width="229" height="162" rx="8" fill="var(--sem-active-bg)" stroke="var(--sem-active)"/>');
-    parts.push('<text x="288" y="38" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">apply_gain_copy(raw, 2)</text>');
-    parts.push('<text x="288" y="72" font-size="12" font-family="var(--font-mono)" fill="var(--muted)">x = ' + (st.x === null ? "—" : st.x) + "</text>");
-    parts.push('<text x="288" y="108" font-size="12" font-family="var(--font-mono)" fill="var(--sem-swap)">scaled (new list):</text>');
-    parts.push('<text x="288" y="130" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">' + (st.scaled ? "[" + st.scaled.join(", ") + "]" : "(not created)") + "</text>");
-    parts.push("</svg>");
-    stage.innerHTML = parts.join("");
+  /* --------------------------------------------------------------------------
+     3. Function Call Flow (Mode 1: apply_gain_copy | Mode 2: shift_in_place)
+     -------------------------------------------------------------------------- */
+  function getFunctionCode(vals, mode) {
+    var arr = vals && vals.length >= 2 ? vals : [10, 20, 30];
+    if (mode === "inplace") {
+      return [
+        "def shift_in_place(raw, offset):",
+        "    for i in range(len(raw)):",
+        "        raw[i] = raw[i] + offset",
+        "readings = [" + arr.join(", ") + "]",
+        "shift_in_place(readings, 5)",
+        "print(readings)"
+      ];
+    }
+    return [
+      "def apply_gain_copy(raw, gain):",
+      "    scaled = []",
+      "    for x in raw:",
+      "        scaled.append(x * gain)",
+      "    return scaled",
+      "readings = [" + arr.join(", ") + "]",
+      "calibrated = apply_gain_copy(readings, 2)",
+      "print(calibrated)"
+    ];
   }
 
+  function buildFunctionTrace(inputArr, mode) {
+    var readings = cloneArr(inputArr && inputArr.length >= 2 ? inputArr : [10, 20, 30]);
+    var steps = [];
+    var writes = 0;
+
+    if (mode === "inplace") {
+      var offset = 5;
+      var inFn = false;
+      var hasReadings = false;
+      var iVal;
+      var hasI = false;
+
+      function snapIn(line, scope, caption, predict, opts) {
+        opts = opts || {};
+        var vars = {};
+        if (hasReadings) vars.readings = readings.slice();
+        if (inFn) {
+          vars.raw = readings.slice();
+          vars.offset = offset;
+          if (hasI) vars.i = iVal;
+        }
+        steps.push({
+          line: line,
+          scope: scope,
+          vars: vars,
+          counters: { Writes: writes },
+          caption: caption,
+          predict: predict || null,
+          view: {
+            mode: "inplace",
+            inFn: inFn,
+            readingsBound: hasReadings,
+            rawBound: inFn,
+            offset: offset,
+            i: hasI ? iVal : null,
+            obj1: hasReadings ? readings.slice() : null,
+            flyingValue: opts.flyingValue || null,
+            cellRoles: opts.cellRoles || {}
+          }
+        });
+      }
+
+      snapIn(1, "<module>", "Line 1 defines shift_in_place without running its body yet.");
+      hasReadings = true;
+      writes += 1;
+      snapIn(4, "<module>", "Line 4 creates list object #1 [" + readings.join(", ") + "] and binds readings to it.");
+
+      inFn = true;
+      snapIn(5, "<module>", "Line 5 calls shift_in_place(readings, 5): parameter raw binds to the SAME object #1.", {
+        prompt: "shift_in_place writes directly to raw[i]. Will caller's readings change?",
+        options: ["Yes — raw and readings point to the same list object #1", "No — functions always copy lists automatically"],
+        answer: 0,
+        explain: "Passing a list binds raw to the exact same object #1, so raw[i] = ... updates readings too."
+      });
+
+      for (var k = 0; k < readings.length; k++) {
+        iVal = k;
+        hasI = true;
+        snapIn(2, "shift_in_place", "Line 2 selects index i = " + k + " inside shift_in_place.");
+        readings[k] = readings[k] + offset;
+        writes += 1;
+        var roles = {};
+        roles[k] = "move";
+        snapIn(3, "shift_in_place", "Line 3 overwrites object #1[" + k + "] in place with " + readings[k] + ".", null, {
+          cellRoles: roles,
+          flyingValue: { fromX: 90, fromY: 130, toObj: "obj1", toSlot: k, text: String(readings[k]) }
+        });
+      }
+
+      snapIn(2, "shift_in_place", "Line 2 checks range(len(raw)): all indices done; function returns to caller.");
+      inFn = false;
+      hasI = false;
+      snapIn(6, "<module>", "Line 6 prints readings = [" + readings.join(", ") + "] — modified in place by the call!");
+      return steps;
+    }
+
+    // Mode: apply_gain_copy
+    var gain = 2;
+    var scaled = null;
+    var xVal;
+    var hasX = false;
+    var calibrated = null;
+    var inCopyFn = false;
+    var hasReadingsC = false;
+
+    function snapC(line, scope, caption, predict, opts) {
+      opts = opts || {};
+      var vars = {};
+      if (hasReadingsC) vars.readings = readings.slice();
+      if (calibrated) vars.calibrated = calibrated.slice();
+      if (inCopyFn) {
+        vars.raw = readings.slice();
+        vars.gain = gain;
+        if (scaled !== null) vars.scaled = scaled.slice();
+        if (hasX) vars.x = xVal;
+      }
+      steps.push({
+        line: line,
+        scope: scope,
+        vars: vars,
+        counters: { Writes: writes },
+        caption: caption,
+        predict: predict || null,
+        view: {
+          mode: "copy",
+          inFn: inCopyFn,
+          readingsBound: hasReadingsC,
+          rawBound: inCopyFn,
+          scaledBound: inCopyFn && scaled !== null,
+          calibratedBound: Boolean(calibrated),
+          x: hasX ? xVal : null,
+          gain: gain,
+          obj1: hasReadingsC ? readings.slice() : null,
+          obj2: scaled ? scaled.slice() : null,
+          flyingValue: opts.flyingValue || null,
+          obj2Role: opts.obj2Role || "move"
+        }
+      });
+    }
+
+    snapC(1, "<module>", "Line 1 defines apply_gain_copy without executing its body yet.");
+    hasReadingsC = true;
+    writes += 1;
+    snapC(6, "<module>", "Line 6 creates list object #1 [" + readings.join(", ") + "] and binds readings to it.");
+
+    inCopyFn = true;
+    snapC(7, "<module>", "Line 7 calls apply_gain_copy(readings, 2): parameter raw binds to the SAME list object #1.", {
+      prompt: "Inside the call, raw points to object #1. What will line 2 (scaled = []) do?",
+      options: ["Create a separate empty list object #2 for the result", "Erase all numbers inside readings"],
+      answer: 0,
+      explain: "scaled = [] allocates a brand-new list object #2, keeping readings intact."
+    });
+
+    scaled = [];
+    writes += 1;
+    snapC(2, "apply_gain_copy", "Line 2 allocates a new empty list object #2 and binds local name scaled to it.");
+
+    for (var j = 0; j < readings.length; j++) {
+      xVal = readings[j];
+      hasX = true;
+      snapC(3, "apply_gain_copy", "Line 3 reads next item x = " + xVal + " from object #1 (raw).");
+      var prod = xVal * gain;
+      scaled.push(prod);
+      writes += 1;
+      snapC(4, "apply_gain_copy", "Line 4 appends x * 2 = " + prod + " into new list object #2 (scaled).", null, {
+        flyingValue: { fromObj: "obj1", fromSlot: j, toObj: "obj2", toSlot: scaled.length - 1, text: String(prod) }
+      });
+    }
+
+    snapC(3, "apply_gain_copy", "Line 3 reaches the end of raw and exits the loop.");
+    snapC(5, "apply_gain_copy", "Line 5 returns the reference to object #2 back to the caller.", {
+      prompt: "After return scaled completes, what happens to readings vs. calibrated?",
+      options: [
+        "calibrated points to object #2 [" + scaled.join(", ") + "]; readings stays [" + readings.join(", ") + "]",
+        "Both readings and calibrated hold [" + scaled.join(", ") + "]"
+      ],
+      answer: 0,
+      explain: "The function built and returned a separate object #2, so readings never changed."
+    });
+
+    inCopyFn = false;
+    hasX = false;
+    calibrated = scaled.slice();
+    writes += 1;
+    snapC(8, "<module>", "Line 8 binds calibrated to object #2 and prints [" + calibrated.join(", ") + "]; readings stays untouched!", null, {
+      obj2Role: "done"
+    });
+    return steps;
+  }
+
+  /* --------------------------------------------------------------------------
+     Browser Mounting Using DSAViz Persistent Components
+     -------------------------------------------------------------------------- */
   function mountAll() {
     if (!global.DSAViz) return;
+
     var h1 = document.querySelector('[data-anim="w1-memory"]');
     if (h1) {
       global.DSAViz.mount(h1, {
         title: "Animation 1 · Names, Aliases & Copies",
-        code: MEMORY_CODE,
+        roles: ["neutral", "active", "move", "done"],
         defaultInputText: "22, 25, 29",
         defaultValue: [22, 25, 29],
-        getCode: function (vals) {
-          var c = MEMORY_CODE.slice();
-          c[0] = "a = [" + vals.join(", ") + "]";
-          return c;
-        },
+        getCode: getMemoryCode,
         parseInput: function (s) { return parseNumList(s, 3, 5); },
         randomInput: function () {
           var arr = [18 + Math.floor(Math.random() * 10), 20 + Math.floor(Math.random() * 10), 25 + Math.floor(Math.random() * 10)];
           return { text: arr.join(", "), value: arr };
         },
         buildFrames: buildMemoryTrace,
-        renderStage: renderMemoryStage
+        initStage: function (stage) {
+          stage.innerHTML = "";
+          var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 520 215");
+          svg.setAttribute("role", "img");
+          svg.setAttribute("aria-label", "Names to objects memory diagram");
+          stage.appendChild(svg);
+          return global.DSAViz.createMemoryDiagram(svg, {});
+        },
+        updateStage: function (api, frame) {
+          var v = frame.view;
+          var objs = [];
+          if (v.obj1) objs.push({ id: "obj1", label: "Object #1", values: v.obj1, cellRoles: v.objRoles.obj1Cell1 ? { 1: "move" } : {} });
+          if (v.obj2) objs.push({ id: "obj2", label: "Object #2", values: v.obj2, cellRoles: v.objRoles.obj2Cell0 ? { 0: "move" } : {} });
+          api.update({
+            scopes: [{
+              id: "global",
+              title: "GLOBAL",
+              active: true,
+              vars: [
+                { name: "a", bound: Boolean(v.refs.a), target: v.refs.a, arrowRole: "active" },
+                { name: "b", bound: Boolean(v.refs.b), target: v.refs.b, arrowRole: "active" },
+                { name: "c", bound: Boolean(v.refs.c), target: v.refs.c, arrowRole: "done" }
+              ]
+            }],
+            objects: objs,
+            flyingValue: v.flyingValue
+          });
+        }
       });
     }
 
@@ -449,14 +539,10 @@
     if (h2) {
       global.DSAViz.mount(h2, {
         title: "Animation 2 · Loop Tracer on a Temperature Log",
-        code: LOOP_CODE,
+        roles: ["neutral", "active", "compare", "move", "done"],
         defaultInputText: "22, 28, 25, 31, 24",
         defaultValue: [22, 28, 25, 31, 24],
-        getCode: function (vals) {
-          var c = LOOP_CODE.slice();
-          c[0] = "temps = [" + vals.join(", ") + "]";
-          return c;
-        },
+        getCode: getLoopCode,
         parseInput: function (s) { return parseNumList(s, 2, 7); },
         randomInput: function () {
           var arr = [];
@@ -464,22 +550,55 @@
           return { text: arr.join(", "), value: arr };
         },
         buildFrames: buildLoopTrace,
-        renderStage: renderLoopStage
+        initStage: function (stage) {
+          stage.innerHTML = "";
+          var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 520 210");
+          svg.setAttribute("role", "img");
+          svg.setAttribute("aria-label", "Loop traversal array and variables");
+          stage.appendChild(svg);
+          return {
+            arr: global.DSAViz.createArrayStrip(svg, { x: 16, y: 28, width: 488, height: 42 }),
+            vars: global.DSAViz.createVarStrip(svg, { x: 16, y: 106, width: 488 })
+          };
+        },
+        updateStage: function (api, frame) {
+          var v = frame.view;
+          var roles = {};
+          if (v.i != null) roles[v.i] = v.cellRole || "active";
+          var varItems = [
+            { name: "val", value: v.val, role: v.changedVar === "val" ? "move" : "neutral" },
+            { name: "best_max", value: v.best_max, role: v.changedVar === "best_max" ? "move" : "neutral" },
+            { name: "above_count", value: v.above_count, role: v.changedVar === "above_count" ? "move" : "neutral" },
+            { name: "limit", value: v.limit, role: "neutral" }
+          ];
+          var fly = null;
+          if (v.fly) {
+            var dest = api.vars.varCenter(v.fly.varIdx, 4);
+            fly = { fromIdx: v.fly.fromIdx, toX: dest.x, toY: dest.y, text: v.fly.text };
+          }
+          api.arr.update(v.temps, {
+            roles: roles,
+            pointers: v.i != null ? { i: v.i } : {},
+            fly: fly
+          });
+          api.vars.update(varItems, { condBadge: v.condBadge });
+        }
       });
     }
 
     var h3 = document.querySelector('[data-anim="w1-function-flow"]');
     if (h3) {
       global.DSAViz.mount(h3, {
-        title: "Animation 3 · Function Parameters & Safe Return Copy",
-        code: FN_CODE,
+        title: "Animation 3 · Function Call Binding (Copy vs. In-Place)",
+        modes: [
+          { id: "copy", label: "apply_gain_copy (returns new list)" },
+          { id: "inplace", label: "shift_in_place (mutates caller list)" }
+        ],
+        roles: ["neutral", "active", "move", "done"],
         defaultInputText: "10, 20, 30",
         defaultValue: [10, 20, 30],
-        getCode: function (vals) {
-          var c = FN_CODE.slice();
-          c[5] = "readings = [" + vals.join(", ") + "]";
-          return c;
-        },
+        getCode: getFunctionCode,
         parseInput: function (s) { return parseNumList(s, 2, 5); },
         randomInput: function () {
           var arr = [];
@@ -487,13 +606,90 @@
           return { text: arr.join(", "), value: arr };
         },
         buildFrames: buildFunctionTrace,
-        renderStage: renderFunctionStage
+        initStage: function (stage) {
+          stage.innerHTML = "";
+          var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 520 245");
+          svg.setAttribute("role", "img");
+          svg.setAttribute("aria-label", "Function call scope and object memory");
+          stage.appendChild(svg);
+          return global.DSAViz.createMemoryDiagram(svg, {});
+        },
+        updateStage: function (api, frame) {
+          var v = frame.view;
+          var callerVars = [{ name: "readings", bound: v.readingsBound, target: v.readingsBound ? "obj1" : null, arrowRole: "active" }];
+          if (v.mode === "copy") {
+            callerVars.push({ name: "calibrated", bound: v.calibratedBound, target: v.calibratedBound ? "obj2" : null, arrowRole: "done" });
+          }
+          var scopes = [{ id: "caller", title: "CALLER", active: !v.inFn, vars: callerVars }];
+          if (v.inFn) {
+            var fnVars = [{ name: "raw", bound: v.rawBound, target: "obj1", arrowRole: "active" }];
+            if (v.mode === "copy") {
+              fnVars.push({ name: "scaled", bound: v.scaledBound, target: v.scaledBound ? "obj2" : null, arrowRole: "move" });
+              if (v.x != null) fnVars.push({ name: "x=" + v.x, bound: true, target: null });
+            } else if (v.i != null) {
+              fnVars.push({ name: "i=" + v.i, bound: true, target: null });
+            }
+            scopes.push({
+              id: "fn",
+              title: v.mode === "copy" ? "apply_gain_copy()" : "shift_in_place()",
+              active: true,
+              vars: fnVars
+            });
+          }
+          var objs = [];
+          if (v.obj1) objs.push({ id: "obj1", label: "Object #1", values: v.obj1, cellRoles: v.cellRoles || {} });
+          if (v.obj2 !== null && v.obj2 !== undefined) {
+            objs.push({ id: "obj2", label: "Object #2", values: v.obj2, role: v.obj2Role || "move" });
+          }
+          api.update({ scopes: scopes, objects: objs, flyingValue: v.flyingValue });
+        }
       });
     }
   }
 
+  var ANIMATIONS = [
+    {
+      id: "w1-memory",
+      modes: [null],
+      defaultInput: [22, 25, 29],
+      getCode: getMemoryCode,
+      buildFrames: buildMemoryTrace,
+      randomInput: function () {
+        return [15 + Math.floor(Math.random() * 15), 20 + Math.floor(Math.random() * 15), 25 + Math.floor(Math.random() * 15)];
+      }
+    },
+    {
+      id: "w1-loop-tracer",
+      modes: [null],
+      defaultInput: [22, 28, 25, 31, 24],
+      getCode: getLoopCode,
+      buildFrames: buildLoopTrace,
+      randomInput: function () {
+        var n = 3 + Math.floor(Math.random() * 4);
+        var arr = [];
+        for (var i = 0; i < n; i++) arr.push(18 + Math.floor(Math.random() * 18));
+        return arr;
+      }
+    },
+    {
+      id: "w1-function-flow",
+      modes: ["copy", "inplace"],
+      defaultInput: [10, 20, 30],
+      getCode: getFunctionCode,
+      buildFrames: buildFunctionTrace,
+      randomInput: function () {
+        var n = 2 + Math.floor(Math.random() * 3);
+        var arr = [];
+        for (var i = 0; i < n; i++) arr.push(5 + Math.floor(Math.random() * 30));
+        return arr;
+      }
+    }
+  ];
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
+      ANIMATIONS: ANIMATIONS,
       buildMemoryTrace: buildMemoryTrace,
       buildLoopTrace: buildLoopTrace,
       buildFunctionTrace: buildFunctionTrace

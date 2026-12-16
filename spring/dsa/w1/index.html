@@ -23,10 +23,10 @@
     <section class="hero">
       <p class="eyebrow">Week 1 &middot; CLO1, CLO3, CLO7</p>
       <h1>Python Restart and Thinking in Steps</h1>
-      <p class="lede">Mechatronics scenario: an extruder controller logs six temperature readings into a list. Before we measure speed or build advanced structures, we make sure you can see what Python actually builds in memory, trace every step by hand, and write clean functions.</p>
+      <p class="lede">Mechatronics scenario: an extruder controller logs six temperature readings into a list. Before studying speed or advanced data structures, we restart Python from the ground up: variables and decisions, lists and indexing, loops, names vs. objects, and functions.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">Scenario: Temperature-sensor log</span>
-        <span class="chip">3 interactive animations</span>
+        <span class="chip chip-accent">Scenario: 6-sample temperature log</span>
+        <span class="chip">3 animated diagrams</span>
         <span class="chip">Game: Program the Gripper</span>
         <span class="chip">3 coding checks + 24-question bank</span>
       </div>
@@ -40,10 +40,11 @@
     <section class="card" aria-labelledby="outcomes-h">
       <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
       <ul style="margin-top:0.6rem">
-        <li>Distinguish a Python <strong>variable name</strong> from the <strong>list object</strong> in memory (<code>b = a</code> alias vs. <code>b = a.copy()</code>).</li>
-        <li>Index, update, append, and loop over a sensor log stored in a Python <code>list</code>.</li>
-        <li>Write and hand-trace small functions (<code>def</code> / <code>return</code>) that compute sensor statistics without accidentally corrupting the caller's list.</li>
-        <li>Explain what <strong>data structure</strong> and <strong>algorithm</strong> mean in concrete engineering terms.</li>
+        <li>Write and hand-trace variables, comparisons, boolean logic, and <code>if / elif / else</code> branches.</li>
+        <li>Store and index readings in a Python <code>list</code> (including negative indices, <code>len()</code>, <code>.append()</code>, and avoiding <code>IndexError</code>).</li>
+        <li>Trace <code>for</code> loops (across all three <code>range()</code> forms) and <code>while</code> loops step by step.</li>
+        <li>Distinguish a variable <strong>name</strong> from a <strong>list object</strong> in memory (<code>b = a</code> alias vs. <code>b = a.copy()</code>).</li>
+        <li>Write small functions with parameters and <code>return</code>, distinguishing <code>return</code> from <code>print()</code> and mutating vs. returning a new list.</li>
       </ul>
     </section>
 
@@ -53,7 +54,7 @@
       <ul>
         <li><strong>Values &amp; operators:</strong> <code>int</code>, <code>float</code>, <code>str</code>, <code>bool</code>, arithmetic <code>+ - * /</code>, comparisons <code>== != &lt; &lt;= &gt; &gt;=</code>, logic <code>and or not</code>, and <code>print()</code>.</li>
         <li><strong>Decisions &amp; loops:</strong> <code>if / elif / else</code>, <code>for item in seq:</code>, <code>for i in range(...):</code>, and <code>while</code>.</li>
-        <li><strong>Lists:</strong> literals <code>[22.4, 24.1]</code>, indexing <code>temps[0]</code> and <code>temps[-1]</code>, <code>len(temps)</code>, <code>.append(x)</code>, and <code>.copy()</code>.</li>
+        <li><strong>Lists:</strong> literals <code>[22.0, 24.5]</code>, indexing <code>temps[0]</code> and <code>temps[-1]</code>, <code>len(temps)</code>, <code>.append(x)</code>, and <code>.copy()</code>.</li>
         <li><strong>Functions:</strong> <code>def name(params):</code> and <code>return value</code>.</li>
       </ul>
       <p style="margin-bottom:0"><strong>Need a slower CP1 refresher?</strong>
@@ -67,51 +68,83 @@
       </p>
     </div>
 
-    <!-- UNIT 1: NAMES, OBJECTS & ALIASING -->
-    <section id="sec-memory" aria-labelledby="h-memory">
-      <h2 id="h-memory"><span class="step-tag">1</span>Names, Objects &amp; Aliasing (<code>b = a</code> vs. <code>b = a.copy()</code>)</h2>
-      <p><strong>Mechatronics situation:</strong> A heating zone records hourly temperatures in <code>a = [22, 25, 29]</code>. A colleague writes <code>b = a</code> to "save a backup" before testing an alarm spike <code>b[1] = 99</code>. Did the backup actually protect the original log?</p>
-      <p>Step through the animation below first, answer the prediction prompts when it pauses, and watch the object memory diagram update line by line.</p>
+    <!-- UNIT 1: VALUES, VARIABLES & IF/ELIF/ELSE -->
+    <section id="sec-basics" aria-labelledby="h-basics">
+      <h2 id="h-basics"><span class="step-tag">1</span>Values, Variables &amp; Decisions (<code>if / elif / else</code>)</h2>
+      <p><strong>Mechatronics situation:</strong> A heating controller reads one nozzle temperature <code>temp_c</code> and checks whether the heater is healthy (<code>20.0 &lt;= temp_c &lt;= 30.0</code>), too cold, or overheated. In an <code>if / elif / else</code> chain, Python checks conditions top to bottom and runs <strong>only the first</strong> matching branch.</p>
 
-      <div data-anim="w1-memory"></div>
+      <pre data-py-example data-title="Try It · Variables, Comparisons &amp; if/elif/else" data-expected-output="Status: OK
+Heater active: True">temp_c = 26.5
+low_limit = 20.0
+high_limit = 30.0
+sensor_ready = True
 
-      <h3>Run &amp; Edit in Python</h3>
-      <pre data-py-example data-title="Try Alias vs. Copy" data-expected-output="Original after alias edit: [22, 99, 29]
-Original after .copy() edit: [22, 99, 29]
-Separate copy c: [15, 99, 29]">raw_log = [22, 25, 29]
-alias_log = raw_log
-alias_log[1] = 99
-print("Original after alias edit:", raw_log)
+if temp_c &lt; low_limit:
+    status = "COLD"
+elif temp_c &gt; high_limit:
+    status = "OVERHEAT"
+else:
+    status = "OK"
 
-c = raw_log.copy()
-c[0] = 15
-print("Original after .copy() edit:", raw_log)
-print("Separate copy c:", c)</pre>
+healthy = sensor_ready and temp_c &gt;= low_limit and temp_c &lt;= high_limit
+print("Status:", status)
+print("Heater active:", healthy)</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand Trace Check (1 minute)</span>
-        <p>Write on paper what <code>p</code> and <code>q</code> hold after: <code>p = [4, 7]</code>, <code>q = p</code>, <code>p = [8, 9]</code>. Notice: reassigning the name <code>p = [8, 9]</code> moves only label <code>p</code> to a new list object; <code>q</code> still points to <code>[4, 7]</code>.</p>
+        <span class="callout-label">Hand Trace Check · Unit 1</span>
+        <p>Trace <code>x = 32</code> on paper: if we wrote two separate <code>if</code> statements instead of <code>if / elif</code>, when could both run? With <code>if temp_c &gt; 25: ... elif temp_c &gt; 30: ...</code>, why does <code>temp_c = 32</code> stop after the first branch?</p>
       </div>
 
       <div class="section-done-bar">
-        <span>Finished memory &amp; aliasing?</span>
-        <button class="done-toggle" type="button" data-section-done="w1:memory">Mark section done</button>
+        <span>Finished variables &amp; decisions?</span>
+        <button class="done-toggle" type="button" data-section-done="w1:basics">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 2: LISTS, INDEXING & LOOP TRACING -->
+    <!-- UNIT 2: LISTS, INDEXING, LEN & APPEND -->
+    <section id="sec-lists" aria-labelledby="h-lists">
+      <h2 id="h-lists"><span class="step-tag">2</span>Lists, Indexing (<code>0</code>, <code>-1</code>, <code>IndexError</code>), <code>len()</code> &amp; <code>.append()</code></h2>
+      <p><strong>Mechatronics situation:</strong> Instead of holding one sample, our controller logs the last six readings in a single Python <code>list</code>: <code>temps = [22.0, 24.5, 29.0, 25.5, 31.0]</code>, then appends the newest reading <code>24.0</code>.</p>
+      <ul>
+        <li>Positive indices start at <code>0</code> and end at <code>len(temps) - 1</code>. Asking for <code>temps[len(temps)]</code> raises <code>IndexError</code>!</li>
+        <li>Negative index <code>temps[-1]</code> reads the last slot; <code>temps[-2]</code> reads the second-to-last slot.</li>
+        <li><code>.append(x)</code> adds one reading to the back of the list.</li>
+      </ul>
+
+      <pre data-py-example data-title="Try It · List Indexing, len() and .append()" data-expected-output="Count before append: 5
+First: 22.0 Last: 24.0
+Second to last: 31.0
+List now: [22.0, 24.5, 29.0, 25.5, 31.0, 24.0]">temps = [22.0, 24.5, 29.0, 25.5, 31.0]
+print("Count before append:", len(temps))
+temps.append(24.0)
+print("First:", temps[0], "Last:", temps[-1])
+print("Second to last:", temps[-2])
+print("List now:", temps)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 2</span>
+        <p>Given <code>readings = [10, 15, 20]</code>, write on paper what <code>readings[-1]</code>, <code>readings[len(readings) - 1]</code>, and <code>readings[3]</code> evaluate to (one of them crashes—which one and why?).</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished lists &amp; indexing?</span>
+        <button class="done-toggle" type="button" data-section-done="w1:lists">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 3: LOOPS (FOR / RANGE FORMS & WHILE) -->
     <section id="sec-loops" aria-labelledby="h-loops">
-      <h2 id="h-loops"><span class="step-tag">2</span>Lists, Indexing &amp; Tracing Loops on Sensor Logs</h2>
-      <p><strong>Mechatronics situation:</strong> Our controller stores the last five temperature samples in a list. We need the peak temperature and how many readings crossed the safety limit of <code>26 °C</code>.</p>
-      <p>Control the loop tracer below. Notice why <code>best_max</code> starts at <code>temps[0]</code> rather than <code>0</code>: if a cold-room sensor logs negative Celsius readings like <code>[-12, -5, -8]</code>, starting at <code>0</code> would falsely report <code>0</code> as the maximum.</p>
+      <h2 id="h-loops"><span class="step-tag">3</span>Repetition: <code>for</code> (Three <code>range()</code> Forms) &amp; <code>while</code></h2>
+      <p><strong>Mechatronics situation:</strong> Our controller stores sensor readings in a list and needs the peak reading, minimum, mean, and count of readings above <code>26.0 °C</code>. Control the loop tracer below, predict every branch before advancing, and watch the exact line order.</p>
+      <p>Notice why <code>best_max</code> starts at <code>temps[0]</code> rather than <code>0</code>: if a cold-room sensor logs negative Celsius readings like <code>[-12, -5, -8]</code>, starting at <code>0</code> would falsely report <code>0</code> as the maximum.</p>
 
       <div data-anim="w1-loop-tracer"></div>
 
-      <h3>Run &amp; Edit: Full Sensor Log Summary</h3>
-      <pre data-py-example data-title="Temperature Log Summary (min, max, mean, alerts)" data-expected-output="Min: 22.4
-Max: 31.2
-Mean: 25.900000000000002
-Above 26 C: 2">temps = [22.4, 24.1, 28.9, 25.0, 31.2, 23.8]
+      <h3>Run &amp; Edit: 6-Sample Sensor Summary + <code>range()</code> &amp; <code>while</code></h3>
+      <pre data-py-example data-title="6-Sample Temperature Log Summary (min, max, mean, alerts)" data-expected-output="Min: 22.0
+Max: 31.0
+Mean: 26.0
+Above 26 C: 2">temps = [22.0, 24.5, 29.0, 25.5, 31.0, 24.0]
 limit = 26.0
 
 low = temps[0]
@@ -134,39 +167,82 @@ print("Max:", high)
 print("Mean:", mean_val)
 print("Above 26 C:", alerts)</pre>
 
+      <pre data-py-example data-title="Three range() Forms and while Warmup" data-expected-output="range(4): [0, 1, 2, 3]
+range(1, 5): [1, 2, 3, 4]
+range(0, 8, 2): [0, 2, 4, 6]
+while stops at i = 3">a = []
+for i in range(4):
+    a.append(i)
+
+b = []
+for i in range(1, 5):
+    b.append(i)
+
+c = []
+for i in range(0, 8, 2):
+    c.append(i)
+
+print("range(4):", a)
+print("range(1, 5):", b)
+print("range(0, 8, 2):", c)
+
+step = 0
+while step &lt; 3:
+    step = step + 1
+print("while stops at i =", step)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 3</span>
+        <p>Trace <code>for k in range(2, 9, 3):</code> on paper. Which exact numbers does <code>k</code> take, and why is <code>9</code> NOT included?</p>
+      </div>
+
       <div class="section-done-bar">
-        <span>Finished lists &amp; loop tracing?</span>
+        <span>Finished loops &amp; loop tracing?</span>
         <button class="done-toggle" type="button" data-section-done="w1:loops">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 3: DATA STRUCTURE VS ALGORITHM & FUNCTIONS -->
-    <section id="sec-functions" aria-labelledby="h-functions">
-      <h2 id="h-functions"><span class="step-tag">3</span>Functions, Data Structures &amp; Algorithms</h2>
-      <p><strong>Mechatronics situation:</strong> A calibration step multiplies every sensor reading by a gain factor. Should the function edit the original list or build and return a fresh list?</p>
+    <!-- UNIT 4: NAMES VS OBJECTS & ALIASING -->
+    <section id="sec-memory" aria-labelledby="h-memory">
+      <h2 id="h-memory"><span class="step-tag">4</span>Names, Objects &amp; Aliasing (<code>b = a</code> vs. <code>b = a.copy()</code>)</h2>
+      <p><strong>Mechatronics situation:</strong> A heating zone records hourly temperatures in <code>a = [22, 25, 29]</code>. A colleague writes <code>b = a</code> to "save a backup" before testing an alarm spike <code>b[1] = 99</code>. Did the backup protect the original list?</p>
+      <p>Step through Animation 1 below, predict what happens at each step, and watch the names-to-objects arrows grow and values move.</p>
 
-      <div class="card">
-        <h3 style="margin-top:0">Core Definitions</h3>
-        <svg viewBox="0 0 640 120" role="img" aria-label="Diagram showing Data Structure versus Algorithm" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
-          <rect x="14" y="20" width="265" height="80" rx="8" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="2"/>
-          <text x="28" y="44" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">DATA STRUCTURE (how data sits)</text>
-          <text x="28" y="66" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">[22.4 | 24.1 | 28.9 | 25.0]</text>
-          <text x="28" y="86" font-size="11" font-family="var(--font-sans)" fill="var(--muted)">Ordered slots accessed by index 0..n-1</text>
+      <div data-anim="w1-memory"></div>
 
-          <line x1="286" y1="60" x2="342" y2="60" stroke="var(--heading)" stroke-width="2.5"/>
-          <polygon points="342,54 354,60 342,66" fill="var(--heading)"/>
+      <h3>Run &amp; Edit in Python</h3>
+      <pre data-py-example data-title="Try Alias vs. Copy" data-expected-output="Original after alias edit: [22, 99, 29]
+Original after .copy() edit: [22, 99, 29]
+Separate copy c: [15, 99, 29]">raw_log = [22, 25, 29]
+alias_log = raw_log
+alias_log[1] = 99
+print("Original after alias edit:", raw_log)
 
-          <rect x="358" y="20" width="268" height="80" rx="8" fill="var(--surface)" stroke="var(--sem-done)" stroke-width="2"/>
-          <text x="372" y="44" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">ALGORITHM (finite step recipe)</text>
-          <text x="372" y="66" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">1. low = temps[0]  2. scan  3. return</text>
-          <text x="372" y="86" font-size="11" font-family="var(--font-sans)" fill="var(--muted)">Exact, finite steps turning input into output</text>
-        </svg>
+c = raw_log.copy()
+c[0] = 15
+print("Original after .copy() edit:", raw_log)
+print("Separate copy c:", c)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 4</span>
+        <p>Trace on paper what <code>p</code> and <code>q</code> point to after: <code>p = [4, 7]</code>, <code>q = p</code>, <code>p = [8, 9]</code>. Notice: reassigning the name <code>p = [8, 9]</code> moves only label <code>p</code> to a new list object; <code>q</code> still points to <code>[4, 7]</code>.</p>
       </div>
+
+      <div class="section-done-bar">
+        <span>Finished memory &amp; aliasing?</span>
+        <button class="done-toggle" type="button" data-section-done="w1:memory">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 5: FUNCTIONS (PARAMETERS, RETURN VS PRINT, MUTATE VS COPY) -->
+    <section id="sec-functions" aria-labelledby="h-functions">
+      <h2 id="h-functions"><span class="step-tag">5</span>Functions: Parameters, <code>return</code> vs. <code>print()</code>, Mutate vs. Copy</h2>
+      <p><strong>Mechatronics situation:</strong> When a function receives a list <code>readings</code> as parameter <code>raw</code>, Python binds <code>raw</code> to the <strong>same list object</strong> in memory! Compare both modes in Animation 3 below: <code>apply_gain_copy</code> builds and returns a separate list object, while <code>shift_in_place</code> edits the caller's list object directly.</p>
 
       <div data-anim="w1-function-flow"></div>
 
-      <h3>Run &amp; Edit: Functions That Return vs. Functions That Mutate</h3>
-      <pre data-py-example data-title="Safe Copy Function vs. In-Place Calibration" data-expected-output="Original: [10, 20, 30]
+      <h3>Run &amp; Edit: <code>return</code> vs. <code>print()</code>, Copy vs. In-Place</h3>
+      <pre data-py-example data-title="Safe Copy vs. In-Place Calibration" data-expected-output="Original: [10, 20, 30]
 Scaled copy: [20, 40, 60]
 After in-place shift: [15, 25, 35]">def apply_gain_copy(raw, gain):
     scaled = []
@@ -175,27 +251,79 @@ After in-place shift: [15, 25, 35]">def apply_gain_copy(raw, gain):
     return scaled
 
 def shift_in_place(raw, offset):
-    # Modify the caller's list directly when asked for in-place update
+    # Edit the caller's list directly when in-place mutation is intended
     for i in range(len(raw)):
         raw[i] = raw[i] + offset
 
 readings = [10, 20, 30]
-doubled = apply_gain_copy(readings, 2)
+calibrated = apply_gain_copy(readings, 2)
 print("Original:", readings)
-print("Scaled copy:", doubled)
+print("Scaled copy:", calibrated)
 shift_in_place(readings, 5)
 print("After in-place shift:", readings)</pre>
 
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 5</span>
+        <p>Why does calling <code>total = show_sum([4, 6])</code> fail if <code>show_sum</code> uses <code>print(s)</code> instead of <code>return s</code>? What happens if you try <code>total + 10</code> afterwards?</p>
+      </div>
+
       <div class="section-done-bar">
-        <span>Finished functions &amp; definitions?</span>
+        <span>Finished functions?</span>
         <button class="done-toggle" type="button" data-section-done="w1:functions">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 4: GAME -->
+    <!-- UNIT 6: DATA STRUCTURE VS ALGORITHM DEFINITIONS -->
+    <section id="sec-defs" aria-labelledby="h-defs">
+      <h2 id="h-defs"><span class="step-tag">6</span>What "Data Structure" and "Algorithm" Mean</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3 style="margin-top:0">1. Data Structure: Layout Shapes What Is Fast</h3>
+          <svg viewBox="0 0 360 135" role="img" aria-label="Diagram comparing contiguous indexed list layout" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
+            <rect x="16" y="18" width="60" height="40" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="2"/>
+            <rect x="76" y="18" width="60" height="40" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="2"/>
+            <rect x="136" y="18" width="60" height="40" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="2"/>
+            <rect x="196" y="18" width="60" height="40" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="2"/>
+            <text x="46" y="42" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">22.0</text>
+            <text x="106" y="42" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">24.5</text>
+            <text x="166" y="42" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">29.0</text>
+            <text x="226" y="42" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--heading)">25.5</text>
+            <text x="46" y="74" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--dim)">[0]</text>
+            <text x="106" y="74" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--dim)">[1]</text>
+            <text x="166" y="74" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--dim)">[2]</text>
+            <text x="226" y="74" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--dim)">[3]</text>
+            <text x="180" y="102" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Jump directly to temps[2] in one step,</text>
+            <text x="180" y="120" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--muted)">or scan all slots to find the maximum.</text>
+          </svg>
+        </article>
+        <article class="card">
+          <h3 style="margin-top:0">2. Algorithm: Four Non-Negotiable Rules</h3>
+          <svg viewBox="0 0 360 135" role="img" aria-label="Four criteria of an algorithm: input, definite steps, finite, output" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
+            <rect x="14" y="20" width="76" height="44" rx="5" fill="var(--sem-compare-bg)" stroke="var(--sem-compare)"/>
+            <text x="52" y="40" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">1. Input</text>
+            <text x="52" y="55" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">sensor list</text>
+
+            <rect x="104" y="20" width="150" height="44" rx="5" fill="var(--sem-active-bg)" stroke="var(--sem-active)"/>
+            <text x="179" y="40" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">2. Definite &amp; 3. Finite</text>
+            <text x="179" y="55" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">exact steps that stop</text>
+
+            <rect x="268" y="20" width="78" height="44" rx="5" fill="var(--sem-done-bg)" stroke="var(--sem-done)"/>
+            <text x="307" y="40" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">4. Output</text>
+            <text x="307" y="55" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">exact answer</text>
+
+            <line x1="90" y1="42" x2="104" y2="42" stroke="var(--heading)" stroke-width="2"/>
+            <line x1="254" y1="42" x2="268" y2="42" stroke="var(--heading)" stroke-width="2"/>
+            <text x="180" y="96" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">"Keep stirring until warm" is vague (not exact).</text>
+            <text x="180" y="114" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--muted)">"Scan indices 0..len-1 and return max" is an algorithm.</text>
+          </svg>
+        </article>
+      </div>
+    </section>
+
+    <!-- UNIT 7: GAME -->
     <section id="sec-game" aria-labelledby="h-game">
-      <h2 id="h-game"><span class="step-tag">4</span>Game: Program the Gripper</h2>
-      <p>A pick-and-place gantry robot can only compare and swap two box slots at a time. Write the exact finite instruction list to sort the crates from lightest to heaviest. Level 1 is untimed; Level 3 challenges you to build a single conditional algorithm that handles two different trays.</p>
+      <h2 id="h-game"><span class="step-tag">7</span>Game: Program the Gripper</h2>
+      <p>A pick-and-place gantry robot can only compare and swap two crate slots at a time. Click two crate slots (or use the slot buttons) to write the instruction list, then watch the gripper execute your algorithm step by step. Level 3 tests your program on <strong>all 6 possible orderings</strong> of three crates.</p>
       <div data-game="w1-gripper"></div>
       <div class="section-done-bar">
         <span>Solved Level 1 (or all 3 levels)?</span>
@@ -203,17 +331,16 @@ print("After in-place shift:", readings)</pre>
       </div>
     </section>
 
-    <!-- UNIT 5: IN-PAGE CODING EXERCISES (CORE, STRETCH, CHALLENGE) -->
+    <!-- UNIT 8: IN-PAGE CODING EXERCISES -->
     <section id="sec-exercises" aria-labelledby="h-ex">
-      <h2 id="h-ex"><span class="step-tag">5</span>In-Page Coding Exercises (Auto-Checked)</h2>
-      <p>Edit each starter function and click <strong>Run &amp; Check</strong>. Remember: use only Week 1 Python (no imports, no slicing, no built-in <code>min()</code>/<code>max()</code>).</p>
+      <h2 id="h-ex"><span class="step-tag">8</span>In-Page Coding Exercises (Auto-Checked)</h2>
+      <p>Edit each starter function (Tab indents 4 spaces, Shift+Tab unindents, Enter preserves indentation) and click <strong>Run &amp; Check</strong>. Use only Week 1 Python (no imports, no slicing, no built-in <code>min()</code>/<code>max()</code>).</p>
 
       <div data-py-exercise data-week="1" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Count Cold Readings">
         <div class="ex-prompt"><p>Write <code>count_below(temps, threshold)</code> that returns how many readings in <code>temps</code> are strictly less than <code>threshold</code>.</p></div>
         <script type="text/plain" class="ex-starter">def count_below(temps, threshold):
-    # Return the count of readings strictly below threshold
-    count = 0
-    return count</script>
+    # Return how many readings are strictly below threshold
+    return -1</script>
         <script type="text/plain" class="ex-tests">if count_below([18, 22, 15, 25], 20) == 2:
     print("PASS: normal mixed list")
 else:
@@ -228,14 +355,14 @@ if count_below([], 10) == 0:
     print("PASS: empty list returns 0")
 else:
     print("FAIL: empty list should return 0")</script>
-        <div class="ex-hint"><p>Loop with <code>for val in temps:</code> and add 1 when <code>val &lt; threshold</code>.</p></div>
+        <div class="ex-hint"><p>Start <code>count = 0</code>, loop with <code>for val in temps:</code>, and increment when <code>val &lt; threshold</code>.</p></div>
       </div>
 
       <div data-py-exercise data-week="1" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Sensor Spread (Max Minus Min)">
         <div class="ex-prompt"><p>Write <code>sensor_range(temps)</code> that returns <code>highest - lowest</code> in a non-empty list using a single loop (do not use built-in <code>min</code> or <code>max</code>).</p></div>
         <script type="text/plain" class="ex-starter">def sensor_range(temps):
     # Track both lowest and highest starting from temps[0]
-    return 0</script>
+    return -1</script>
         <script type="text/plain" class="ex-tests">if sensor_range([22, 29, 25, 19]) == 10:
     print("PASS: positive readings [22, 29, 25, 19]")
 else:
@@ -257,7 +384,7 @@ else:
         <div class="ex-prompt"><p>Write <code>apply_offset_safe(temps, offset)</code> that returns a <strong>new</strong> list where each reading has <code>offset</code> added, without modifying <code>temps</code>.</p></div>
         <script type="text/plain" class="ex-starter">def apply_offset_safe(temps, offset):
     # Build or copy a separate list so temps stays untouched
-    return []</script>
+    return ["TODO"]</script>
         <script type="text/plain" class="ex-tests">orig = [10, 20, 30]
 res = apply_offset_safe(orig, -2)
 if res == [8, 18, 28]:
@@ -265,10 +392,10 @@ if res == [8, 18, 28]:
 else:
     print("FAIL: expected [8, 18, 28], got", res)
 
-if orig == [10, 20, 30]:
+if res == [8, 18, 28] and orig == [10, 20, 30]:
     print("PASS: original list was not mutated")
 else:
-    print("FAIL: original list was mutated!", orig)
+    print("FAIL: must return [8, 18, 28] and keep orig == [10, 20, 30]")
 
 if apply_offset_safe([], 5) == []:
     print("PASS: empty list returns empty list")
@@ -283,14 +410,13 @@ else:
       </div>
     </section>
 
-    <!-- UNIT 6: PRACTICE QUIZ -->
+    <!-- UNIT 9: PRACTICE QUIZ -->
     <section id="sec-quiz" aria-labelledby="h-quiz">
-      <h2 id="h-quiz"><span class="step-tag">6</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
-      <p>Check each question immediately or click <strong>Check all answers</strong> at the bottom. Click <strong>New 10-question set</strong> for a fresh mix before your graded checkpoint.</p>
+      <h2 id="h-quiz"><span class="step-tag">9</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
+      <p>Check each question immediately (your first wrong answer gives a targeted hint) or click <strong>Check all answers</strong> at the bottom. Click <strong>New 10-question set</strong> for a fresh draw.</p>
       <div id="w1-quiz-host"></div>
     </section>
 
-    <!-- UNIT 7: NEXT STEPS -->
     <section aria-labelledby="h-next">
       <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
       <div class="grid-3">
