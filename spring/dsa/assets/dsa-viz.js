@@ -672,6 +672,14 @@
     var inputFold = el("details", "viz-fold");
     if (!isMobile) inputFold.open = true;
     inputFold.appendChild(el("summary", "", "Custom input"));
+    if (global.matchMedia) {
+      var mqMobile = global.matchMedia("(max-width: 640px)");
+      var syncFolds = function (e) {
+        legFold.open = !e.matches;
+        inputFold.open = !e.matches;
+      };
+      if (mqMobile.addEventListener) mqMobile.addEventListener("change", syncFolds);
+    }
     var customWrap = el("div", "viz-custom");
     var customInput = el("input", "");
     customInput.type = "text";

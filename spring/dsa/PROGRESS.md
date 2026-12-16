@@ -3,56 +3,36 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 1 — Foundation and Week 1 Complete** (awaiting instructor review on Draft PR before Phase 2).
+- **Phase 1 Revision Complete** (awaiting instructor re-review on Draft PR #76 before starting Week 2).
 
 ## Done
 - **Phase 0 Approved** with instructor answers & corrections.
-- **Step 1 (Legacy Move)**: Tagged `main` (`6f97ab1`) as `dsa-14w`, pushed tag to `origin`, moved legacy 14-week site unchanged via `git mv` to `spring/dsa-14w/`, and audited affected links.
-- **Step 2 (Private Repo & Offline Python Runtime Proof)**:
-  - Initialized separate local-only git repository for instructor material (no remote; path resolved via `DSA_PRIVATE_DIR` env var or git-ignored `.private-config.json`).
-  - Copied `python-runtime.js` and `python-runtime-LICENSE.txt` byte-for-byte from `aa/assets/` into `spring/dsa/assets/`.
-  - Proved `file://` offline execution of `from collections import deque` and `import heapq` in real Google Chrome 157 (`DEQUE_OK:10:[20, 30, 40]`, `HEAPQ_OK:1:[2, 3, 8, 5]`, 0 console/page errors). Note: Microsoft Edge is not installed on this macOS host.
-- **Step 3 (Offline Fonts)**: Bundled OFL `.woff2` fonts (`Manrope`, `Newsreader`, `JetBrains Mono`, `latin` + `latin-ext`, 530.8 KB total, verified Turkish glyph coverage `ğ Ğ ş Ş İ ı ö Ö ü Ü ç Ç`) and `OFL.txt` licenses in `spring/dsa/assets/fonts/`.
-- **Step 4 (Shared Library & Course Pages)**:
-  - Built `course-config.js` (single source of truth for weeks, exams, CLOs, glossary, Big-O table, and Python refreshers — zero hard-coded "11"), `dsa-theme.css` (Okabe-Ito >= 4.5:1 semantic contrast on light/dark, swap != error, dual encoding, 360px mobile, projector fullscreen, reduced-motion, A4 print), `dsa-core.js`, `dsa-viz.js`, `dsa-python.js`, `dsa-quiz.js`, `dsa-game.js`.
-  - Built `index.html`, `syllabus.html`, `glossary.html`, `big-o.html`, `python-refresher.html`.
-- **Step 5 (Week 1 Public, Tools & Private)**:
-  - Public (`spring/dsa/w1/`): `index.html` (3 animations, Program the Gripper game, 3 auto-checked Python exercises, 10-from-24 practice quiz), `anim-w1.js`, `game-w1.js`, `data/quiz.js`, `worksheet.html`, `cheatsheet.html`, `assignment.html`, `starter/{w1_starter.py,test_w1.py,data/bioreactor_log_w1.txt}`.
-  - Tools (`spring/dsa/tools/`): `python_staging.json`, `w1_anim_ref.py`, `verify_animations.cjs`, `verify_python_snippets.py`, `verify_site.py`, `publish_solution.py`, `start_offline_server.py`, `chrome_cdp.mjs`, `verify_browser_w1.mjs`.
-  - Private (local-only repo): Week 1 session plan + no-computer fallback, graded 15-min checkpoint quiz + key, complete worked solutions, `reference_solution.py`, `test_w1_hidden.py` (75/75 PASS), `part_a_checker.py`, `rubric_and_oral.md`, and `tools/batch_grade.py` (tested on mock valid/failing submissions).
-- **Step 6 (Verification)**:
-  - `verify_site.py`: PASS (zero private markers, zero external URLs, zero hardcoded private paths, all links valid, contrast >= 4.5:1, Week 1 Python AST staging & wording checks).
-  - `verify_python_snippets.py`: PASS (3 in-page examples, 3 exercise suites, 11 code quiz items across 24 questions).
-  - `verify_animations.cjs`: PASS (7 input cases across all 3 Week 1 animations matched Python 3 reference step-by-step identically).
-  - `publish_solution.py --week 1` smoke-tested and cleaned up.
-  - `verify_browser_w1.mjs` (offline `file://` Chrome 157, 1280px & 360px, light & dark): PASS across all 9 pages, all 3 animations, all 3 game levels, live Pyodide examples & exercises, and Practice Quiz with 0 console/page errors; screenshots inspected.
+- **Legacy Move & Item G Link Retargeting**:
+  - Tagged `main` (`6f97ab1`) as `dsa-14w`, pushed tag to `origin`, moved legacy 14-week site unchanged via `git mv` to `spring/dsa-14w/`.
+  - Dedicated commit `0c53534` retargeted: 75 Colab links inside `spring/dsa-14w/`, 12 `websiteUrl` paths + comment in `pyquest/packs/dsa/projects-catalog.js`, 2 files in `tools/platform-tests/`, and 4 files in `aa/tools/`. Left `index.html` and `spring/index.html` untouched.
+  - Platform tests run after `0c53534`: `curriculum-validator.mjs` (82/84; failures: pre-existing CP2/DSA vault parity + `git diff main -- aa/` from approved Item G edits), `security-scan.mjs` (192/194), `platform-smoke.mjs` (47/50; all functional & link checks pass including `spring/dsa-14w/web/` links).
+- **Shared Component Library Overhaul (`spring/dsa/assets/`)**:
+  - `dsa-theme.css`: Strict single-meaning visual role table (neutral names, active `▸`, compare `?`, move/copy/swap `⇄` dashed, done `✓`, pivot `◆`, error `✕` + hatch); speed-scaled CSS `--viz-dur` motion transitions (`0.5×`, `1×`, `2×`, `0ms` under `prefers-reduced-motion`); line-numbered editor gutter; compact 360 px mobile stack keeping controls, diagram, highlighted line, and caption visible together.
+  - `dsa-viz.js`: Reusable persistent SVG components (`createMemoryDiagram`, `createArrayStrip`, `createVarStrip`) keeping DOM nodes alive for real motion, role-filtered legend, mode switcher, and shuffled multi-decision Predict Mode.
+  - `dsa-python.js`: `Tab` (+4 spaces), `Shift+Tab` (-4 spaces), `Enter` (auto-indent), synchronized line-number gutter, clean student-only error tracebacks (no Pyodide internal wrapper frames).
+  - `dsa-quiz.js`: Shuffled options preserving per-option misconceptions, two-stage feedback (hint on first miss, explanation on second miss or reveal), whitespace-insensitive typed output matching (`[10,99,30]` == `[10, 99, 30]`).
+  - `course-config.js`, `index.html`, `syllabus.html`, `big-o.html`: `"Coming soon"`, removed 14-week stretch note from student syllabus, split Big-O into Data Structures vs. Core Algorithms tables, updated verified browser support note (`Chromium/Chrome` and `WebKit/Safari`).
+- **Week 1 Public Overhaul (`spring/dsa/w1/`) & Private Updates**:
+  - `anim-w1.js`: Rebuilt all 3 animations on shared `DSAViz` primitives with zero hand-placed coordinates; traces every executed CPython line; Animation 3 includes both `apply_gain_copy` and `shift_in_place` modes.
+  - `game-w1.js`: Cycle-decomposition true minimum par (`2`, `3`, `3`), clickable gantry slot UI, animated claw/crate playback stopping at first wrong move, Level 3 tests all 6 permutations of `[10, 20, 30]`.
+  - `w1/index.html`: Full ground-up Python restart in order (values/decisions → lists/indexing → loops → names/objects/aliasing → functions → data structure & algorithm diagrams → game → exercises → quiz); exact `26.0` mean; untouched starters pass 0 checks.
+  - `w1/cheatsheet.html`: Plain-word operation costs (no Big-O), individually centered index labels.
+  - `w1/data/quiz.js`: Replaced `w1-q14`, added targeted misconceptions for every wrong option and hints on all questions, added declarative `verify` metadata.
+  - `w1/assignment.html` & `w1/starter/test_w1.py`: Added Windows `python test_w1.py` command and readable `[PASS]`/`[FAIL]` output with expected vs. actual values.
+  - Private repo: Added `w1/exercise_solutions.py` and updated `w1/solutions_all.html`.
+- **Verification Tooling Overhaul (`spring/dsa/tools/`)**:
+  - `python_staging.json` & `verify_site.py`: Strict positive Python allow-list (`ast_nodes`, `builtins`, `methods`, `modules`, `allow_str_loop`) enforced across weeks; generic `--week N`.
+  - `trace_python.py` & `verify_animations.cjs`: Non-circular `sys.settrace` verifier testing default + 20 random inputs per animation/mode (84 runs matching executed lines & variables identically). Removed `w1_anim_ref.py`.
+  - `verify_python_snippets.py`: Generic `--week N`, verifies 0 starter passes, checks private `exercise_solutions.py`, uses declarative `verify` metadata (zero question-ID branches).
+  - `verify_browsers.mjs`: Multi-browser Playwright suite testing `Chromium` and `WebKit` across both `file://` and `http://` (attempting `Firefox`, which could not launch inside this macOS sandbox due to profile restriction), testing DOM persistence, speed scaling, 360px single-viewport animation stack, Game losing & winning programs, Tab/Enter + clean `IndentationError` + 0-pass starters + solved exercises, and quiz hint/normalization.
 
 ## In Progress
-- Phase 1 instructor review of Draft PR on `spring-dsa`.
+- Phase 1 re-review on Draft PR #76 (`spring-dsa`).
 
 ## Next
-- After Phase 1 approval: **Phase 2** — build Weeks 2–6 one week at a time (verifying each in Chrome offline/desktop/mobile + Python/animation tests before starting the next), followed by the Midterm pack (review pack, practice exam, Midterm A & B in private repo).
-
-## Approved Decisions & Corrections
-1. **Legacy 14-week site**: Preserved untouched at `spring/dsa-14w/` and tagged `dsa-14w` on `main`. New 11-week site built in clean `spring/dsa/`, with no links from the new home page to `spring/dsa-14w/`.
-2. **Private instructor material**: Stored outside the public repo in a separate local-only git repository (no remote). Path is read from `DSA_PRIVATE_DIR` env var or git-ignored `spring/dsa/.private-config.json`—never hard-coded in committed public files. Every private text file carries the private-file marker line, enforced absent in public files by `verify_site.py`.
-3. **Python runtime**: `python-runtime.js` and `python-runtime-LICENSE.txt` copied byte-for-byte from `aa/assets/` into `spring/dsa/assets/` so `spring/dsa/` runs standalone from a USB drive.
-4. **Offline fonts**: Bundled `.woff2` (`latin` + `latin-ext` for Turkish `ğ, ş, İ, ı, ö, ü, ç`) + `OFL.txt` licenses + system-font fallback.
-5. **Proposals A, B, C**:
-   - **W5 Ring Buffer**: Uses `[0] * n` (added to W5 Python box), draws unused slots visually empty despite `0` values, overwrites oldest sample for moving-average buffer, refuses new items (`IndexError`) for command queue.
-   - **W4 & W7**: Explicit 3-line `temp` swap in W4; list slicing `arr[:mid]` added to W7 Python box.
-   - **W10 Heapsort**: Animated as `extract_min` called $n$ times into a new ascending list using `MinHeap`; one-sentence note that in-place heapsort uses a max-heap.
-6. **Assignments**: Part B & C always ask for variations/applications distinct from lesson examples and animation references. Batch grader in private tools; students enter Part A answers into marked variables in `wN_starter.py`.
-7. **Animation corrections**: Split linear search vs. binary search (W3) and BFS vs. DFS (W11) into separate algorithm-synced animations; W7 quicksort shows whole quicksort with partition zoomed in; W8 linear probing covers insert & search only (deletion shown in chaining only); full step-by-step sequence tests against Python reference.
-8. **Colors & wording**: Swap (`#8A2B6F` / `#F094D4`, `⇄`, dashed border) and Error (`#B52B00` / `#FF8566`, `✕`, diagonal hatch) are visually distinct; all semantic colors verified >= 4.5:1 on light & dark backgrounds. Never call memory "the heap" in Week 1.
-9. **Syllabus**: No class size, no accessibility audit claim, offline instructions under "How to use this site", oral check phrased "You may be asked to explain your own submission", `[TBD]` for weights/textbook/dates.
-10. **CLO Alignment**: Both weekly outcomes and assessment map agree 100% (`W8` tagged CLO1 for linear probing trace; `W10` tagged CLO2 for $O(\log n)$ costs; `CLO7` tagged consistently in W1, W2, W3, W5, W8, W10, W11).
-11. **14-week stretch plan (config-driven)**: Driven by `spring/dsa/assets/course-config.js`. Stretching to 14 weeks splits W7 (Recursion + Fast Sorting), W9 (Trees + BSTs), and W11 (Graph Traversals + Dijkstra/Grids).
-
-## Link Audit for Moved `spring/dsa-14w/` (Untouched)
-- **Internal links inside `spring/dsa-14w/`**: Colab links pointing to `https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_01..14.ipynb` and `.../spring/dsa/web/Week_05_P1..P4_*.ipynb` will point to the new `spring/dsa/` path unless updated to `spring/dsa-14w/` or tag `dsa-14w`. Relative links (`../assets/spring.css`, `w1/`..`w14/`) stay intact at the same depth; `/courses/pyquest/dsa/...` still resolves on GitHub Pages.
-- **External links outside `spring/dsa/`**:
-  - `index.html` (L264–270) and `spring/index.html` (L33, L80–89): link to `spring/dsa/` and `spring/dsa/syllabus.html` (routes still work, but badges/text say "14 weeks" / "Classes Start Gently in Week 2").
-  - `pyquest/packs/dsa/projects-catalog.js`: 12 `websiteUrl` links to `../../spring/dsa/projects/*.html` (now in `spring/dsa-14w/projects/`).
-  - `tools/platform-tests/platform-smoke.mjs` and `e2e-platform.mjs`: reference `spring/dsa/web/DSA_Course_Dashboard.html` and `DSA_Syllabus.html` (now in `spring/dsa-14w/web/`).
-  - `aa/tools/{build_legacy.py,course_reference.html,engineering.html,weeks/w14.html}`: link to `.../spring/dsa/web/DSA_Course_Dashboard.html`.
+- Upon instructor approval of Phase 1 revision: **Phase 2** — build Weeks 2–6 one week at a time, then the Midterm pack.

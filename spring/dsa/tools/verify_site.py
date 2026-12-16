@@ -1,17 +1,33 @@
-"""Site-wide static, privacy, offline, AST Python-staging, and contrast checks."""
+"""Site-wide static, privacy, offline, strict Python allow-list, and contrast checks."""
+import argparse
 import ast
 import html
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 DSA_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = DSA_ROOT.parents[1]
-STAGING = json.loads((DSA_ROOT / "tools/python_staging.json").read_text())
-
+STAGING_RAW = json.loads((DSA_ROOT / "tools/python_staging.json").read_text())
 PRIVATE_MARKER = "INSTRUCTOR" + "-ONLY"
+
+
+def resolve_staging(week):
+    spec = dict(STAGING_RAW[str(week)])
+    if "inherit" in spec:
+        parent = resolve_staging(spec["inherit"])
+        merged = {
+            "ast_nodes": list(parent["ast_nodes"]) + list(spec.get("ast_nodes_add", [])),
+            "builtins": list(parent["builtins"]) + list(spec.get("builtins_add", [])),
+            "methods": list(parent["methods"]) + list(spec.get("methods_add", [])),
+            "modules": list(parent["modules"]) + list(spec.get("modules_add", [])),
+            "allow_none": spec.get("allow_none", parent["allow_none"]),
+            "allow_default_args": spec.get("allow_default_args", parent["allow_default_args"]),
+            "allow_str_loop": spec.get("allow_str_loop", parent["allow_str_loop"]),
+        }
+        return merged
+    return spec
 
 
 def srgb(c):
@@ -31,49 +47,84 @@ def contrast(a, b):
 
 
 def check_ast_for_week(code, week, label):
-    rules = STAGING[str(week)]
+    rules = resolve_staging(week)
+    allowed_nodes = set(rules["ast_nodes"])
+    allowed_builtins = set(rules["builtins"])
+    allowed_methods = set(rules["methods"])
+    allowed_modules = set(rules["modules"])
+
     tree = ast.parse(code, filename=label)
+
+    # Collect user-defined function/class/module names & known string vars
+    user_defs = set()
+    str_vars = set()
     for node in ast.walk(tree):
-        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-            raise AssertionError(f"{label}: comprehension disallowed")
-        if isinstance(node, ast.Lambda):
-            raise AssertionError(f"{label}: lambda disallowed")
-        if isinstance(node, (ast.Yield, ast.YieldFrom)):
-            raise AssertionError(f"{label}: generator disallowed")
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            user_defs.add(node.name)
+        elif isinstance(node, ast.Assign):
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        str_vars.add(t.id)
+
+    for node in ast.walk(tree):
+        cls_name = type(node).__name__
+        if cls_name not in allowed_nodes:
+            raise AssertionError(f"{label}: AST node {cls_name} is NOT in Week {week} allow-list")
+
+        if isinstance(node, ast.Constant) and node.value is None and not rules["allow_none"]:
+            raise AssertionError(f"{label}: None is not allowed in Week {week}")
+
         if isinstance(node, ast.FunctionDef):
             if node.decorator_list:
                 raise AssertionError(f"{label}: decorator disallowed")
             if node.returns is not None or any(a.annotation is not None for a in node.args.args):
                 raise AssertionError(f"{label}: type hint disallowed")
             if not rules["allow_default_args"] and (node.args.defaults or node.args.kw_defaults):
-                raise AssertionError(f"{label}: default argument not introduced by Week {week}")
-        if isinstance(node, ast.AnnAssign):
-            raise AssertionError(f"{label}: annotated assignment disallowed")
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            if not rules["allow_imports"]:
-                raise AssertionError(f"{label}: import disallowed in Week {week}")
-        if isinstance(node, ast.FloorDiv) and not rules["allow_floordiv"]:
-            raise AssertionError(f"{label}: // disallowed in Week {week}")
-        if isinstance(node, ast.Mod) and not rules["allow_mod"]:
-            raise AssertionError(f"{label}: % disallowed in Week {week}")
-        if isinstance(node, ast.ClassDef) and not rules["allow_class"]:
-            raise AssertionError(f"{label}: class disallowed in Week {week}")
-        if isinstance(node, ast.Constant) and node.value is None and not rules["allow_none"]:
-            raise AssertionError(f"{label}: None disallowed in Week {week}")
-        if isinstance(node, ast.Slice) and not rules["allow_slice"]:
-            raise AssertionError(f"{label}: slicing disallowed in Week {week}")
-        if isinstance(node, ast.Dict) and not rules["allow_dict"]:
-            raise AssertionError(f"{label}: dict disallowed in Week {week}")
-        if isinstance(node, ast.Set) and not rules["allow_set"]:
-            raise AssertionError(f"{label}: set disallowed in Week {week}")
-        if isinstance(node, ast.Tuple) and not rules["allow_tuple"]:
-            raise AssertionError(f"{label}: tuple disallowed in Week {week}")
-        if isinstance(node, ast.Raise) and not rules["allow_raise"]:
-            raise AssertionError(f"{label}: raise disallowed in Week {week}")
+                raise AssertionError(f"{label}: default argument not allowed in Week {week}")
+
+        if isinstance(node, ast.Import):
+            for al in node.names:
+                top = al.name.split(".")[0]
+                if top not in allowed_modules:
+                    raise AssertionError(f"{label}: module {top!r} not allowed in Week {week}")
+
+        if isinstance(node, ast.ImportFrom):
+            top = (node.module or "").split(".")[0]
+            if top not in allowed_modules:
+                raise AssertionError(f"{label}: from-module {top!r} not allowed in Week {week}")
+
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                fn = node.func.id
+                if fn not in allowed_builtins and fn not in user_defs:
+                    raise AssertionError(f"{label}: function/builtin {fn!r} not allowed in Week {week}")
+            elif isinstance(node.func, ast.Attribute):
+                m = node.func.attr
+                if m not in allowed_methods:
+                    raise AssertionError(f"{label}: method .{m}() not allowed in Week {week}")
+
+        if isinstance(node, ast.For) and not rules["allow_str_loop"]:
+            is_str_literal = isinstance(node.iter, ast.Constant) and isinstance(node.iter.value, str)
+            is_str_var = isinstance(node.iter, ast.Name) and node.iter.id in str_vars
+            if is_str_literal or is_str_var:
+                raise AssertionError(f"{label}: looping over string characters not allowed in Week {week}")
+
+
+def discover_weeks():
+    return sorted(
+        int(p.name[1:])
+        for p in DSA_ROOT.iterdir()
+        if p.is_dir() and re.fullmatch(r"w\d+", p.name) and (p / "index.html").exists()
+    )
 
 
 def main():
-    # 1. Privacy & leak scan across spring/dsa/ (skipping git-ignored files and self)
+    ap = argparse.ArgumentParser(description="Verify DSA static site, links, privacy, contrast, and Python allow-list.")
+    ap.add_argument("--week", type=int, help="Verify Python staging for a single week")
+    args = ap.parse_args()
+
+    # 1. Privacy & leak scan across spring/dsa/
     tracked_out = subprocess.check_output(
         ["git", "-C", str(REPO_ROOT), "ls-files", "spring/dsa"],
         text=True,
@@ -96,7 +147,8 @@ def main():
         assert "courses-private" not in txt or p.name == "verify_site.py", f"Hardcoded private repo name in {rel}"
         assert "/Users/" not in txt or p.name == "verify_site.py", f"Hardcoded local /Users/ path in {rel}"
         if p.suffix in (".html", ".css", ".js") and p.name != "chrome_cdp.mjs":
-            assert not url_pat.search(txt), f"External URL found in {rel}"
+            cleaned = txt.replace("http://www.w3.org/2000/svg", "")
+            assert not url_pat.search(cleaned), f"External URL found in {rel}"
 
     print("PASS: zero private markers, zero external URLs, zero hardcoded private paths.")
 
@@ -115,7 +167,7 @@ def main():
                 continue
             resolved = (html_file.parent / clean).resolve()
             assert resolved.exists(), f"Broken link in {html_file.relative_to(DSA_ROOT)}: {target}"
-    print("PASS: all relative HTML href/src links resolve.")
+    print("PASS: all relative static HTML href/src links resolve.")
 
     # 3. Contrast & distinct swap/error color verification in dsa-theme.css
     css = (DSA_ROOT / "assets/dsa-theme.css").read_text()
@@ -131,35 +183,45 @@ def main():
                 assert ratio >= 4.5, f"{name} {k}={hex_c} contrast {ratio:.2f} < 4.5"
     print("PASS: semantic contrast >= 4.5:1 on both light and dark themes; swap != error.")
 
-    # 4. Week 1 wording & AST gate
-    w1_dir = DSA_ROOT / "w1"
-    for p in w1_dir.rglob("*"):
-        if p.is_file() and p.suffix in (".html", ".js", ".py"):
-            assert "the heap" not in p.read_text().lower(), f"Forbidden 'the heap' wording in {p}"
+    # 4. Per-week Python allow-list AST gate & wording checks
+    weeks = [args.week] if args.week is not None else discover_weeks()
+    for w in weeks:
+        wdir = DSA_ROOT / f"w{w}"
+        if w == 1:
+            for p in wdir.rglob("*"):
+                if p.is_file() and p.suffix in (".html", ".js", ".py"):
+                    assert "the heap" not in p.read_text().lower(), f"Forbidden 'the heap' wording in {p}"
 
-    w1_html = (w1_dir / "index.html").read_text()
-    for title, code_raw in re.findall(r'<pre\s+data-py-example\s+data-title="([^"]+)"[^>]*>(.*?)</pre>', w1_html, re.DOTALL):
-        check_ast_for_week(html.unescape(code_raw).strip(), 1, f"w1 example:{title}")
-    for ex_id, starter, tests in re.findall(
-        r'data-ex-id="([^"]+)".*?<script type="text/plain" class="ex-starter">(.*?)</script>.*?<script type="text/plain" class="ex-tests">(.*?)</script>',
-        w1_html,
-        re.DOTALL,
-    ):
-        check_ast_for_week(starter.strip(), 1, f"w1 starter:{ex_id}")
-        check_ast_for_week(tests.strip(), 1, f"w1 tests:{ex_id}")
+        w_html = (wdir / "index.html").read_text()
+        for title, code_raw in re.findall(r'<pre\s+data-py-example\s+data-title="([^"]+)"[^>]*>(.*?)</pre>', w_html, re.DOTALL):
+            check_ast_for_week(html.unescape(code_raw).strip(), w, f"w{w} example:{title}")
+        for ex_id, starter, tests in re.findall(
+            r'data-ex-id="([^"]+)".*?<script type="text/plain" class="ex-starter">(.*?)</script>.*?<script type="text/plain" class="ex-tests">(.*?)</script>',
+            w_html,
+            re.DOTALL,
+        ):
+            check_ast_for_week(starter.strip() + "\n" + tests.strip(), w, f"w{w} exercise:{ex_id}")
 
-    check_ast_for_week((w1_dir / "starter/w1_starter.py").read_text(), 1, "w1_starter.py")
+        starter_py = wdir / "starter" / f"w{w}_starter.py"
+        if starter_py.exists():
+            check_ast_for_week(starter_py.read_text(), w, f"w{w}_starter.py")
 
-    quiz_json = subprocess.check_output(
-        ["node", "-e", "const fs=require('fs'); const w={}; eval(fs.readFileSync('spring/dsa/w1/data/quiz.js','utf8').replace('window.','w.')); console.log(JSON.stringify(w.DSA_QUIZ_W1));"],
-        cwd=REPO_ROOT,
-        text=True,
-    )
-    for q in json.loads(quiz_json):
-        if q.get("code"):
-            check_ast_for_week(q["code"], 1, f"quiz:{q['id']}")
+        quiz_js = wdir / "data/quiz.js"
+        if quiz_js.exists():
+            quiz_json = subprocess.check_output(
+                [
+                    "node",
+                    "-e",
+                    f"const fs=require('fs'); const w={{}}; eval(fs.readFileSync({str(quiz_js)!r},'utf8').replace('window.','w.')); console.log(JSON.stringify(w.DSA_QUIZ_W{w}));",
+                ],
+                cwd=REPO_ROOT,
+                text=True,
+            )
+            for q in json.loads(quiz_json):
+                if q.get("code"):
+                    check_ast_for_week(q["code"], w, f"w{w} quiz:{q['id']}")
 
-    print("PASS: Week 1 Python AST staging gate & wording checks.")
+        print(f"PASS: Week {w} strict Python allow-list AST & wording checks.")
 
 
 if __name__ == "__main__":

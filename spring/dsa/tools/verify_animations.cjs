@@ -1,49 +1,79 @@
-// Compare full step-by-step animation sequences against Python reference implementations.
+// Non-circular animation verification: runs the EXACT Python code shown in each
+// animation's code panel under Python's sys.settrace (trace_python.py) across the
+// default input + 20 random inputs, comparing executed line numbers & variable
+// values step by step against the JS animation trace.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
-const animW1 = require("../w1/anim-w1.js");
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let week = null;
+  let all = false;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--week" && args[i + 1]) week = Number(args[++i]);
+    else if (args[i] === "--all") all = true;
+  }
+  return { week, all };
+}
 
-function pyRef(kind, input) {
-  const out = execFileSync(
-    "python3",
-    [path.resolve("spring/dsa/tools/w1_anim_ref.py")],
-    { input: JSON.stringify({ kind, input }), encoding: "utf8" }
-  );
+function discoverWeeks() {
+  const dsaRoot = path.resolve("spring/dsa");
+  return fs
+    .readdirSync(dsaRoot)
+    .filter((d) => /^w\d+$/.test(d) && fs.existsSync(path.join(dsaRoot, d, `anim-${d}.js`)))
+    .map((d) => Number(d.slice(1)))
+    .sort((a, b) => a - b);
+}
+
+function runPyTrace(code) {
+  const out = execFileSync("python3", [path.resolve("spring/dsa/tools/trace_python.py")], {
+    input: JSON.stringify({ code }),
+    encoding: "utf8",
+  });
   return JSON.parse(out);
 }
 
-function normalizeJsStep(f) {
-  const s = structuredClone(f.state);
-  delete s.highlightObj;
-  delete s.phase;
-  return {
-    line: f.line,
-    op: f.op,
-    indices: f.indices,
-    vars: f.vars,
-    counters: f.counters,
-    state: s,
-  };
-}
+function verifyWeek(weekNum) {
+  const animMod = require(path.resolve(`spring/dsa/w${weekNum}/anim-w${weekNum}.js`));
+  assert.ok(Array.isArray(animMod.ANIMATIONS) && animMod.ANIMATIONS.length > 0, `w${weekNum} must export ANIMATIONS`);
 
-const cases = [
-  ["memory", animW1.buildMemoryTrace, [22, 25, 29]],
-  ["memory", animW1.buildMemoryTrace, [10, 40, 70, 80]],
-  ["loop", animW1.buildLoopTrace, [22, 28, 25, 31, 24]],
-  ["loop", animW1.buildLoopTrace, [-12, -5, -18, -3]],
-  ["loop", animW1.buildLoopTrace, [30, 31]],
-  ["function", animW1.buildFunctionTrace, [10, 20, 30]],
-  ["function", animW1.buildFunctionTrace, [5, 12, 18, 25]],
-];
+  for (const anim of animMod.ANIMATIONS) {
+    const modes = anim.modes && anim.modes.length ? anim.modes : [null];
+    for (const mode of modes) {
+      const inputs = [anim.defaultInput];
+      for (let r = 0; r < 20; r++) {
+        inputs.push(anim.randomInput(mode));
+      }
 
-for (const [kind, fn, input] of cases) {
-  const jsSteps = fn(input).map(normalizeJsStep);
-  const pySteps = pyRef(kind, input);
-  assert.equal(jsSteps.length, pySteps.length, `${kind} step count mismatch for ${JSON.stringify(input)}`);
-  for (let i = 0; i < jsSteps.length; i++) {
-    assert.deepEqual(jsSteps[i], pySteps[i], `${kind} mismatch at step ${i} for ${JSON.stringify(input)}`);
+      for (let ci = 0; ci < inputs.length; ci++) {
+        const inp = inputs[ci];
+        const pyCode = anim.getCode(inp, mode).join("\n");
+        const pySteps = runPyTrace(pyCode);
+        const jsFrames = anim.buildFrames(inp, mode);
+
+        assert.equal(
+          jsFrames.length,
+          pySteps.length,
+          `${anim.id} (${mode || "default"}) case #${ci} (${JSON.stringify(inp)}): step count ${jsFrames.length} != sys.settrace ${pySteps.length}`
+        );
+
+        for (let s = 0; s < jsFrames.length; s++) {
+          const jf = { line: jsFrames[s].line, scope: jsFrames[s].scope, vars: jsFrames[s].vars };
+          assert.deepEqual(
+            jf,
+            pySteps[s],
+            `${anim.id} (${mode || "default"}) case #${ci} step ${s}: JS ${JSON.stringify(jf)} != Python sys.settrace ${JSON.stringify(pySteps[s])}`
+          );
+        }
+      }
+      console.log(`PASS: ${anim.id} (${mode || "default"}) — ${inputs.length} inputs (default + 20 random) matched CPython sys.settrace identically.`);
+    }
   }
-  console.log(`PASS: ${kind} (${JSON.stringify(input)}) — ${jsSteps.length} steps matched Python reference identically.`);
 }
+
+const opts = parseArgs();
+const weeks = opts.all || opts.week == null ? discoverWeeks() : [opts.week];
+assert.ok(weeks.length > 0, "No weeks with anim-wN.js found");
+for (const w of weeks) verifyWeek(w);
