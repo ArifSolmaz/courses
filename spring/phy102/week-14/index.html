@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 14: Maxwell's Equations and Electromagnetic Waves — PHY102</title>
+  <meta name="description" content="PHY102 Week 14: displacement current, the complete four Maxwell equations, speed of light c = 1/sqrt(mu0 eps0), transverse EM wave propagation, Poynting vector, radiation pressure, and polarization.">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("spring_theme");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230369a1'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='18' font-family='monospace' font-weight='700' fill='%23ffffff'%3EE%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/spring.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
+  <script defer src="../../assets/spring-ui.js"></script>
+  <script defer src="../../assets/spring-phy-viz.js"></script>
+</head>
+<body data-course="phy102">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">PHY</span><span>PHY102 <span class="brand-sub">/ Week 14</span></span></a>
+      <nav class="topbar-nav" aria-label="Lesson navigation">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../syllabus.html">Syllabus</a>
+        <a class="nav-link" href="?print=1">Print view</a>
+        <button class="nav-btn" type="button" data-print-page>Print</button>
+        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="lesson-wrap" id="main">
+    <header class="hero">
+      <p class="eyebrow">Week 14 · Young &amp; Freedman Ch. 32</p>
+      <h1>Maxwell's Equations and Electromagnetic Waves</h1>
+      <p class="lede">Adding one missing term—displacement current—completes Maxwell's four equations and predicts self-sustaining electromagnetic waves traveling at $c = 1/\sqrt{\mu_0\varepsilon_0}$, unifying electricity, magnetism, radio, and light.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Study time: ~3 hours</span>
+        <span class="chip">Serway 10e Ch. 33 &middot; Y&amp;F 15e Ch. 32</span>
+        <a class="link-pill subtle" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/phy102/notebooks/Teaching_Week_14.ipynb" target="_blank" rel="noopener">Open Week 14 Colab</a>
+      </div>
+    </header>
+
+    <div class="print-toolbar no-print">
+      <a class="btn btn-sm" href="?print=1">Open print view</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
+      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
+    </div>
+
+    <div class="objectives">
+      <span class="box-label">Learning objectives</span>
+      <ul>
+        <li>Explain why Maxwell added displacement current $I_d = \varepsilon_0\,d\Phi_E/dt$ to Amp&egrave;re's law and calculate $I_d$ and $\vec{B}$ inside a charging capacitor.</li>
+        <li>State all four integral Maxwell equations, identify what each equation governs, and connect them to $c = 1/\sqrt{\mu_0\varepsilon_0}$.</li>
+        <li>Use transverse plane-wave relations ($E/B = c$, $c = \lambda f$, $\vec{E}\times\vec{B}$ along propagation direction $\vec{k}$) across the electromagnetic spectrum.</li>
+        <li>Compute electromagnetic intensity via the Poynting vector ($\vec{S} = \frac{1}{\mu_0}\vec{E}\times\vec{B}$), radiation pressure, and transmitted intensity through polarizers (unpolarized $I_0/2$ followed by Malus's law $I_1\cos^2\theta$).</li>
+      </ul>
+    </div>
+
+    <div class="core-skill-box">
+      <span class="skill-label">Core skill link</span>
+      <p><strong>Configuration &rarr; Law &rarr; Equation &rarr; Prediction &rarr; Verify.</strong> Every electric and magnetic law from Weeks 1&ndash;13 now sits inside one compact 4-equation framework. Check $\vec{E}\times\vec{B}$ for wave direction, verify $E_0 = c B_0$ and $u_E = u_B$, and separate the first polarizer ($I_1 = I_0/2$ for unpolarized light) from subsequent polarizers (Malus's law).</p>
+    </div>
+
+    <nav class="toc" aria-label="Week 14 sections">
+      <span class="box-label">In this lesson</span>
+      <ol>
+        <li><a href="#sec-id">1. Displacement current &amp; Maxwell's equations</a></li>
+        <li><a href="#sec-waves">2. Plane EM waves &amp; the EM spectrum</a></li>
+        <li><a href="#sec-poynting">3. Energy flow, Poynting vector &amp; radiation pressure</a></li>
+        <li><a href="#sec-polar">4. Polarization &amp; Malus's law</a></li>
+        <li><a href="#sec-examples">5. Worked examples</a></li>
+        <li><a href="#sec-interactive">6. Interactive labs</a></li>
+        <li><a href="#sec-exercises">7. Leveled exercises</a></li>
+        <li><a href="#sec-selfcheck">8. Self-check quiz</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-id">
+      <h2><span class="sec-num">14.1</span>Displacement Current &amp; Maxwell's Four Equations</h2>
+      <p>Consider a circular Amperian loop around a wire charging a parallel-plate capacitor with current $I$. A flat surface bounded by the loop pierces the wire ($I_{\text{enc}} = I$), whereas a balloon-shaped surface bulging through the air gap between the capacitor plates pierces <em>no wire</em> ($I_{\text{enc}} = 0$)! Both surfaces share the same loop, creating an inconsistency if the magnetostatic form of Amp&egrave;re's law is applied to a time-dependent situation.</p>
+      <p>In the ideal parallel-plate approximation (negligible fringing and uniform normal field), the electric flux $\Phi_E = E A = q/\varepsilon_0$ is growing at rate $d\Phi_E/dt = I/\varepsilon_0$. Maxwell defined the <strong>displacement current</strong> $I_d = \varepsilon_0\,d\Phi_E/dt$ (units: $\mathrm{A}$, identical to conduction current $I$!) and completed the Amp&egrave;re&ndash;Maxwell law: <em>a changing electric field contributes to the curl of the magnetic field</em>, complementing Faraday's law.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Maxwell's Equation</th><th>Integral Form</th><th>Physical Meaning &amp; Week</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Gauss's law for $\vec{E}$</strong></td>
+              <td>$\displaystyle\oint \vec{E}\cdot d\vec{A} = \frac{Q_{\text{enc}}}{\varepsilon_0}$</td>
+              <td>Electric charges are sources and sinks of $\vec{E}$ (Week 3).</td>
+            </tr>
+            <tr>
+              <td><strong>2. Gauss's law for $\vec{B}$</strong></td>
+              <td>$\displaystyle\oint \vec{B}\cdot d\vec{A} = 0$</td>
+              <td>No magnetic monopoles; $\vec{B}$ lines form closed loops (Week 10).</td>
+            </tr>
+            <tr>
+              <td><strong>3. Faraday's law</strong></td>
+              <td>$\displaystyle\oint \vec{E}\cdot d\vec{l} = -\frac{d\Phi_B}{dt}$</td>
+              <td>A changing magnetic flux induces a swirling $\vec{E}$ field (Week 11).</td>
+            </tr>
+            <tr>
+              <td><strong>4. Amp&egrave;re&ndash;Maxwell law</strong></td>
+              <td>$\displaystyle\oint \vec{B}\cdot d\vec{l} = \mu_0 I_{\text{enc}} + \mu_0\varepsilon_0\frac{d\Phi_E}{dt}$</td>
+              <td>Currents <em>and</em> changing electric flux produce $\vec{B}$ (Weeks 10 &amp; 14).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-waves">
+      <h2><span class="sec-num">14.2</span>Electromagnetic Waves &amp; the Speed of Light</h2>
+      <p>In empty space ($Q_{\text{enc}} = 0$, $I_{\text{enc}} = 0$), Equations 3 and 4 couple directly: the coupled spatial and temporal derivatives of the electric and magnetic fields admit transverse traveling-wave solutions obeying the 1D wave equation $\frac{\partial^2 E}{\partial x^2} = \mu_0\varepsilon_0\frac{\partial^2 E}{\partial t^2}$:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Electromagnetic Wave Speed, Dispersion &amp; Field Ratio</div>
+        <div class="key-eq-body">$$c = \frac{1}{\sqrt{\mu_0 \varepsilon_0}} = 3.00 \times 10^8\ \mathrm{m/s}, \qquad c = \lambda f = \frac{\omega}{k}, \qquad E=cB, \qquad E_0=cB_0$$</div>
+      </div>
+      <ul>
+        <li><strong>Transverse &amp; in-phase:</strong> $\vec{E} \perp \vec{B}$, both perpendicular to the direction of travel, and both reach peaks and zeros together: $E_y(x,t) = E_0\cos(kx - \omega t)$ and $B_z(x,t) = B_0\cos(kx - \omega t)$.</li>
+        <li><strong>Direction rule:</strong> The cross product $\vec{E} \times \vec{B}$ <em>always</em> points in the wave's propagation direction! (For $\vec{E} \parallel +\hat{\jmath}$ and $\vec{B} \parallel +\hat{k}$, $\hat{\jmath}\times\hat{k} = +\hat{\imath}$.)</li>
+        <li><strong>EM spectrum:</strong> Radio ($>1\ \mathrm{m}$), microwaves / Wi-Fi / radar ($1\ \mathrm{mm}\text{--}1\ \mathrm{m}$), infrared / LiDAR ($700\ \mathrm{nm}\text{--}1\ \mathrm{mm}$), visible light ($400\text{--}700\ \mathrm{nm}$), UV, X-rays, gamma rays—all obey the exact same Maxwell equations.</li>
+      </ul>
+    </section>
+
+    <section id="sec-poynting">
+      <h2><span class="sec-num">14.3</span>Poynting Vector, Intensity &amp; Radiation Pressure</h2>
+      <p>For a single traveling plane wave in vacuum, $E=cB$ and $c^2=1/(\mu_0\varepsilon_0)$, so the electric and magnetic energy densities are equal at every point and instant: $u_E = \frac{1}{2}\varepsilon_0 E^2 = \frac{1}{2\mu_0}B^2 = u_B$, so $u_{\text{tot}} = \varepsilon_0 E^2$. The electromagnetic energy flux density ($\mathrm{W/m^2}$) is the <strong>Poynting vector</strong> $\vec S$. For a sinusoidal traveling plane wave in vacuum, $E_0$ and $B_0$ are peak amplitudes and $I$ is the cycle-averaged intensity:</p>
+      <div class="key-eq">
+        <div class="key-eq-head">Poynting Vector, Time-Averaged Intensity &amp; Radiation Pressure</div>
+        <div class="key-eq-body">$$\vec{S} = \frac{1}{\mu_0}\vec{E} \times \vec{B}, \qquad I = \langle S \rangle = \frac{E_0 B_0}{2\mu_0} = \frac{E_0^2}{2\mu_0 c} = \frac{c B_0^2}{2\mu_0}, \qquad P_{\text{abs}} = \frac{I}{c}, \quad P_{\text{ref}} = \frac{2I}{c}$$</div>
+      </div>
+      <p>A collimated beam in vacuum carries momentum $p=U/c$ in its propagation direction. At normal incidence on a stationary target, complete absorption gives radiation pressure $I/c$ and perfect specular reflection gives $2I/c$. These expressions are not general oblique-incidence or partial-reflection formulas.</p>
+    </section>
+
+    <section id="sec-polar">
+      <h2><span class="sec-num">14.4</span>Polarization and Malus's Law</h2>
+      <p>The <strong>polarization direction</strong> of a linearly polarized EM wave is defined by the oscillation axis of its electric field $\vec{E}$. When light passes through an ideal linear polarizing sheet, two separate rules apply:</p>
+      <ol>
+        <li><strong>Unpolarized incident light</strong> (random $\vec{E}$ orientations, such as sunlight or LED illumination): because the average of $\cos^2\theta$ over all angles is $\frac{1}{2}$, the first polarizer always cuts intensity in half and outputs linearly polarized light along its transmission axis:
+          $$I_1 = \frac{1}{2} I_0$$</li>
+        <li><strong>Already linearly polarized light</strong> hitting an analyzer at angle $\theta$ to its polarization axis obeys <strong>Malus's law</strong>:
+          $$I_2 = I_1 \cos^2\theta$$</li>
+      </ol>
+      <div class="callout callout-mech">
+        <span class="callout-label">Mechatronics example &middot; Wireless telemetry, LiDAR &amp; glare-free machine vision</span>
+        <p>A $2.4\ \mathrm{GHz}$ robot telemetry transceiver uses a quarter-wave monopole antenna above a suitable ground plane of length $\lambda/4 \approx 3.1\ \mathrm{cm}$ aligned with the transmitter's linear $\vec{E}$ polarization—for ideal matched linear polarizations the polarization coupling factor is $\cos^2\theta$; orthogonal alignment ideally gives zero coupling. Actual reception also depends on antenna pattern, orientation, reflections and impedance matching. On automated inspection cameras, cross-polarized illumination and imaging can suppress polarization-preserving specular glare from some surfaces so edge-detection algorithms read defects reliably.</p>
+      </div>
+    </section>
+
+    <section id="sec-examples">
+      <h2><span class="sec-num">14.5</span>Worked Examples</h2>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.1</span>
+          <h3>Displacement Current &amp; Magnetic Field Inside a Charging Capacitor</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> An ideal circular air-gap parallel-plate capacitor (plate separation much smaller than radius; neglect edge fields and assume axial symmetry) of plate radius $R = 5.00\ \mathrm{cm}$ is charging with steady wire current $I = 2.00\ \mathrm{A}$. Find (a) the rate of change $dE/dt$ between the plates, and (b) the induced magnetic field magnitude between the plates at $r = 3.00\ \mathrm{cm}$ and in the same transverse plane beyond the plate radius at $r = 10.0\ \mathrm{cm}$, within the idealized displacement-current model.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewBox="0 0 520 230" role="img" aria-label="Charging capacitor: side view and transverse cross-section, with specified observation radii." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><path d="M35 105H96M96 45V165M164 45V165M164 105H228" stroke="#2563eb" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/><path d="M40 105L87 105M79.90404061776573 108.69423340433187L87 105L79.90404061776573 101.30576659566813" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><path d="M106 105L154 105M146.90404061776573 108.69423340433187L154 105L146.90404061776573 101.30576659566813" stroke="#15803d" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><text x="131" y="90" text-anchor="middle" font-size="14" fill="#15803d">E</text><text x="55" y="88" text-anchor="middle" font-size="15" fill="currentColor">2 A</text><text x="131" y="191" text-anchor="middle" font-size="15" fill="currentColor">Side view</text><circle cx="380" cy="108" r="38" stroke="#2563eb" stroke-width="2" fill="none"/><circle cx="380" cy="108" r="76" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="380" cy="108" r="23" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="380" cy="108" r="3" stroke="#2563eb" stroke-width="2" fill="#2563eb"/><path d="M380 108H456 M380 108L364 92" stroke="#15803d" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><text x="410" y="95" text-anchor="middle" font-size="13" fill="currentColor">r₂</text><text x="353" y="83" text-anchor="middle" font-size="13" fill="currentColor">r₁</text><text x="380" y="25" text-anchor="middle" font-size="15" fill="currentColor">Transverse view</text><text x="380" y="206" text-anchor="middle" font-size="13" fill="currentColor">R = 5 cm; r₁ = 3 cm; r₂ = 10 cm</text></svg><figcaption style="font-size:.9em">Figure 11.1. Charging capacitor: side view and transverse cross-section, with specified observation radii.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> Circular symmetry between plates; Amp&egrave;re&ndash;Maxwell law with $I_{\text{enc}} = 0$ inside the air gap and $I_{d,\text{enc}} = I(r/R)^2$ for $r < R$, $I_{d,\text{enc}} = I$ for $r \ge R$.</p>
+            <p><strong>2. Symbolic equations.</strong> $I_d = \varepsilon_0 A\,dE/dt = I \implies dE/dt = I/(\varepsilon_0 \pi R^2)$, $B(r < R) = \frac{\mu_0 I r}{2\pi R^2}$, and $B(r \ge R) = \frac{\mu_0 I}{2\pi r}$.</p>
+            <p><strong>3. Prediction with SI units.</strong> Area $A = \pi(0.0500)^2 = 7.854 \times 10^{-3}\ \mathrm{m^2}$:</p>
+            <p>$$\frac{dE}{dt} = \frac{2.00}{(8.854 \times 10^{-12})(7.854 \times 10^{-3})} = 2.88 \times 10^{13}\ \mathrm{V/(m\cdot s)}$$
+            $$B(3.00\ \mathrm{cm}) = \frac{(4\pi \times 10^{-7})(2.00)(0.0300)}{2\pi(0.0500)^2} = 4.80\ \mu\mathrm{T}, \qquad B(10.0\ \mathrm{cm}) = \frac{(4\pi \times 10^{-7})(2.00)}{2\pi(0.100)} = 4.00\ \mu\mathrm{T}$$</p>
+            <p><strong>4. Verify.</strong> At $r=R$ both model branches give $B=\mu_0 I/(2\pi R)=8.00\ \mu\mathrm T$, so the predicted field magnitude is continuous at the plate radius. Beyond the radius, the ideal model has the same radial dependence as a long straight wire; actual fields depend on plate and return-wire geometry.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.2</span>
+          <h3>Laser Beam Intensity, Field Amplitudes &amp; Radiation Pressure</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> A continuous-wave optical alignment laser emits $P = 15.0\ \mathrm{mW}$ in an ideal uniform circular beam (locally approximated by a sinusoidal traveling plane wave) of radius $r = 1.00\ \mathrm{mm}$. Calculate (a) average intensity $I$, (b) peak field amplitudes $E_0$ and $B_0$, and (c) radiation pressure at normal incidence on an ideal perfectly absorbing target and an ideal perfectly reflecting mirror.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewBox="0 0 520 230" role="img" aria-label="Uniform circular beam normally incident on either an absorbing target or a reflecting mirror." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><rect x="65" y="75" width="310" height="80" stroke="#b45309" stroke-width="1.5" fill="#b45309" fill-opacity='.09'/><path d="M75 115L365 115M357.9040406177657 118.69423340433187L365 115L357.9040406177657 111.30576659566813" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><rect x="375" y="48" width="20" height="134" stroke="#2563eb" stroke-width="1.5" fill="#2563eb" fill-opacity='.1'/><path d="M80 75V155M74 75H86M74 155H86" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><text x="98" y="69" text-anchor="start" font-size="13" fill="currentColor">Diameter = 2r</text><text x="230" y="103" text-anchor="middle" font-size="15" fill="currentColor">P = 15.0 mW</text><text x="405" y="83" text-anchor="start" font-size="15" fill="currentColor">Target</text><text x="405" y="105" text-anchor="start" font-size="13" fill="currentColor">normal</text><text x="405" y="123" text-anchor="start" font-size="13" fill="currentColor">incidence</text><text x="260" y="214" text-anchor="middle" font-size="15" fill="currentColor">r = 1.00 mm; absorbing or perfectly reflecting</text></svg><figcaption style="font-size:.9em">Figure 11.2. Uniform circular beam normally incident on either an absorbing target or a reflecting mirror.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> $I = P/(\pi r^2)$, $E_0 = \sqrt{2\mu_0 c I}$, $B_0 = E_0/c$, $P_{\text{abs}} = I/c$, $P_{\text{ref}} = 2I/c$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$I = \frac{15.0 \times 10^{-3}\ \mathrm{W}}{\pi(1.00 \times 10^{-3}\ \mathrm{m})^2} = 4.77 \times 10^3\ \mathrm{W/m^2}$$
+            $$E_0 = \sqrt{2(4\pi \times 10^{-7})(2.998 \times 10^8)(4775)} = 1.90 \times 10^3\ \mathrm{V/m}, \qquad B_0 = \frac{1897}{2.998 \times 10^8} = 6.33\ \mu\mathrm{T}$$
+            $$P_{\text{abs}} = \frac{4775}{2.998 \times 10^8} = 15.9\ \mu\mathrm{Pa}, \qquad P_{\text{ref}} = 2 P_{\text{abs}} = 31.9\ \mu\mathrm{Pa}$$</p>
+            <p><strong>3. Verify.</strong> Check $I = E_0 B_0/(2\mu_0) = (1897)(6.327 \times 10^{-6})/(2 \times 4\pi \times 10^{-7}) = 4775\ \mathrm{W/m^2}$. Even a modest $15\ \mathrm{mW}$ laser exceeds bright sunlight ($\sim 1000\ \mathrm{W/m^2}$) because its area is tiny!</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="worked-example">
+        <div class="wex-head">
+          <span class="wex-badge">Worked Example 14.3</span>
+          <h3>Three-Polarizer Stack (Unpolarized Halving + Malus's Law)</h3>
+        </div>
+        <div class="wex-body">
+          <p><strong>Problem.</strong> Unpolarized light of intensity $I_0 = 80.0\ \mathrm{W/m^2}$ passes through Polarizer 1 (axis vertical, $0^\circ$), then Polarizer 2 (axis at $30^\circ$), and finally Polarizer 3 (axis horizontal, $90^\circ$). Find the intensity after each polarizer.</p>
+          <figure class="phy-worked-figure" style="margin:1rem 0;padding:.65rem;border:1px solid currentColor;border-radius:.5rem;break-inside:avoid"><svg viewBox="0 0 520 230" role="img" aria-label="Three ideal linear polarizers; angles are measured from vertical." style="display:block;width:100%;max-width:680px;height:auto;margin:auto" xmlns="http://www.w3.org/2000/svg"><path d="M25 110L495 110M487.9040406177657 113.69423340433187L495 110L487.9040406177657 106.30576659566813" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /><circle cx="120" cy="110" r="47" stroke="#2563eb" stroke-width="2" fill="#eef5fb"/><path d="M120 148L120 72" stroke="#2563eb" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/><text x="120" y="43" text-anchor="middle" font-size="15" fill="currentColor">P1: 0°</text><circle cx="260" cy="110" r="47" stroke="#2563eb" stroke-width="2" fill="#eef5fb"/><path d="M241 142.9089653438087L279 77.09103465619133" stroke="#2563eb" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/><text x="260" y="43" text-anchor="middle" font-size="15" fill="currentColor">P2: 30°</text><circle cx="400" cy="110" r="47" stroke="#2563eb" stroke-width="2" fill="#eef5fb"/><path d="M362 110L438 110" stroke="#2563eb" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/><text x="400" y="43" text-anchor="middle" font-size="15" fill="currentColor">P3: 90°</text><text x="260" y="200" text-anchor="middle" font-size="15" fill="currentColor">Incident light unpolarized; I₀ = 80.0 W/m²</text></svg><figcaption style="font-size:.9em">Figure 11.3. Three ideal linear polarizers; angles are measured from vertical.</figcaption></figure>
+          <details class="wex-steps" open>
+            <summary>Worked steps</summary>
+            <p><strong>1. Configuration &amp; Law.</strong> Unpolarized light hits P1 ($I_1 = I_0/2$); then Malus's law uses the <em>relative</em> angle between consecutive transmission axes: $\theta_{12} = 30^\circ - 0^\circ = 30^\circ$ and $\theta_{23} = 90^\circ - 30^\circ = 60^\circ$.</p>
+            <p><strong>2. Prediction with SI units.</strong></p>
+            <p>$$I_1 = \frac{80.0}{2} = 40.0\ \mathrm{W/m^2}$$
+            $$I_2 = I_1\cos^2 30^\circ = (40.0)(0.750) = 30.0\ \mathrm{W/m^2}$$
+            $$I_3 = I_2\cos^2 60^\circ = (30.0)(0.250) = 7.50\ \mathrm{W/m^2}$$</p>
+            <p><strong>3. Verify.</strong> Without the middle polarizer P2, crossed polarizers P1 and P3 ($90^\circ$) would transmit $0\ \mathrm{W/m^2}$. Inserting P2 at $30^\circ$ projects the incident electric field onto each successive transmission axis, reducing its amplitude and lets $7.50\ \mathrm{W/m^2}$ through!</p>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <section id="sec-interactive">
+      <h2><span class="sec-num">14.6</span>Interactive Labs</h2>
+      <h3>Standalone Interactive Simulations</h3>
+      <p>Use these zero-scroll standalone simulations right here or open full-screen from the <a href="../sims/">33-simulation PHY102 library</a> (also ready for Blackboard embedding). Answer each <strong>Predict first</strong> prompt before moving a slider.</p>
+
+      <section class="sim-embed-card" aria-labelledby="sim-em-wave-polarizer">
+        <div class="sim-embed-bar">
+          <span class="sim-embed-title" id="sim-em-wave-polarizer">
+            <span class="sim-embed-tag">Interactive Sim</span>
+            Transverse EM Wave &amp; 2- or 3-Polarizer Malus Law
+          </span>
+          <a class="sim-embed-open" href="../sims/em-wave-polarizer.html" target="_blank" rel="noopener">Open full-screen</a>
+        </div>
+        <div class="predict-first">
+          <p><strong>Predict first</strong> Two ideal crossed polarizers ($90^\circ$ apart), illuminated by unpolarized light of intensity $I_0$, block all transmitted light ($I_{\text{out}} = 0$). If you insert a third polarizer at $45^\circ$ between them, does the output stay zero or does light pass through? Predict $I_{\text{out}}/I_0$ before enabling the middle polarizer.</p>
+        </div>
+        <div class="sim-iframe-wrap">
+          <iframe class="sim-iframe" src="../sims/em-wave-polarizer.html" title="Transverse EM Wave & 2- or 3-Polarizer Malus Law interactive simulation" sandbox="allow-scripts" loading="lazy"></iframe>
+        </div>
+        <p class="sim-print-note">Interactive simulation: <strong>Transverse EM Wave &amp; 2- or 3-Polarizer Malus Law</strong> &mdash; open <code>spring/phy102/sims/em-wave-polarizer.html</code> in a browser (supports standalone &amp; Blackboard iframe).</p>
+      </section>
+
+      <section class="sim-embed-card" aria-labelledby="sim-displacement-current">
+        <div class="sim-embed-bar">
+          <span class="sim-embed-title" id="sim-displacement-current">
+            <span class="sim-embed-tag">Interactive Sim</span>
+            Displacement Current &amp; Magnetic Field Inside a Capacitor
+          </span>
+          <a class="sim-embed-open" href="../sims/displacement-current.html" target="_blank" rel="noopener">Open full-screen</a>
+        </div>
+        <div class="predict-first">
+          <p><strong>Predict first</strong> In the ideal axisymmetric charging-capacitor model (uniform gap field and negligible fringing), with circular plates of radius $R$ and wire current $I_c$, does $B(r)$ vanish in the air gap, grow linearly for $r &lt; R$, or fall as $1/r$ everywhere? Predict the radius $r$ where $B(r)$ is largest.</p>
+        </div>
+        <div class="sim-iframe-wrap">
+          <iframe class="sim-iframe" src="../sims/displacement-current.html" title="Displacement Current & Magnetic Field Inside a Capacitor interactive simulation" sandbox="allow-scripts" loading="lazy"></iframe>
+        </div>
+        <p class="sim-print-note">Interactive simulation: <strong>Displacement Current &amp; Magnetic Field Inside a Capacitor</strong> &mdash; open <code>spring/phy102/sims/displacement-current.html</code> in a browser (supports standalone &amp; Blackboard iframe).</p>
+      </section>
+
+      <section class="sim-embed-card" aria-labelledby="sim-em-spectrum">
+        <div class="sim-embed-bar">
+          <span class="sim-embed-title" id="sim-em-spectrum">
+            <span class="sim-embed-tag">Interactive Sim</span>
+            Electromagnetic Spectrum Explorer
+          </span>
+          <a class="sim-embed-open" href="../sims/em-spectrum.html" target="_blank" rel="noopener">Open full-screen</a>
+        </div>
+        <div class="predict-first">
+          <p><strong>Predict first</strong> Moving from a $2.4\ \mathrm{GHz}$ Wi-Fi link to a $905\ \mathrm{nm}$ LiDAR beam raises frequency by roughly five orders of magnitude. Predict how wavelength $\lambda = c/f$ and single-photon energy $E = hf$ change across that span.</p>
+        </div>
+        <div class="sim-iframe-wrap">
+          <iframe class="sim-iframe" src="../sims/em-spectrum.html" title="Electromagnetic Spectrum Explorer interactive simulation" sandbox="allow-scripts" loading="lazy"></iframe>
+        </div>
+        <p class="sim-print-note">Interactive simulation: <strong>Electromagnetic Spectrum Explorer</strong> &mdash; open <code>spring/phy102/sims/em-spectrum.html</code> in a browser (supports standalone &amp; Blackboard iframe).</p>
+      </section>
+
+      <h3>Quick-Check Interactive Plots</h3>
+
+      <div id="viz-w11-wave" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var C0 = SpringPhy.constants.C;
+        var MU0 = SpringPhy.constants.MU0;
+        var w = SpringPhy.createWidget("viz-w11-wave", {
+          tag: "Interactive lab 11.1",
+          title: "Plane EM Wave: Normalized Field Components & Intensity",
+          description: "Vary electric field amplitude E0, frequency (log10 f), and phase shift to explore wavelength, B0 = E0/c, and Poynting intensity.",
+          caption: "The normalized signed components E_y/E0 and B_z/B0 coincide. Blue arrows represent E along y; B is along z, perpendicular to the plot plane. This is a component plot, not a 3D projection. E × B points along +x wherever the fields are nonzero."
+        });
+        var slE0 = w.slider({ label: "E0", min: 50, max: 2000, step: 50, value: 600, unit: "V/m", digits: 0 });
+        var slLF = w.slider({ label: "log10(f / Hz)", min: 6, max: 15, step: 0.5, value: 9.0, unit: "", digits: 1 });
+        var slPh = w.slider({ label: "Phase \u03c9t", min: 0, max: 360, step: 15, value: 0, unit: "\u00b0", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roBand = w.readout("Band", "");
+        var roLam  = w.readout("Wavelength \u03bb", "");
+        var roB0   = w.readout("B0 = E0/c", "");
+        var roInt  = w.readout("Intensity I", "");
+
+        var sc = w.canvas({ height: 250, alt: "In-phase transverse E and B fields of a plane electromagnetic wave" });
+        sc.onDraw(function (s) {
+          var E0 = slE0.value();
+          var f = Math.pow(10, slLF.value());
+          var lam = C0 / f;
+          var B0 = E0 / C0;
+          var I = (E0 * E0) / (2 * MU0 * C0);
+          var ph = slPh.value() * Math.PI / 180;
+          var band = f < 3e8 ? "Radio" : (f < 3e11 ? "Microwave (radio)" : (lam > 750e-9 ? "Infrared" : (lam >= 380e-9 ? "Visible (approx.)" : "Ultraviolet")));
+
+          roBand.set(band);
+          roLam.set(SpringPhy.fmtSI(lam, "m", 3));
+          roB0.set(SpringPhy.fmtSI(B0, "T", 3));
+          roInt.set(SpringPhy.fmtSI(I, "W/m\u00b2", 3));
+
+          var p = s.plot({
+            xlim: [0, 2], ylim: [-1.25, 1.25],
+            xticks: [0, 0.5, 1.0, 1.5, 2.0],
+            yticks: [-1, 0, 1],
+            xlabel: "Position x / \u03bb (wavelengths)",
+            ylabel: "Normalized E/E0 & B/B0",
+            title: "In-phase normalized components (propagation +x)"
+          });
+          p.frame();
+          var xs = SpringPhy.linspace(0, 2, 160);
+          var ePts = xs.map(function (u) { return [u, Math.cos(2 * Math.PI * u - ph)]; });
+          var bPts = xs.map(function (u) { return [u, Math.cos(2 * Math.PI * u - ph)]; });
+          p.curve(ePts, { color: s.col("--accent", "#0369a1"), width: 3.8 });
+          p.curve(bPts, { color: s.col("--accent-2", "#c2410c"), width: 1.8, dash: [5, 4] });
+          // Draw E vertical field vectors at discrete points
+          for (var i = 0; i <= 16; i++) {
+            var u = i * 0.125;
+            var val = Math.cos(2 * Math.PI * u - ph);
+            if (Math.abs(val) > 0.12) {
+              p.arrow(u, 0, u, val, { color: s.col("--accent", "#0369a1"), width: 1.2, head: 5 });
+            }
+          }
+          p.legend([
+            { label: "E_y/E0 (y component)", color: s.col("--accent", "#0369a1") },
+            { label: "B_z/B0 (z component)", color: s.col("--accent-2", "#c2410c"), dash: [5, 4] }
+          ]);
+        });
+        w.update();
+      });
+      </script>
+
+      <div id="viz-w11-polar" class="phy-widget"></div>
+      <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var w = SpringPhy.createWidget("viz-w11-polar", {
+          tag: "Interactive lab 11.2",
+          title: "Three-Polarizer Stack & Malus's Law Explorer",
+          description: "Unpolarized light I0 enters vertical Polarizer 1 (0 deg), then middle Polarizer 2 at angle theta2, then Polarizer 3 at angle theta3.",
+          caption: "Ideal polarizers project the electric field onto their transmission axes. Angles are measured relative to P1; the axes repeat every 180 degrees. The curve shows final intensity versus the middle axis."
+        });
+        var slI0 = w.slider({ label: "Unpolarized I0", min: 20, max: 200, step: 10, value: 80, unit: "W/m\u00b2", digits: 0 });
+        var slT2 = w.slider({ label: "Middle \u03b82", min: 0, max: 180, step: 5, value: 30, unit: "\u00b0", digits: 0 });
+        var slT3 = w.slider({ label: "Final \u03b83", min: 0, max: 180, step: 5, value: 90, unit: "\u00b0", digits: 0 });
+        w.button("Reset", function () { w.reset(); });
+
+        var roI1 = w.readout("After P1 (I0/2)", "");
+        var roI2 = w.readout("After P2", "");
+        var roI3 = w.readout("After P3", "");
+
+        var sc = w.canvas({ height: 240, alt: "Transmitted intensity through three polarizers versus middle angle theta2" });
+        sc.onDraw(function (s) {
+          var I0 = slI0.value(), t2 = slT2.value(), t3 = slT3.value();
+          var I1 = 0.5 * I0;
+          function cosSq(deg) {
+            var c = Math.cos(deg * Math.PI / 180);
+            return Math.abs(c) < 1e-14 ? 0 : c*c;
+          }
+          function calcI3(a2) { return I1*cosSq(a2)*cosSq(t3-a2); }
+          var I2 = I1*cosSq(t2);
+          var I3 = calcI3(t2);
+          // Both bisectors are stationary points; choose the larger transmission.
+          var bestA = t3/2, bestB = (bestA+90)%180;
+          var optimum = calcI3(bestA)>=calcI3(bestB)?bestA:bestB;
+          var Ibest = calcI3(optimum);
+
+          roI1.set(SpringPhy.fmt(I1, 1) + " W/m\u00b2");
+          roI2.set(SpringPhy.fmt(I2, 1) + " W/m\u00b2");
+          roI3.set(SpringPhy.fmt(I3, 2) + " W/m\u00b2 (" + SpringPhy.fmt((I3 / I0) * 100, 1) + "%)");
+
+          var p = s.plot({
+            xlim: [0, 180], ylim: [0, Ibest * 1.15],
+            xticks: [0, 45, 90, 135, 180],
+            yticks: [0, Number((Ibest/2).toPrecision(3)), Number(Ibest.toPrecision(3))],
+            xlabel: "Middle polarizer angle \u03b82 (deg)",
+            ylabel: "Output I3 (W/m\u00b2)",
+            title: "Final output I3(\u03b82) for P1=0\u00b0 and P3=" + t3 + "\u00b0"
+          });
+          p.frame();
+          var angles = SpringPhy.linspace(0,180,181).concat([t2,bestA,bestB]).sort(function(a,b){return a-b;});
+          var pts = angles.map(function (a) { return [a, calcI3(a)]; });
+          p.fillUnder(pts);
+          p.curve(pts, { color: s.col("--accent", "#0369a1"), width: 2.4 });
+          p.vline(t2, { color: s.col("--accent-2", "#c2410c") });
+          p.dot(optimum, Ibest, { color: s.col("--muted", "#57534d"), r: 4, label: "Max" });
+          if (Math.abs(calcI3(bestA)-calcI3(bestB))<=1e-12*I1) p.dot(bestB,Ibest,{color:s.col("--muted","#57534d"),r:4});
+          p.dot(t2, I3, { color: s.col("--accent-2", "#c2410c"), r: 5, label: "\u03b82=" + t2 + "\u00b0" });
+        });
+        w.update();
+      });
+      </script>
+    </section>
+
+    <section id="sec-exercises">
+      <h2><span class="sec-num">14.7</span>Leveled Exercises</h2>
+      <section class="exercise-bank" aria-label="Week 14 exercises">
+        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
+          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
+          <span class="exercise-count"></span>
+        </div>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 14.1: Direction of EM Wave Propagation</h3></div>
+          <p>At a given instant, a single traveling plane electromagnetic wave in vacuum has $\vec{E}$ pointing along $-\hat{\jmath}$ and $\vec{B}$ pointing along $+\hat{k}$. In which direction is the wave traveling?</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>Compute $\vec{E}\times\vec{B} \propto (-\hat{\jmath})\times(+\hat{k}) = -\hat{\imath}$. The wave propagates in the <strong>$-x$ direction</strong>.</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 14.2: Automotive 77 GHz Radar Wavelength</h3></div>
+          <p>An autonomous-vehicle millimeter-wave radar operates at $f = 77.0\ \mathrm{GHz}$. Find its vacuum wavelength $\lambda$ in millimeters.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$\lambda = \frac{c}{f} = \frac{2.998 \times 10^8}{77.0 \times 10^9} = 3.89 \times 10^{-3}\ \mathrm{m} = 3.89\ \mathrm{mm}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="basic">
+          <div class="exercise-head"><span class="level-badge level-basic">Basic</span><h3 class="exercise-title">Exercise 14.3: Displacement Current Units Verification</h3></div>
+          <p>Verify by unit algebra that $I_d = \varepsilon_0\,d\Phi_E/dt$ has SI units of amperes ($\mathrm{A}$).</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$[I_d] = \frac{\mathrm{C^2}}{\mathrm{N\cdot m^2}}\cdot\frac{(\mathrm{N/C})\cdot\mathrm{m^2}}{\mathrm{s}} = \frac{\mathrm{C}}{\mathrm{s}} = \mathrm{A}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 14.4: Solar Constant &amp; Electric Field of Sunlight</h3></div>
+          <p>At Earth's orbit, sunlight delivers average intensity $I = 1360\ \mathrm{W/m^2}$. Find the equivalent peak electric and magnetic field amplitudes $E_0$ and $B_0$ of a sinusoidal plane wave with the same average intensity. Actual sunlight is broadband and does not have one fixed sinusoidal peak amplitude.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$E_0 = \sqrt{2\mu_0 c I} = \sqrt{2(4\pi\times 10^{-7})(2.998\times 10^8)(1360)} = 1.01 \times 10^3\ \mathrm{V/m}, \qquad B_0 = \frac{E_0}{c} = 3.38\ \mu\mathrm{T}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 14.5: Isotropic Radio Telemetry Beacon</h3></div>
+          <p>An idealized transmitter radiates $P=2.00\ \mathrm W$ isotropically at a single frequency. Assume free-space far-field propagation without losses. Calculate the intensity $I$ and electric field amplitude $E_0$ at a receiver $d = 500\ \mathrm{m}$ away.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$I = \frac{P}{4\pi d^2} = \frac{2.00}{4\pi(500)^2} = 6.37 \times 10^{-7}\ \mathrm{W/m^2}, \qquad E_0 = \sqrt{2\mu_0 c I} = 21.9\ \mathrm{mV/m}$$</p></details>
+        </article>
+
+        <article class="exercise" data-level="standard">
+          <div class="exercise-head"><span class="level-badge level-standard">Standard</span><h3 class="exercise-title">Exercise 14.6: Optimal Middle Polarizer Angle</h3></div>
+          <p>Two outer polarizers are crossed at $0^\circ$ and $90^\circ$. Show that placing a middle polarizer at $\theta_2 = 45^\circ$ maximizes transmitted intensity through the three-polarizer stack, and find $I_3/I_0$ for unpolarized input light.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$I_3 = \frac{1}{2}I_0 \cos^2\theta_2 \sin^2\theta_2 = \frac{1}{8}I_0 \sin^2(2\theta_2)$, which reaches its maximum when $|\sin(2\theta_2)|=1$, for example at $\theta_2=45^\circ$ (also $135^\circ$ modulo $180^\circ$), yielding $I_3/I_0 = 1/8 = 12.5\%$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 14.7: Solar Sail Acceleration</h3></div>
+          <p>An ideal perfectly reflecting spacecraft solar sail ($A = 1000\ \mathrm{m^2}$, mass $m = 5.0\ \mathrm{kg}$) faces sunlight of intensity $I = 1360\ \mathrm{W/m^2}$ head-on. Compute the radiation force and resulting acceleration.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$$F = \frac{2 I A}{c} = \frac{2(1360)(1000)}{2.998 \times 10^8} = 9.07\ \mathrm{mN}, \qquad a = \frac{F}{m} = 1.81 \times 10^{-3}\ \mathrm{m/s^2}$$ (the instantaneous acceleration from radiation pressure under the stated illumination; actual acceleration varies with orientation, distance, shadowing and reflectivity).</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 14.8: Plane Wave Equation Components</h3></div>
+          <p>A linearly polarized traveling plane wave in vacuum has $E_z(x,t) = (150\ \mathrm{V/m})\cos(2.0 \times 10^7 x - \omega t)$. Find its wavelength $\lambda$, frequency $f$, angular frequency $\omega$, and the complete expression (magnitude + direction) for $\vec{B}(x,t)$.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>$k = 2.0 \times 10^7\ \mathrm{m^{-1}} \implies \lambda = 2\pi/k = 314\ \mathrm{nm}$ (UV), $\omega = ck = 6.00 \times 10^{15}\ \mathrm{rad/s}$, $f = \omega/(2\pi) = 9.55 \times 10^{14}\ \mathrm{Hz}$. Propagation is $+\hat{\imath}$ and the electric field is along the $z$ axis, with positive peak along $+\hat{k}$, so $\hat{k}\times(-\hat{\jmath}) = +\hat{\imath} \implies$ the magnetic field oscillates along the $y$ axis with negative peak direction $-\hat{\jmath}$ and $B_0 = 150/c = 500\ \mathrm{nT}$: $B_y(x,t) = -(500\ \mathrm{nT})\cos(2.0\times 10^7 x - 6.0\times 10^{15} t)$.</p></details>
+        </article>
+
+        <article class="exercise" data-level="challenge">
+          <div class="exercise-head"><span class="level-badge level-challenge">Challenge</span><h3 class="exercise-title">Exercise 14.9: Displacement Current Inside a Dielectric Capacitor</h3></div>
+          <p>Show that if an ideal parallel-plate capacitor fully filled with a linear, homogeneous, lossless, nondispersive dielectric of relative permittivity $\kappa$ is connected to an AC voltage $V(t) = V_0\sin(\omega t)$, the peak displacement current $I_{d,\max}$ inside the gap equals $\omega C V_0 = V_0 / X_C$—matching the conduction current in the connecting wires identically.</p>
+          <details class="solution-toggle"><summary>Show solution</summary><p>In macroscopic electromagnetism the total displacement current is $I_d=\int (\partial\vec D/\partial t)\cdot d\vec A$, including the polarization contribution. For this ideal dielectric, $\vec D=\kappa\varepsilon_0\vec E$ and $I_d = \kappa\varepsilon_0 A\,dE/dt = (\kappa\varepsilon_0 A/d)\,dV/dt = C\omega V_0\cos(\omega t)$, so $I_{d,\max} = \omega C V_0 = V_0 / X_C = I_{\text{wire},\max}$.</p></details>
+        </article>
+      </section>
+    </section>
+
+    <section id="sec-selfcheck">
+      <h2><span class="sec-num">14.8</span>Self-Check Quiz</h2>
+      <section class="self-check" data-self-check aria-labelledby="sc-w11-heading">
+        <div class="sc-head">
+          <h3 id="sc-w11-heading">Week 14 Self-Check</h3>
+          <p>Use the rounded constants $c\approx3.00\times10^8\ \mathrm{m/s}$ and $\mu_0\approx4\pi\times10^{-7}\ \mathrm{T\cdot m/A}$.</p>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="12.5" data-tol="0.2" data-unit="cm">
+          <p class="sc-prompt"><span class="sc-num">Q1.</span> What is the vacuum wavelength (in centimeters) of a $2.40\ \mathrm{GHz}$ Wi-Fi signal?</p>
+          <div class="sc-solution"><p>$$\lambda = \frac{c}{f} = \frac{3.00 \times 10^8}{2.40 \times 10^9} = 0.125\ \mathrm{m} = 12.5\ \mathrm{cm}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="200" data-tol="3" data-unit="nT">
+          <p class="sc-prompt"><span class="sc-num">Q2.</span> An EM wave in vacuum has electric field amplitude $E_0 = 60.0\ \mathrm{V/m}$. Find its magnetic field amplitude $B_0$ in nanoteslas ($\mathrm{nT}$).</p>
+          <div class="sc-solution"><p>$$B_0 = \frac{E_0}{c} = \frac{60.0}{3.00 \times 10^8} = 2.00 \times 10^{-7}\ \mathrm{T} = 200\ \mathrm{nT}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="119.4" data-tol="2.0" data-unit="W/m²">
+          <p class="sc-prompt"><span class="sc-num">Q3.</span> Compute the average intensity $I$ (in $\mathrm{W/m^2}$) of a sinusoidal traveling plane wave in vacuum with $E_0 = 300\ \mathrm{V/m}$.</p>
+          <div class="sc-solution"><p>$$I = \frac{E_0^2}{2\mu_0 c} = \frac{300^2}{2(4\pi \times 10^{-7})(2.998 \times 10^8)} = 119.4\ \mathrm{W/m^2}$$</p></div>
+        </div>
+
+        <div class="sc-item" data-type="numeric" data-answer="12.5" data-tol="0.3" data-unit="W/m²">
+          <p class="sc-prompt"><span class="sc-num">Q4.</span> Unpolarized light of intensity $I_0 = 100\ \mathrm{W/m^2}$ passes through two linear polarizers (ideal) whose transmission axes make an angle of $60^\circ$ with each other. What is the final transmitted intensity?</p>
+          <div class="sc-solution"><p>First polarizer halves unpolarized light: $I_1 = 50.0\ \mathrm{W/m^2}$. Second polarizer follows Malus's law: $I_2 = 50.0\cos^2 60^\circ = (50.0)(0.25) = 12.5\ \mathrm{W/m^2}$.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="mcq" data-answer="b">
+          <p class="sc-prompt"><span class="sc-num">Q5.</span> Which term did Maxwell add to Amp&egrave;re's law to make it consistent inside a charging capacitor and predict electromagnetic waves?</p>
+          <div class="sc-choices">
+            <label class="sc-choice"><input type="radio" name="w11q5" value="a"> Magnetic monopole density $\rho_m$.</label>
+            <label class="sc-choice"><input type="radio" name="w11q5" value="b"> Displacement-current contribution $\mu_0\varepsilon_0\,d\Phi_E/dt$ to magnetic circulation.</label>
+            <label class="sc-choice"><input type="radio" name="w11q5" value="c"> Hall electric field $E_H$.</label>
+            <label class="sc-choice"><input type="radio" name="w11q5" value="d"> Inductive reactance $\omega L$.</label>
+          </div>
+          <div class="sc-solution"><p>Adding displacement current $I_d = \varepsilon_0\,d\Phi_E/dt$ adds the electric-flux derivative to the magnetic-field circulation equation; together with Faraday's law and the vacuum Gauss laws, it admits electromagnetic wave solutions.</p></div>
+        </div>
+
+        <div class="sc-item" data-type="text" data-answer="2|twice|double|2x">
+          <p class="sc-prompt"><span class="sc-num">Q6.</span> Compared to a completely black absorbing surface, by what factor is the radiation pressure larger on a perfectly reflecting mirror under the same light intensity $I$ at normal incidence?</p>
+          <div class="sc-solution"><p><strong>$2$ (twice as large):</strong> $P_{\text{ref}} = 2I/c$ vs. $P_{\text{abs}} = I/c$, because reflection reverses the wave's momentum.</p></div>
+        </div>
+      </section>
+    </section>
+
+    <nav class="week-nav" aria-label="Week navigation"><a href="../week-13/">← Week 13: Alternating Current Circuits</a><a href="../">Course home</a><a href="../exam-prep/">Exam preparation →</a></nav>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHY102 &middot; Week 14 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
+    <span><a href="../">Course home</a> &middot; <a href="../syllabus.html">Syllabus</a> &middot; <a href="../../">Spring courses</a></span>
+  </footer>
+</body>
+</html>
