@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Syllabus — DSA (Data Structures and Algorithms)</title>
+  <link rel="stylesheet" href="assets/dsa-theme.css">
+  <script defer src="assets/course-config.js"></script>
+  <script defer src="assets/dsa-core.js"></script>
+</head>
+<body data-root="./" data-page="syllabus">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Course Syllabus &middot; Mechatronics Engineering</p>
+      <h1>Data Structures and Algorithms (DSA)</h1>
+      <p class="lede">An engineering-first course: see every data structure move, predict each step, write clean Python 3 (standard library only), trace by hand, and justify Big-O costs.</p>
+    </section>
+
+    <section aria-labelledby="facts-h">
+      <h2 id="facts-h">Course Facts</h2>
+      <div class="grid-3">
+        <div class="card"><strong>Audience</strong><p>Second-year Mechatronics Engineering students</p></div>
+        <div class="card"><strong>Schedule</strong><p id="syl-length">Loading…</p></div>
+        <div class="card"><strong>Programming</strong><p>Python 3, standard library only</p></div>
+        <div class="card"><strong>Instructor</strong><p>Dr. Arif Solmaz</p></div>
+        <div class="card"><strong>Semester Dates</strong><p>[TBD — Instructor to fill]</p></div>
+        <div class="card"><strong>Textbook &amp; References</strong><p>[TBD — Instructor to fill]</p></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="how-h">
+      <h2 id="how-h">How to Use This Site</h2>
+      <div class="callout">
+        <span class="callout-label">Online, Offline &amp; Self-Paced Study</span>
+        <p>Every weekly lesson, interactive animation, game, Python code cell, and practice quiz runs locally in your browser without internet access when opened straight from disk. A student who misses a live session can complete the entire week independently from the lesson page, hand-trace worksheet, and visual cheat sheet.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="clo-h">
+      <h2 id="clo-h">Course Learning Outcomes</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Outcome</th><th>Description</th><th>Weeks</th><th>Assessment</th></tr></thead>
+          <tbody id="clo-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="sched-h">
+      <h2 id="sched-h">Weekly Schedule &amp; Exams</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Week / Exam</th><th>Topic &amp; Mechatronics Scenario</th><th>Python Feature Introduced</th><th>CLOs</th></tr></thead>
+          <tbody id="sched-rows"></tbody>
+        </table>
+      </div>
+      <p style="font-size:0.9rem;color:var(--muted)" id="stretch-note"></p>
+    </section>
+
+    <section aria-labelledby="grade-h">
+      <h2 id="grade-h">Assessment &amp; Grading Weights</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Component</th><th>Format</th><th>Weight</th></tr></thead>
+          <tbody>
+            <tr><td>Weekly Checkpoint Quizzes</td><td>15 minutes, 10 questions, closed book</td><td>[TBD %]</td></tr>
+            <tr><td>Weekly Assignments (Parts A, B, C)</td><td>Hand trace from your student ID + Python starter &amp; sensor application</td><td>[TBD %]</td></tr>
+            <tr><td>Midterm Exam</td><td>90 minutes, on paper, closed book (after Week 6)</td><td>[TBD %]</td></tr>
+            <tr><td>Final Exam</td><td>90 minutes, on paper, closed book (after Week 11, ~70% from Weeks 7–11)</td><td>[TBD %]</td></tr>
+            <tr><th>Total</th><td></td><th>100 %</th></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Submission check:</strong> You may be asked to explain your own submission in a brief oral conversation (three short questions about your code and trace).</p>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      var cfg = window.DSA_CONFIG;
+      if (!cfg) return;
+      document.getElementById("syl-length").textContent =
+        cfg.weeks.length + " teaching weeks · " + cfg.sessionFormat;
+      document.getElementById("stretch-note").textContent = cfg.stretchNote;
+
+      var cloBody = document.getElementById("clo-rows");
+      cfg.clos.forEach(function (c) {
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td><strong>" + c.id + "</strong><br>" + c.name + "</td>" +
+          "<td>" + c.desc + "</td>" +
+          "<td>W" + c.weeks.join(", W") + "</td>" +
+          "<td>" + c.assessed + "</td>";
+        cloBody.appendChild(tr);
+      });
+
+      var schedBody = document.getElementById("sched-rows");
+      cfg.weeks.forEach(function (w) {
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td><strong>Week " + w.num + "</strong></td>" +
+          "<td><strong>" + w.title + "</strong><br><em>Scenario:</em> " + w.scenario + "</td>" +
+          "<td>" + w.pythonNew.join("; ") + "</td>" +
+          "<td>" + w.clos.join(", ") + "</td>";
+        schedBody.appendChild(tr);
+
+        cfg.exams.forEach(function (ex) {
+          if (ex.afterWeek === w.num) {
+            var etr = document.createElement("tr");
+            etr.style.background = "var(--accent-soft)";
+            etr.innerHTML =
+              "<td><strong>" + ex.label + "</strong></td>" +
+              "<td colspan='3'><strong>" + ex.duration + " · " + ex.format + "</strong> — " + ex.note + " (Date: [TBD])</td>";
+            schedBody.appendChild(etr);
+          }
+        });
+      });
+    });
+  </script>
+</body>
+</html>
