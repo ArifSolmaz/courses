@@ -120,7 +120,7 @@
           { week: 6, label: "CP1 W6: Lists & Aliasing" },
           { week: 9, label: "CP1 W9: Functions" }
         ],
-        animations: ["Memory & Aliasing Diagram (b = a vs b = a.copy())", "Loop & Accumulator Tracer", "Function Call Flow"],
+        animations: ["Memory & Aliasing Diagram (b = a vs b = a.copy())", "Loop & Accumulator Tracer", "Function Call Flow (copy vs. in-place)"],
         games: ["Program the Gripper"]
       },
       {
@@ -258,17 +258,32 @@
       }
     ],
 
-    bigO: [
-      { structure: "Python list (Dynamic Array)", access: "O(1)", search: "O(n)", insertFront: "O(n)", insertBack: "O(1) amort.", deleteFront: "O(n)", space: "O(n)", note: "Contiguous cells; shifts on front/middle edits." },
-      { structure: "Sorted list + Binary Search", access: "O(1)", search: "O(log n)", insertFront: "O(n)", insertBack: "O(n)", deleteFront: "O(n)", space: "O(n)", note: "Fast reads on static tables (e.g., calibration LUT)." },
-      { structure: "Stack (list tail / deque)", access: "Top: O(1)", search: "O(n)", insertFront: "—", insertBack: "Push: O(1)", deleteFront: "Pop: O(1)", space: "O(n)", note: "LIFO; used for brackets, undo, and recursion call stack." },
-      { structure: "Queue (collections.deque)", access: "Front: O(1)", search: "O(n)", insertFront: "—", insertBack: "Enqueue: O(1)", deleteFront: "Dequeue: O(1)", space: "O(n)", note: "FIFO; list.pop(0) is O(n) — prefer deque." },
-      { structure: "Ring Buffer (Fixed Capacity k)", access: "Head/Tail: O(1)", search: "O(k)", insertFront: "—", insertBack: "O(1)", deleteFront: "O(1)", space: "O(k)", note: "Bounded memory; wraps via modulo %." },
-      { structure: "Singly Linked List (head only)", access: "O(n)", search: "O(n)", insertFront: "O(1)", insertBack: "O(n)", deleteFront: "O(1)", space: "O(n)", note: "O(1) insert/delete after a known node; extra pointer per node." },
-      { structure: "Hash Table (dict / set)", access: "—", search: "O(1) avg / O(n) worst", insertFront: "—", insertBack: "O(1) avg", deleteFront: "O(1) avg (chaining)", space: "O(n)", note: "Keep load factor α below ~0.7 via resizing." },
-      { structure: "Binary Search Tree (BST)", access: "—", search: "O(log n) bal / O(n) stick", insertFront: "—", insertBack: "O(log n) bal / O(n) stick", deleteFront: "O(log n) bal / O(n) stick", space: "O(n)", note: "In-order traversal visits keys sorted." },
-      { structure: "Binary Min-Heap (heapq)", access: "Min: O(1)", search: "O(n)", insertFront: "—", insertBack: "O(log n)", deleteFront: "Extract-min: O(log n)", space: "O(n)", note: "Stored in a contiguous list; no explicit node pointers." },
-      { structure: "Graph (Adjacency List, V & E)", access: "Edge check: O(deg(u))", search: "BFS/DFS: O(V + E)", insertFront: "Add vertex: O(1)", insertBack: "Add edge: O(1)", deleteFront: "Dijkstra: O((V + E) log V)", space: "O(V + E)", note: "Sparse grids/warehouses fit adjacency lists well." }
+    bigOStructures: [
+      { structure: "Python list (Dynamic Array)", readPeek: "Index a[i]: O(1)", search: "O(n)", insert: "Back: O(1) amort. / Front: O(n)", remove: "Back: O(1) / Front: O(n)", space: "O(n)", note: "Contiguous cells; front or middle edits shift neighbors." },
+      { structure: "Sorted list (Static Table)", readPeek: "Index a[i]: O(1)", search: "O(log n)", insert: "O(n) (keeps order)", remove: "O(n) (keeps order)", space: "O(n)", note: "Ideal for fixed calibration lookup tables." },
+      { structure: "Stack (list tail / deque)", readPeek: "Top peek: O(1)", search: "O(n)", insert: "Push: O(1)", remove: "Pop: O(1)", space: "O(n)", note: "LIFO; used for bracket matching, undo, and recursion calls." },
+      { structure: "Queue (collections.deque)", readPeek: "Front peek: O(1)", search: "O(n)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(n)", note: "FIFO; list.pop(0) is O(n) so use deque instead." },
+      { structure: "Ring Buffer (Fixed Capacity k)", readPeek: "Head / Tail: O(1)", search: "O(k)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(k)", note: "Bounded memory; wraps around with modulo %." },
+      { structure: "Singly Linked List (head only)", readPeek: "Head: O(1) / Index i: O(n)", search: "O(n)", insert: "Head or after node: O(1)", remove: "Head or after node: O(1)", space: "O(n)", note: "Extra next reference per node; no shifting on splices." },
+      { structure: "Hash Table (dict / set)", readPeek: "Lookup key: O(1) avg / O(n) worst", search: "Key in table: O(1) avg", insert: "O(1) avg / O(n) resize", remove: "Chaining: O(1) avg", space: "O(n)", note: "Keep load factor α below ~0.7 via resizing." },
+      { structure: "Binary Search Tree (BST)", readPeek: "Min/Max: O(h)", search: "O(log n) bal / O(n) stick", insert: "O(log n) bal / O(n) stick", remove: "O(log n) bal / O(n) stick", space: "O(n)", note: "Tree height h determines cost; in-order yields sorted keys." },
+      { structure: "Binary Min-Heap (heapq)", readPeek: "Min peek: O(1)", search: "O(n)", insert: "Push: O(log n)", remove: "Extract-min: O(log n)", space: "O(n)", note: "Complete tree packed into a contiguous list." },
+      { structure: "Graph (Adjacency List, V & E)", readPeek: "Edge check (u,v): O(deg(u))", search: "Scan neighbors(u): O(deg(u))", insert: "Vertex or edge: O(1)", remove: "Edge (u,v): O(deg(u))", space: "O(V + E)", note: "Preferred for sparse warehouse grids and road networks." },
+      { structure: "Graph (Adjacency Matrix, V²)", readPeek: "Edge check (u,v): O(1)", search: "Scan row u: O(V)", insert: "Set edge: O(1)", remove: "Clear edge: O(1)", space: "O(V²)", note: "Fast edge check, but quadratic memory on large grids." }
+    ],
+
+    bigOAlgorithms: [
+      { algorithm: "Linear Search", week: 3, best: "O(1)", average: "O(n)", worst: "O(n)", space: "O(1)", note: "Works on unsorted lists; stops immediately on hit." },
+      { algorithm: "Binary Search", week: 3, best: "O(1)", average: "O(log n)", worst: "O(log n)", space: "O(1)", note: "Requires sorted contiguous access." },
+      { algorithm: "Bubble Sort", week: 4, best: "O(n) (early stop)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place and stable; many swaps." },
+      { algorithm: "Selection Sort", week: 4, best: "O(n²)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place, at most n swaps, not sensitive to order." },
+      { algorithm: "Insertion Sort", week: 4, best: "O(n)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place and stable; fast on small or nearly sorted data." },
+      { algorithm: "Merge Sort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n)", note: "Stable divide-and-conquer; reliable worst case." },
+      { algorithm: "Quicksort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n²)", space: "O(log n) avg", note: "Fast in practice; bad pivots hit O(n²)." },
+      { algorithm: "Heapsort (via MinHeap)", week: 10, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n) new list", note: "n extract_min calls build sorted ascending output." },
+      { algorithm: "Breadth-First Search (BFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses FIFO queue; finds shortest unweighted path." },
+      { algorithm: "Depth-First Search (DFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses stack or recursion; explores one branch deeply." },
+      { algorithm: "Dijkstra Shortest Path", week: 11, best: "O((V + E) log V)", average: "O((V + E) log V)", worst: "O((V + E) log V)", space: "O(V)", note: "Uses heapq priority queue; requires non-negative weights." }
     ],
 
     glossary: [

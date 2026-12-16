@@ -1,7 +1,9 @@
 /* ==========================================================================
    DSA Python Runner & Exercise Checker (100% Offline via python-runtime.js)
-   Lazy-loads bundled Pyodide inside a Blob Web Worker; always provides an
-   expected-output fallback so lectures never stall if execution is unavailable.
+   - Line-number gutter synced with editor scroll.
+   - Tab (+4 spaces), Shift+Tab (-4 spaces), Enter (auto-indent), Escape (blur).
+   - Clean student-only error tracebacks (zero Pyodide internal frames).
+   - Expected-output fallback always visible if runtime cannot load.
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -13,6 +15,37 @@
   var active = null;
   var timer = null;
   var runId = 0;
+
+  // Python runner script executed inside Pyodide; hides Pyodide internals cleanly.
+  var CLEAN_EXEC_PY = [
+    "import traceback as _tb",
+    "def _dsa_run(student_src, test_src=''):",
+    "    ns = {'__name__': '__main__'}",
+    "    lines = student_src.splitlines()",
+    "    try:",
+    "        code_obj = compile(student_src, '<your code>', 'exec')",
+    "        exec(code_obj, ns)",
+    "    except SyntaxError as exc:",
+    "        ln = exc.lineno or 1",
+    "        src_line = lines[ln - 1] if 1 <= ln <= len(lines) else (exc.text or '').rstrip()",
+    "        caret = ' ' * max(0, (exc.offset or 1) - 1) + '^'",
+    "        print('Line ' + str(ln) + ': ' + type(exc).__name__ + ': ' + str(exc.msg))",
+    "        if src_line:",
+    "            print('  ' + src_line)",
+    "            print('  ' + caret)",
+    "        return",
+    "    except BaseException as exc:",
+    "        frames = [f for f in _tb.extract_tb(exc.__traceback__) if f.filename == '<your code>']",
+    "        for f in frames:",
+    "            print('Line ' + str(f.lineno) + (': ' + f.line if f.line else ''))",
+    "        print(type(exc).__name__ + ': ' + str(exc))",
+    "        return",
+    "    if test_src:",
+    "        try:",
+    "            exec(compile(test_src, '<tests>', 'exec'), ns)",
+    "        except BaseException as exc:",
+    "            print('Test error: ' + type(exc).__name__ + ': ' + str(exc))"
+  ].join("\n");
 
   function loadRuntime() {
     if (!runtimePromise) {
@@ -91,7 +124,7 @@
     });
   }
 
-  async function runCode(cell, source) {
+  async function runCode(cell, studentSource, testSource) {
     if (active) return;
     active = cell;
     cell.runBtn.disabled = true;
@@ -110,12 +143,13 @@
       }, 20000);
       cell.status.textContent = "Running…";
       var id = ++runId;
+      var payload = CLEAN_EXEC_PY + "\n_dsa_run(" + JSON.stringify(studentSource) + ", " + JSON.stringify(testSource || "") + ")";
       worker.postMessage({
         type: "run",
         id: id,
         realm: "lesson",
         inputs: [],
-        code: "exec(" + JSON.stringify(source) + ', {"__name__": "__main__"})'
+        code: payload
       });
     } catch (err) {
       if (active === cell) {
@@ -123,6 +157,75 @@
         finish("Fallback mode.");
       }
     }
+  }
+
+  function wireEditor(editor, gutter) {
+    function syncGutter() {
+      var count = Math.max(1, editor.value.split("\n").length);
+      var nums = [];
+      for (var i = 1; i <= count; i++) nums.push(String(i));
+      gutter.textContent = nums.join("\n");
+      gutter.scrollTop = editor.scrollTop;
+    }
+
+    editor.addEventListener("input", syncGutter);
+    editor.addEventListener("scroll", function () {
+      gutter.scrollTop = editor.scrollTop;
+    });
+
+    editor.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        editor.blur();
+        return;
+      }
+      var start = editor.selectionStart;
+      var end = editor.selectionEnd;
+      var val = editor.value;
+
+      if (ev.key === "Tab") {
+        ev.preventDefault();
+        if (start === end && !ev.shiftKey) {
+          editor.value = val.slice(0, start) + "    " + val.slice(end);
+          editor.selectionStart = editor.selectionEnd = start + 4;
+        } else {
+          var lineStart = val.lastIndexOf("\n", start - 1) + 1;
+          var lineEndIdx = val.indexOf("\n", end);
+          var blockEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+          var block = val.slice(lineStart, blockEnd);
+          var lines = block.split("\n");
+          var changed = lines.map(function (ln) {
+            if (ev.shiftKey) {
+              return ln.replace(/^ {1,4}/, "");
+            }
+            return "    " + ln;
+          });
+          var newBlock = changed.join("\n");
+          editor.value = val.slice(0, lineStart) + newBlock + val.slice(blockEnd);
+          editor.selectionStart = lineStart;
+          editor.selectionEnd = lineStart + newBlock.length;
+        }
+        syncGutter();
+        return;
+      }
+
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        var curLineStart = val.lastIndexOf("\n", start - 1) + 1;
+        var curLine = val.slice(curLineStart, start);
+        var indentMatch = curLine.match(/^ */);
+        var indent = indentMatch ? indentMatch[0] : "";
+        if (curLine.trim().slice(-1) === ":") {
+          indent += "    ";
+        }
+        var insert = "\n" + indent;
+        editor.value = val.slice(0, start) + insert + val.slice(end);
+        editor.selectionStart = editor.selectionEnd = start + insert.length;
+        syncGutter();
+      }
+    });
+
+    syncGutter();
+    return syncGutter;
   }
 
   function enhanceExample(pre) {
@@ -140,7 +243,8 @@
       '<button type="button" class="py-run">▶ Run Python</button>' +
       '</div></div>' +
       '<div class="py-panes">' +
-      '<textarea class="py-editor" spellcheck="false" aria-label="' + title + ' code editor"></textarea>' +
+      '<div class="py-editor-wrap"><pre class="py-gutter" aria-hidden="true">1</pre>' +
+      '<textarea class="py-editor" spellcheck="false" aria-label="' + title + ' code editor"></textarea></div>' +
       '<pre class="py-output" aria-live="polite">Click "Run Python" to execute in the browser.</pre>' +
       '</div>' +
       '<p class="py-status" role="status"></p>' +
@@ -152,6 +256,7 @@
     pre.replaceWith(box);
 
     var editor = box.querySelector(".py-editor");
+    var gutter = box.querySelector(".py-gutter");
     var output = box.querySelector(".py-output");
     var status = box.querySelector(".py-status");
     var runBtn = box.querySelector(".py-run");
@@ -160,6 +265,7 @@
 
     editor.value = original;
     editor.rows = Math.max(5, Math.min(18, original.split("\n").length + 1));
+    var syncGutter = wireEditor(editor, gutter);
 
     var cell = {
       runBtn: runBtn,
@@ -171,10 +277,11 @@
       onDone: function () { if (!output.textContent.trim()) output.textContent = "(Finished with no printed output.)"; }
     };
 
-    runBtn.addEventListener("click", function () { runCode(cell, editor.value); });
+    runBtn.addEventListener("click", function () { runCode(cell, editor.value, ""); });
     stopBtn.addEventListener("click", function () { killWorker("Stopped by user."); });
     resetBtn.addEventListener("click", function () {
       editor.value = original;
+      syncGutter();
       output.textContent = 'Restored original code. Click "Run Python" to run.';
       status.textContent = "";
     });
@@ -201,7 +308,8 @@
       '</div></div>' +
       '<div class="ex-desc">' + promptHtml + '</div>' +
       '<div class="py-panes">' +
-      '<textarea class="py-editor" spellcheck="false" aria-label="' + title + ' code editor"></textarea>' +
+      '<div class="py-editor-wrap"><pre class="py-gutter" aria-hidden="true">1</pre>' +
+      '<textarea class="py-editor" spellcheck="false" aria-label="' + title + ' code editor"></textarea></div>' +
       '<pre class="py-output" aria-live="polite">Write your Python function on the left, then click "Run & Check".</pre>' +
       '</div>' +
       '<ul class="py-checks"></ul>' +
@@ -209,6 +317,7 @@
       (hint ? '<details class="py-expected"><summary>Hint</summary><div>' + hint + '</div></details>' : "");
 
     var editor = host.querySelector(".py-editor");
+    var gutter = host.querySelector(".py-gutter");
     var output = host.querySelector(".py-output");
     var checksEl = host.querySelector(".py-checks");
     var status = host.querySelector(".py-status");
@@ -218,6 +327,7 @@
 
     editor.value = starter;
     editor.rows = Math.max(7, Math.min(20, starter.split("\n").length + 2));
+    var syncGutter = wireEditor(editor, gutter);
 
     var buf = "";
     var cell = {
@@ -254,12 +364,12 @@
     runBtn.addEventListener("click", function () {
       buf = "";
       checksEl.innerHTML = "";
-      var combined = editor.value + "\n\n" + tests;
-      runCode(cell, combined);
+      runCode(cell, editor.value, tests);
     });
     stopBtn.addEventListener("click", function () { killWorker("Stopped by user."); });
     resetBtn.addEventListener("click", function () {
       editor.value = starter;
+      syncGutter();
       output.textContent = "Starter restored.";
       checksEl.innerHTML = "";
       status.textContent = "";

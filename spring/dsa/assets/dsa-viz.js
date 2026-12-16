@@ -1,44 +1,607 @@
 /* ==========================================================================
-   DSA Viz — Shared Interactive SVG/Code-Synced Animation Engine
-   Controls: Play/Pause, Step Back, Step Forward, Speed, Reset, Random Input,
-   Custom Input, Predict Mode, Fullscreen.
-   Keyboard: Space (Play/Pause), ArrowLeft/ArrowRight (Step), R (Reset).
+   DSA Viz — Shared Persistent SVG Component Library & Animation Engine
+   - Zero full-SVG replacements between steps (keeps DOM nodes alive for real
+     CSS transform / arrow-draw / travelling-value motion scaled by Speed).
+   - Strict visual role table: neutral, active, compare, move, done, pivot, error.
+   - Reusable components: createMemoryDiagram, createArrayStrip, createVarStrip.
+   - Predict mode shuffles options and triggers at every decision point.
+   - Mobile <= 640px collapses Legend & Custom Input so diagram + active line +
+     caption are simultaneously visible.
    ========================================================================== */
 (function (global) {
   "use strict";
 
+  var SVG_NS = "http://www.w3.org/2000/svg";
   var REDUCED = Boolean(
     global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 
+  var ROLE_META = {
+    neutral: ["sem-neutral", "□ Neutral / Name"],
+    active: ["sem-active", "▸ Active / Pointer"],
+    compare: ["sem-compare", "? Compare / Test"],
+    move: ["sem-move", "⇄ Move / Copy / Write"],
+    done: ["sem-done", "✓ Sorted / Done"],
+    pivot: ["sem-pivot", "◆ Pivot / Visited"],
+    error: ["sem-error", "✕ Mistake / Error"]
+  };
+
+  var ROLE_COLORS = {
+    neutral: { fill: "var(--surface)", stroke: "var(--border-strong)", text: "var(--heading)", dash: "" },
+    active: { fill: "var(--sem-active-bg)", stroke: "var(--sem-active)", text: "var(--sem-active)", dash: "" },
+    compare: { fill: "var(--sem-compare-bg)", stroke: "var(--sem-compare)", text: "var(--sem-compare)", dash: "" },
+    move: { fill: "var(--sem-swap-bg)", stroke: "var(--sem-swap)", text: "var(--sem-swap)", dash: "4 2" },
+    done: { fill: "var(--sem-done-bg)", stroke: "var(--sem-done)", text: "var(--sem-done)", dash: "" },
+    pivot: { fill: "var(--sem-pivot-bg)", stroke: "var(--sem-pivot)", text: "var(--sem-pivot)", dash: "" },
+    error: { fill: "var(--sem-error-bg)", stroke: "var(--sem-error)", text: "var(--sem-error)", dash: "" }
+  };
+
   function el(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text != null) node.textContent = text;
-    return node;
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
   }
 
-  function renderLegend(parent) {
+  function svgEl(tag, attrs, text) {
+    var n = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (attrs[k] != null) n.setAttribute(k, String(attrs[k]));
+      });
+    }
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+
+  function shuffledOptions(predict) {
+    var opts = (predict.options || []).map(function (label, idx) {
+      return { label: label, isRight: idx === predict.answer };
+    });
+    for (var i = opts.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = opts[i];
+      opts[i] = opts[j];
+      opts[j] = tmp;
+    }
+    return opts;
+  }
+
+  function renderLegend(parent, roles) {
+    var list = roles && roles.length ? roles : ["active", "compare", "move", "done", "error"];
     var leg = el("div", "sem-legend");
     leg.setAttribute("aria-label", "Visual color and symbol legend");
-    var items = [
-      ["sem-active", "▸ Active / Pointer"],
-      ["sem-compare", "? Compare / Predict"],
-      ["sem-swap", "⇄ Swap / Copy / Move"],
-      ["sem-done", "✓ Sorted / Done"],
-      ["sem-pivot", "◆ Pivot / Visited"],
-      ["sem-error", "✕ Mistake / Error"]
-    ];
-    items.forEach(function (it) {
-      leg.appendChild(el("span", "sem-pill " + it[0], it[1]));
+    list.forEach(function (r) {
+      var meta = ROLE_META[r];
+      if (meta) leg.appendChild(el("span", "sem-pill " + meta[0], meta[1]));
     });
     parent.appendChild(leg);
   }
 
+  /* --------------------------------------------------------------------------
+     Reusable Component 1: Persistent Array Strip (Cells + Pointers + Motion)
+     -------------------------------------------------------------------------- */
+  function createArrayStrip(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x || 16;
+    var y0 = cfg.y || 34;
+    var totalW = cfg.width || 488;
+    var cellH = cfg.height || 44;
+
+    var layer = svgEl("g", { class: "viz-array-layer" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+    var flyLayer = svgEl("g", { class: "viz-fly-layer" });
+    svg.appendChild(layer);
+    svg.appendChild(ptrLayer);
+    svg.appendChild(flyLayer);
+
+    var cellMap = Object.create(null);
+    var ptrMap = Object.create(null);
+    var lastSlots = {};
+
+    return {
+      update: function (items, state) {
+        state = state || {};
+        var n = Math.max(1, items.length);
+        var cellW = Math.min(72, Math.floor(totalW / n));
+        var startX = x0 + Math.floor((totalW - cellW * n) / 2);
+        var seen = Object.create(null);
+
+        items.forEach(function (item, idx) {
+          var key = typeof item === "object" && item !== null ? String(item.id) : "slot-" + idx;
+          var val = typeof item === "object" && item !== null ? item.value : item;
+          var role = (state.roles && state.roles[idx]) || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          seen[key] = true;
+
+          var g = cellMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-cell-key": key });
+            var rect = svgEl("rect", {
+              class: "viz-cell-box",
+              x: 0,
+              y: 0,
+              width: cellW - 4,
+              height: cellH,
+              rx: 5,
+              "stroke-width": 2
+            });
+            var txt = svgEl("text", {
+              x: (cellW - 4) / 2,
+              y: cellH / 2 + 5,
+              "text-anchor": "middle",
+              "font-size": 14,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            });
+            var idxTxt = svgEl("text", {
+              x: (cellW - 4) / 2,
+              y: cellH + 15,
+              "text-anchor": "middle",
+              "font-size": 11,
+              "font-family": "var(--font-mono)",
+              fill: "var(--dim)"
+            });
+            g.appendChild(rect);
+            g.appendChild(txt);
+            g.appendChild(idxTxt);
+            layer.appendChild(g);
+            cellMap[key] = g;
+          }
+
+          var tx = startX + idx * cellW + 2;
+          g.style.transform = "translate(" + tx + "px, " + y0 + "px)";
+          var rEl = g.children[0];
+          var vEl = g.children[1];
+          var iEl = g.children[2];
+          rEl.setAttribute("width", String(cellW - 4));
+          rEl.setAttribute("fill", rc.fill);
+          rEl.setAttribute("stroke", rc.stroke);
+          rEl.setAttribute("stroke-dasharray", rc.dash);
+          vEl.setAttribute("x", String((cellW - 4) / 2));
+          vEl.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          vEl.textContent = String(val);
+          iEl.setAttribute("x", String((cellW - 4) / 2));
+          iEl.textContent = "[" + idx + "]";
+          lastSlots[idx] = { x: tx + (cellW - 4) / 2, y: y0 + cellH / 2 };
+        });
+
+        Object.keys(cellMap).forEach(function (k) {
+          if (!seen[k]) {
+            cellMap[k].remove();
+            delete cellMap[k];
+          }
+        });
+
+        // Named pointers above cells
+        var pointers = state.pointers || {};
+        var seenPtr = Object.create(null);
+        Object.keys(pointers).forEach(function (pname) {
+          var pIdx = pointers[pname];
+          if (pIdx == null || pIdx < 0 || pIdx >= items.length) return;
+          seenPtr[pname] = true;
+          var pg = ptrMap[pname];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-ptr-g", "data-ptr-key": pname });
+            var pt = svgEl("text", {
+              x: 0,
+              y: 0,
+              "text-anchor": "middle",
+              "font-size": 12,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)",
+              fill: "var(--sem-active)"
+            });
+            pg.appendChild(pt);
+            ptrLayer.appendChild(pg);
+            ptrMap[pname] = pg;
+          }
+          var cx = startX + pIdx * cellW + cellW / 2;
+          pg.style.transform = "translate(" + cx + "px, " + (y0 - 8) + "px)";
+          pg.children[0].textContent = "▸ " + pname + "=" + pIdx;
+        });
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtr[k]) {
+            ptrMap[k].remove();
+            delete ptrMap[k];
+          }
+        });
+
+        // Optional flying value badge from cell -> var/target
+        flyLayer.innerHTML = "";
+        if (state.fly && lastSlots[state.fly.fromIdx] && state.fly.toX != null) {
+          var srcPos = lastSlots[state.fly.fromIdx];
+          var chip = svgEl("g", { class: "viz-fly-chip" });
+          chip.style.transform = "translate(" + srcPos.x + "px, " + srcPos.y + "px)";
+          chip.appendChild(
+            svgEl("rect", {
+              x: -22,
+              y: -12,
+              width: 44,
+              height: 24,
+              rx: 5,
+              fill: "var(--sem-swap-bg)",
+              stroke: "var(--sem-swap)",
+              "stroke-width": 2,
+              "stroke-dasharray": "4 2"
+            })
+          );
+          chip.appendChild(
+            svgEl("text", {
+              x: 0,
+              y: 4,
+              "text-anchor": "middle",
+              "font-size": 12,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)",
+              fill: "var(--sem-swap)"
+            }, state.fly.text)
+          );
+          flyLayer.appendChild(chip);
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              chip.style.transform = "translate(" + state.fly.toX + "px, " + state.fly.toY + "px)";
+            });
+          });
+        }
+      },
+      slotCenter: function (idx) {
+        return lastSlots[idx] || { x: x0, y: y0 };
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Reusable Component 2: Persistent Variable Boxes + Condition Test Badge
+     -------------------------------------------------------------------------- */
+  function createVarStrip(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x || 16;
+    var y0 = cfg.y || 112;
+    var totalW = cfg.width || 488;
+    var boxH = 50;
+
+    var layer = svgEl("g", { class: "viz-var-layer" });
+    var condGroup = svgEl("g", { class: "viz-anim-g" });
+    var condRect = svgEl("rect", { x: x0, y: y0 + 62, width: totalW, height: 28, rx: 5, "stroke-width": 1.5 });
+    var condText = svgEl("text", {
+      x: x0 + totalW / 2,
+      y: y0 + 80,
+      "text-anchor": "middle",
+      "font-size": 12,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)"
+    });
+    condGroup.appendChild(condRect);
+    condGroup.appendChild(condText);
+    svg.appendChild(layer);
+    svg.appendChild(condGroup);
+
+    var varMap = Object.create(null);
+
+    return {
+      update: function (varsList, state) {
+        state = state || {};
+        var n = Math.max(1, varsList.length);
+        var gap = 10;
+        var boxW = Math.floor((totalW - gap * (n - 1)) / n);
+        var seen = Object.create(null);
+
+        varsList.forEach(function (v, idx) {
+          seen[v.name] = true;
+          var role = v.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var g = varMap[v.name];
+          if (!g) {
+            g = svgEl("g", { class: "viz-var-g", "data-var-key": v.name });
+            g.appendChild(svgEl("rect", { class: "viz-var-box", x: 0, y: 0, width: boxW, height: boxH, rx: 6, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: boxW / 2, y: 17, "text-anchor": "middle", "font-size": 11, "font-family": "var(--font-mono)", fill: "var(--muted)" }));
+            g.appendChild(svgEl("text", { x: boxW / 2, y: 38, "text-anchor": "middle", "font-size": 14, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            layer.appendChild(g);
+            varMap[v.name] = g;
+          }
+          var tx = x0 + idx * (boxW + gap);
+          g.style.transform = "translate(" + tx + "px, " + y0 + "px)";
+          g.children[0].setAttribute("width", String(boxW));
+          g.children[0].setAttribute("fill", rc.fill);
+          g.children[0].setAttribute("stroke", rc.stroke);
+          g.children[0].setAttribute("stroke-dasharray", rc.dash);
+          g.children[1].setAttribute("x", String(boxW / 2));
+          g.children[1].textContent = v.name;
+          g.children[2].setAttribute("x", String(boxW / 2));
+          g.children[2].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          g.children[2].textContent = v.value == null ? "—" : String(v.value);
+        });
+
+        Object.keys(varMap).forEach(function (k) {
+          if (!seen[k]) {
+            varMap[k].remove();
+            delete varMap[k];
+          }
+        });
+
+        if (state.condBadge) {
+          condGroup.style.opacity = "1";
+          var cc = ROLE_COLORS.compare;
+          condRect.setAttribute("fill", cc.fill);
+          condRect.setAttribute("stroke", cc.stroke);
+          condText.setAttribute("fill", cc.text);
+          condText.textContent = "? " + state.condBadge;
+        } else {
+          condGroup.style.opacity = "0";
+        }
+      },
+      varCenter: function (idx, total) {
+        var n = Math.max(1, total);
+        var gap = 10;
+        var boxW = Math.floor((totalW - gap * (n - 1)) / n);
+        return { x: x0 + idx * (boxW + gap) + boxW / 2, y: y0 + boxH / 2 };
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Reusable Component 3: Persistent Names-to-Objects Memory Diagram
+     - Neutral name labels in scopes, persistent list objects in object memory,
+       animated growing arrows on binding, travelling value chips on copy/write.
+     -------------------------------------------------------------------------- */
+  function createMemoryDiagram(svg, opts) {
+    var cfg = opts || {};
+    var leftW = cfg.leftW || 175;
+    var objX = cfg.objX || 215;
+    var objW = cfg.objW || 285;
+
+    var hdrLayer = svgEl("g", {});
+    hdrLayer.appendChild(svgEl("text", { x: 16, y: 20, "font-size": 11, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "NAMES (scopes)"));
+    hdrLayer.appendChild(svgEl("text", { x: objX, y: 20, "font-size": 11, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "OBJECT MEMORY"));
+    svg.appendChild(hdrLayer);
+
+    var scopeLayer = svgEl("g", {});
+    var objLayer = svgEl("g", {});
+    var arrowLayer = svgEl("g", {});
+    var flyLayer = svgEl("g", {});
+    svg.appendChild(scopeLayer);
+    svg.appendChild(objLayer);
+    svg.appendChild(arrowLayer);
+    svg.appendChild(flyLayer);
+
+    var nameMap = Object.create(null);
+    var objMap = Object.create(null);
+    var arrowMap = Object.create(null);
+    var prevBindings = Object.create(null);
+
+    return {
+      update: function (model) {
+        model = model || {};
+        var scopes = model.scopes || [];
+        var objects = model.objects || [];
+
+        // Layout scopes & neutral name cards on left
+        scopeLayer.innerHTML = "";
+        var curY = 30;
+        var nameCoords = Object.create(null);
+        var seenNames = Object.create(null);
+
+        scopes.forEach(function (sc) {
+          var activeScope = sc.active;
+          var scRows = sc.vars || [];
+          var scH = 26 + scRows.length * 36;
+          scopeLayer.appendChild(
+            svgEl("rect", {
+              x: 14,
+              y: curY,
+              width: leftW,
+              height: scH,
+              rx: 7,
+              fill: activeScope ? "var(--sem-active-bg)" : "var(--surface)",
+              stroke: activeScope ? "var(--sem-active)" : "var(--border)",
+              "stroke-width": activeScope ? 1.8 : 1.2
+            })
+          );
+          scopeLayer.appendChild(
+            svgEl("text", {
+              x: 24,
+              y: curY + 17,
+              "font-size": 10,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)",
+              fill: activeScope ? "var(--sem-active)" : "var(--muted)"
+            }, sc.title)
+          );
+
+          scRows.forEach(function (vr, ri) {
+            var fullKey = sc.id + ":" + vr.name;
+            seenNames[fullKey] = true;
+            var ny = curY + 24 + ri * 34;
+            var ng = nameMap[fullKey];
+            if (!ng) {
+              ng = svgEl("g", { class: "viz-var-g", "data-mem-name": fullKey });
+              ng.appendChild(svgEl("rect", { class: "viz-var-box", x: 0, y: 0, width: leftW - 20, height: 28, rx: 5, "stroke-width": 1.6 }));
+              ng.appendChild(svgEl("text", { x: 10, y: 18, "font-size": 12, "font-weight": 700, "font-family": "var(--font-mono)" }));
+              nameMap[fullKey] = ng;
+            }
+            // Names always keep neutral identity styling!
+            var nc = ROLE_COLORS.neutral;
+            ng.style.transform = "translate(24px, " + ny + "px)";
+            ng.children[0].setAttribute("fill", vr.bound ? nc.fill : "var(--bg-soft)");
+            ng.children[0].setAttribute("stroke", vr.bound ? nc.stroke : "var(--border)");
+            ng.children[1].setAttribute("fill", vr.bound ? nc.text : "var(--dim)");
+            ng.children[1].textContent = vr.label || (vr.bound ? vr.name : vr.name + " (unset)");
+            scopeLayer.appendChild(ng);
+            nameCoords[fullKey] = { x: 24 + leftW - 20, y: ny + 14, target: vr.target, role: vr.arrowRole || "active" };
+          });
+          curY += scH + 10;
+        });
+
+        Object.keys(nameMap).forEach(function (k) {
+          if (!seenNames[k]) delete nameMap[k];
+        });
+
+        // Persistent list objects on right
+        var objCoords = Object.create(null);
+        var seenObjs = Object.create(null);
+        var oy = 38;
+        objects.forEach(function (obj) {
+          seenObjs[obj.id] = true;
+          var og = objMap[obj.id];
+          var arr = obj.values || [];
+          var cellW = Math.min(54, Math.floor(objW / Math.max(1, arr.length)));
+          if (!og) {
+            og = svgEl("g", { class: "viz-obj-g", "data-mem-obj": obj.id });
+            og.appendChild(svgEl("text", { x: 0, y: -6, "font-size": 11, "font-family": "var(--font-mono)", fill: "var(--muted)" }));
+            og.appendChild(svgEl("g", {}));
+            objLayer.appendChild(og);
+            objMap[obj.id] = og;
+          }
+          og.style.transform = "translate(" + objX + "px, " + oy + "px)";
+          og.children[0].textContent = obj.label;
+          var cellsWrap = og.children[1];
+          cellsWrap.innerHTML = "";
+          if (arr.length === 0) {
+            cellsWrap.appendChild(svgEl("rect", { x: 0, y: 0, width: 96, height: 38, rx: 5, fill: "var(--surface)", stroke: "var(--border-strong)", "stroke-width": 1.6 }));
+            cellsWrap.appendChild(svgEl("text", { x: 48, y: 24, "text-anchor": "middle", "font-size": 12, "font-family": "var(--font-mono)", fill: "var(--dim)" }, "[] (empty)"));
+          } else {
+            arr.forEach(function (val, ci) {
+              var role = (obj.cellRoles && obj.cellRoles[ci]) || obj.role || "neutral";
+              var cc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+              var cx = ci * cellW;
+              cellsWrap.appendChild(svgEl("rect", {
+                class: "viz-cell-box",
+                x: cx,
+                y: 0,
+                width: cellW,
+                height: 40,
+                fill: cc.fill,
+                stroke: cc.stroke,
+                "stroke-dasharray": cc.dash,
+                "stroke-width": 1.8
+              }));
+              cellsWrap.appendChild(svgEl("text", {
+                x: cx + cellW / 2,
+                y: 25,
+                "text-anchor": "middle",
+                "font-size": 13,
+                "font-weight": 700,
+                "font-family": "var(--font-mono)",
+                fill: role === "neutral" ? "var(--heading)" : cc.text
+              }, String(val)));
+              cellsWrap.appendChild(svgEl("text", {
+                x: cx + cellW / 2,
+                y: 54,
+                "text-anchor": "middle",
+                "font-size": 10,
+                "font-family": "var(--font-mono)",
+                fill: "var(--dim)"
+              }, "[" + ci + "]"));
+            });
+          }
+          objCoords[obj.id] = { x: objX - 6, y: oy + 20, cellW: cellW, topY: oy };
+          oy += 86;
+        });
+
+        Object.keys(objMap).forEach(function (k) {
+          if (!seenObjs[k]) {
+            objMap[k].remove();
+            delete objMap[k];
+          }
+        });
+
+        // Persistent arrows with animated draw-in when newly bound/rebound
+        var seenArrows = Object.create(null);
+        Object.keys(nameCoords).forEach(function (fullKey) {
+          var nc = nameCoords[fullKey];
+          if (!nc.target || !objCoords[nc.target]) return;
+          seenArrows[fullKey] = true;
+          var oc = objCoords[nc.target];
+          var rc = ROLE_COLORS[nc.role] || ROLE_COLORS.active;
+          var dx = oc.x - nc.x;
+          var dy = oc.y - nc.y;
+          var len = Math.ceil(Math.hypot(dx, dy)) + 10;
+          var ag = arrowMap[fullKey];
+          if (!ag) {
+            ag = svgEl("g", { class: "viz-anim-g" });
+            ag.appendChild(svgEl("line", { class: "viz-arrow-line", "stroke-width": 2.4 }));
+            ag.appendChild(svgEl("circle", { r: 4 }));
+            arrowLayer.appendChild(ag);
+            arrowMap[fullKey] = ag;
+          }
+          var lineEl = ag.children[0];
+          var dotEl = ag.children[1];
+          lineEl.setAttribute("x1", String(nc.x));
+          lineEl.setAttribute("y1", String(nc.y));
+          lineEl.setAttribute("x2", String(oc.x));
+          lineEl.setAttribute("y2", String(oc.y));
+          lineEl.setAttribute("stroke", rc.stroke);
+          dotEl.setAttribute("cx", String(oc.x + 2));
+          dotEl.setAttribute("cy", String(oc.y));
+          dotEl.setAttribute("fill", rc.stroke);
+
+          if (prevBindings[fullKey] !== nc.target) {
+            lineEl.setAttribute("stroke-dasharray", String(len));
+            lineEl.setAttribute("stroke-dashoffset", String(len));
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                lineEl.setAttribute("stroke-dashoffset", "0");
+              });
+            });
+          } else {
+            lineEl.setAttribute("stroke-dasharray", rc.dash || "");
+            lineEl.setAttribute("stroke-dashoffset", "0");
+          }
+          prevBindings[fullKey] = nc.target;
+        });
+
+        Object.keys(arrowMap).forEach(function (k) {
+          if (!seenArrows[k]) {
+            arrowMap[k].remove();
+            delete arrowMap[k];
+            delete prevBindings[k];
+          }
+        });
+
+        // Travelling value chip on copy or write
+        flyLayer.innerHTML = "";
+        if (model.flyingValue && objCoords[model.flyingValue.toObj]) {
+          var fv = model.flyingValue;
+          var destObj = objCoords[fv.toObj];
+          var destX = objX + (fv.toSlot || 0) * destObj.cellW + destObj.cellW / 2;
+          var destY = destObj.topY + 20;
+          var startX = fv.fromX != null ? fv.fromX : 90;
+          var startY = fv.fromY != null ? fv.fromY : destY;
+          if (fv.fromObj && objCoords[fv.fromObj]) {
+            var srcObj = objCoords[fv.fromObj];
+            startX = objX + (fv.fromSlot || 0) * srcObj.cellW + srcObj.cellW / 2;
+            startY = srcObj.topY + 20;
+          }
+          var chip = svgEl("g", { class: "viz-fly-chip" });
+          chip.style.transform = "translate(" + startX + "px, " + startY + "px)";
+          chip.appendChild(svgEl("rect", {
+            x: -20, y: -12, width: 40, height: 24, rx: 5,
+            fill: "var(--sem-swap-bg)", stroke: "var(--sem-swap)", "stroke-width": 2, "stroke-dasharray": "4 2"
+          }));
+          chip.appendChild(svgEl("text", {
+            x: 0, y: 4, "text-anchor": "middle", "font-size": 12, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-swap)"
+          }, String(fv.text)));
+          flyLayer.appendChild(chip);
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              chip.style.transform = "translate(" + destX + "px, " + destY + "px)";
+            });
+          });
+        }
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Main Mount Controller
+     -------------------------------------------------------------------------- */
   function mount(host, spec) {
     if (!host || !spec) return null;
     host.innerHTML = "";
     host.classList.add("viz-box");
+
+    var isMobile = global.innerWidth <= 640;
 
     var head = el("div", "viz-head");
     head.appendChild(el("h3", "viz-title", spec.title));
@@ -48,10 +611,36 @@
     head.appendChild(fsBtn);
     host.appendChild(head);
 
-    renderLegend(host);
+    // Optional Mode Switcher (e.g., Copy vs. In-Place in Week 1 Animation 3)
+    var currentMode = spec.modes && spec.modes.length ? spec.modes[0].id : null;
+    var modeButtons = [];
+    if (spec.modes && spec.modes.length) {
+      var modeBar = el("div", "viz-modes");
+      spec.modes.forEach(function (m, mi) {
+        var mb = el("button", "", m.label);
+        mb.type = "button";
+        mb.setAttribute("aria-pressed", String(mi === 0));
+        mb.addEventListener("click", function () {
+          currentMode = m.id;
+          modeButtons.forEach(function (b, bi) { b.setAttribute("aria-pressed", String(bi === mi)); });
+          var parsed = spec.parseInput(customInput.value, currentMode);
+          rebuild(parsed.ok ? parsed.value : spec.defaultValue);
+        });
+        modeButtons.push(mb);
+        modeBar.appendChild(mb);
+      });
+      host.appendChild(modeBar);
+    }
+
+    // Collapsible Legend (open on desktop, collapsed by default on 360px phone)
+    var legFold = el("details", "viz-fold");
+    if (!isMobile) legFold.open = true;
+    legFold.appendChild(el("summary", "", "Visual legend"));
+    renderLegend(legFold, spec.roles);
+    host.appendChild(legFold);
 
     var controls = el("div", "viz-controls");
-    var bReset = el("button", "", "↺ Reset");
+    var bReset = el("button", "", "↺");
     var bBack = el("button", "", "‹ Step");
     var bPlay = el("button", "", "▶ Play");
     var bFwd = el("button", "", "Step ›");
@@ -59,9 +648,7 @@
     var bPredict = el("button", "", "Predict: ON");
     bPredict.setAttribute("aria-pressed", "true");
 
-    [bReset, bBack, bPlay, bFwd, bRand, bPredict].forEach(function (b) {
-      b.type = "button";
-    });
+    [bReset, bBack, bPlay, bFwd, bRand, bPredict].forEach(function (b) { b.type = "button"; });
     bReset.setAttribute("aria-label", "Reset animation");
     bBack.setAttribute("aria-label", "Step backward");
     bPlay.setAttribute("aria-label", "Play or pause animation");
@@ -81,6 +668,10 @@
     controls.append(bReset, bBack, bPlay, bFwd, speedSel, bRand, bPredict);
     host.appendChild(controls);
 
+    // Collapsible Custom Input
+    var inputFold = el("details", "viz-fold");
+    if (!isMobile) inputFold.open = true;
+    inputFold.appendChild(el("summary", "", "Custom input"));
     var customWrap = el("div", "viz-custom");
     var customInput = el("input", "");
     customInput.type = "text";
@@ -90,24 +681,26 @@
     var applyBtn = el("button", "btn btn-secondary", "Load input");
     applyBtn.type = "button";
     customWrap.append(customInput, applyBtn);
-    host.appendChild(customWrap);
+    inputFold.appendChild(customWrap);
+    host.appendChild(inputFold);
 
     var errMsg = el("p", "viz-err");
     errMsg.hidden = true;
     host.appendChild(errMsg);
 
+    // Core visual stack: Diagram + Code + Caption + Counters
     var grid = el("div", "viz-grid");
     var stage = el("div", "viz-stage");
     var codeWrap = el("div", "viz-code");
     grid.append(stage, codeWrap);
     host.appendChild(grid);
 
-    var countersWrap = el("div", "viz-counters");
-    host.appendChild(countersWrap);
-
     var caption = el("div", "viz-caption");
     caption.setAttribute("aria-live", "polite");
     host.appendChild(caption);
+
+    var countersWrap = el("div", "viz-counters");
+    host.appendChild(countersWrap);
 
     var predictBox = el("div", "viz-predict");
     predictBox.hidden = true;
@@ -125,13 +718,21 @@
         return row;
       });
     }
-    renderCode(spec.code || []);
 
     var frames = [];
     var idx = 0;
+    var prevIdx = -1;
     var timer = null;
     var predictMode = true;
     var unlocked = {};
+    var stageApi = null;
+
+    function updateDuration() {
+      var spd = Number(speedSel.value || 1);
+      var ms = REDUCED ? 0 : Math.round(340 / spd);
+      host.style.setProperty("--viz-dur", ms + "ms");
+    }
+    updateDuration();
 
     function stop() {
       if (timer) {
@@ -159,31 +760,41 @@
       predictBox.hidden = false;
       predictBox.innerHTML = "";
       predictBox.appendChild(el("strong", "", "Predict next step: " + f.predict.prompt));
-      var opts = el("div", "viz-predict-opts");
+      var optsWrap = el("div", "viz-predict-opts");
       var fb = el("div", "viz-predict-fb");
-      f.predict.options.forEach(function (label, optIdx) {
-        var btn = el("button", "", label);
+      var shuffled = f.predict._shuffled || (f.predict._shuffled = shuffledOptions(f.predict));
+      shuffled.forEach(function (opt) {
+        var btn = el("button", "", opt.label);
         btn.type = "button";
         btn.addEventListener("click", function () {
-          var ok = optIdx === f.predict.answer;
-          fb.textContent = (ok ? "✓ Correct! " : "✕ Not quite. ") + f.predict.explain;
-          fb.style.color = ok ? "var(--sem-done)" : "var(--sem-error)";
-          if (ok) {
+          if (opt.isRight) {
+            fb.textContent = "✓ Correct! " + f.predict.explain;
+            fb.style.color = "var(--sem-done)";
             unlocked[stepIndex] = true;
-            opts.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+            optsWrap.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
             bFwd.disabled = idx >= frames.length - 1;
+          } else {
+            fb.textContent = "✕ Not quite — trace the variables above and try another option.";
+            fb.style.color = "var(--sem-error)";
+            btn.disabled = true;
           }
         });
-        opts.appendChild(btn);
+        optsWrap.appendChild(btn);
       });
-      predictBox.append(opts, fb);
+      predictBox.append(optsWrap, fb);
     }
 
     function draw() {
       if (!frames.length) return;
       var f = frames[idx];
+      var pf = prevIdx >= 0 ? frames[prevIdx] : null;
       codeLines.forEach(function (row, i) {
-        row.classList.toggle("active", f.line === i + 1);
+        var active = f.line === i + 1;
+        row.classList.toggle("active", active);
+        if (active && codeWrap.scrollHeight > codeWrap.clientHeight) {
+          var targetTop = row.offsetTop - Math.floor(codeWrap.clientHeight / 2) + 12;
+          codeWrap.scrollTop = Math.max(0, targetTop);
+        }
       });
 
       countersWrap.innerHTML = "";
@@ -195,20 +806,22 @@
       }
 
       caption.textContent = f.caption || "";
-      spec.renderStage(stage, f, idx, frames);
+      spec.updateStage(stageApi, f, pf, idx, frames);
       renderPredict(idx);
 
       bBack.disabled = idx <= 0;
       bFwd.disabled = idx >= frames.length - 1 || needsPredict(idx);
+      prevIdx = idx;
     }
 
     function rebuild(inputVal) {
       stop();
       unlocked = {};
-      if (typeof spec.getCode === "function") {
-        renderCode(spec.getCode(inputVal));
-      }
-      frames = spec.buildFrames(inputVal) || [];
+      prevIdx = -1;
+      var lines = spec.getCode(inputVal, currentMode);
+      renderCode(lines);
+      frames = spec.buildFrames(inputVal, currentMode) || [];
+      stageApi = spec.initStage(stage, inputVal, currentMode);
       idx = 0;
       draw();
     }
@@ -266,6 +879,7 @@
       }, ms);
     });
     speedSel.addEventListener("change", function () {
+      updateDuration();
       if (timer) {
         bPlay.click();
         bPlay.click();
@@ -278,13 +892,13 @@
       draw();
     });
     bRand.addEventListener("click", function () {
-      var rnd = spec.randomInput();
+      var rnd = spec.randomInput(currentMode);
       customInput.value = rnd.text;
       errMsg.hidden = true;
       rebuild(rnd.value);
     });
     applyBtn.addEventListener("click", function () {
-      var parsed = spec.parseInput(customInput.value);
+      var parsed = spec.parseInput(customInput.value, currentMode);
       if (!parsed.ok) {
         errMsg.textContent = "✕ " + parsed.error;
         errMsg.hidden = false;
@@ -315,10 +929,17 @@
       else if (ev.key === "r" || ev.key === "R") { ev.preventDefault(); bReset.click(); }
     });
 
-    var initial = spec.parseInput(customInput.value);
+    var initial = spec.parseInput(customInput.value, currentMode);
     rebuild(initial.ok ? initial.value : spec.defaultValue);
     return { rebuild: rebuild, stepForward: stepForward };
   }
 
-  global.DSAViz = { mount: mount, renderLegend: renderLegend };
+  global.DSAViz = {
+    mount: mount,
+    renderLegend: renderLegend,
+    createArrayStrip: createArrayStrip,
+    createVarStrip: createVarStrip,
+    createMemoryDiagram: createMemoryDiagram,
+    ROLE_COLORS: ROLE_COLORS
+  };
 })(window);

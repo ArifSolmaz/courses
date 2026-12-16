@@ -1,7 +1,9 @@
 /* ==========================================================================
    DSA Quiz Engine — Draws 10 Questions from External Data Bank (file:// safe)
-   Supports: mcq, numeric, order, trace, output, bug
-   Per-question Check + Check All + Misconception-specific feedback
+   - Shuffles options on every draw while preserving per-option misconceptions.
+   - Two-stage feedback: first wrong attempt gives a hint (not the answer);
+     second wrong attempt (or "Show explanation") reveals the worked answer.
+   - Whitespace-insensitive output comparison ([10,99,30] == [10, 99, 30]).
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -27,12 +29,14 @@
   function drawQuestions(bank, count, prevIds) {
     var fresh = bank.filter(function (q) { return prevIds.indexOf(q.id) === -1; });
     var rest = bank.filter(function (q) { return prevIds.indexOf(q.id) !== -1; });
-    var combined = shuffle(fresh).concat(shuffle(rest));
-    return combined.slice(0, Math.min(count, bank.length));
+    return shuffle(fresh).concat(shuffle(rest)).slice(0, Math.min(count, bank.length));
   }
 
-  function normStr(s) {
-    return String(s == null ? "" : s).trim().replace(/\s+/g, " ");
+  function normOutput(s) {
+    return String(s == null ? "" : s)
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/\s*([,\[\]()])\s*/g, "$1");
   }
 
   function mount(host, opts) {
@@ -41,10 +45,9 @@
     var weekNum = opts.week || 1;
     var count = opts.count || 10;
     var lastIds = [];
-    var currentSet = [];
 
     function renderSet() {
-      currentSet = drawQuestions(bank, count, lastIds);
+      var currentSet = drawQuestions(bank, count, lastIds);
       lastIds = currentSet.map(function (q) { return q.id; });
       host.innerHTML = "";
       host.className = "quiz-wrap";
@@ -74,48 +77,33 @@
 
         if (q.code) {
           var pre = el("pre", "");
-          var code = el("code", "", q.code);
-          pre.appendChild(code);
+          pre.appendChild(el("code", "", q.code));
           card.appendChild(pre);
         }
 
         var getAnswer;
-        if (q.type === "mcq" || q.type === "bug" || q.type === "trace") {
-          if (q.options) {
-            var optsWrap = el("div", "q-opts");
-            q.options.forEach(function (optText, oi) {
-              var lab = el("label", "q-opt");
-              var radio = el("input", "");
-              radio.type = "radio";
-              radio.name = "q_" + q.id + "_" + idx;
-              radio.value = String(oi);
-              lab.append(radio, el("span", "", optText));
-              optsWrap.appendChild(lab);
-            });
-            card.appendChild(optsWrap);
-            getAnswer = function () {
-              var checked = card.querySelector('input[type="radio"]:checked');
-              return checked ? Number(checked.value) : null;
-            };
-          } else {
-            var txtIn = el("input", "");
-            txtIn.type = "text";
-            txtIn.placeholder = q.placeholder || "Type your answer";
-            txtIn.style.cssText = "width:100%;padding:0.55rem;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);margin:0.4rem 0;";
-            txtIn.setAttribute("aria-label", "Answer for question " + (idx + 1));
-            card.appendChild(txtIn);
-            getAnswer = function () { return txtIn.value; };
-          }
-        } else if (q.type === "numeric" || q.type === "output") {
-          var inEl = el("input", "");
-          inEl.type = "text";
-          inEl.placeholder = q.placeholder || (q.type === "numeric" ? "Enter number" : "Enter exact output");
-          inEl.style.cssText = "width:100%;padding:0.55rem;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);margin:0.4rem 0;";
-          inEl.setAttribute("aria-label", "Answer for question " + (idx + 1));
-          card.appendChild(inEl);
-          getAnswer = function () { return inEl.value; };
+        var optEntries = null;
+        if (q.options && (q.type === "mcq" || q.type === "bug" || q.type === "trace")) {
+          optEntries = shuffle(q.options.map(function (label, origIdx) {
+            return { label: label, origIdx: origIdx };
+          }));
+          var optsWrap = el("div", "q-opts");
+          optEntries.forEach(function (entry, dispIdx) {
+            var lab = el("label", "q-opt");
+            var radio = el("input", "");
+            radio.type = "radio";
+            radio.name = "q_" + q.id + "_" + idx;
+            radio.value = String(entry.origIdx);
+            lab.append(radio, el("span", "", entry.label));
+            optsWrap.appendChild(lab);
+          });
+          card.appendChild(optsWrap);
+          getAnswer = function () {
+            var checked = card.querySelector('input[type="radio"]:checked');
+            return checked ? Number(checked.value) : null;
+          };
         } else if (q.type === "order") {
-          var items = (q.items || []).slice();
+          var items = shuffle((q.items || []).slice());
           var orderList = el("div", "q-opts");
           function drawOrder() {
             orderList.innerHTML = "";
@@ -147,27 +135,50 @@
           drawOrder();
           card.appendChild(orderList);
           getAnswer = function () { return items.slice(); };
+        } else {
+          var inEl = el("input", "");
+          inEl.type = "text";
+          inEl.placeholder = q.placeholder || (q.type === "numeric" ? "Enter number" : "Enter exact output");
+          inEl.style.cssText = "width:100%;padding:0.55rem;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);margin:0.4rem 0;";
+          inEl.setAttribute("aria-label", "Answer for question " + (idx + 1));
+          card.appendChild(inEl);
+          getAnswer = function () { return inEl.value; };
         }
 
+        var btnRow = el("div", "btn-row");
+        btnRow.style.marginTop = "0.4rem";
         var checkBtn = el("button", "btn btn-secondary", "Check");
         checkBtn.type = "button";
+        var revealBtn = el("button", "btn btn-ghost", "Show explanation");
+        revealBtn.type = "button";
+        revealBtn.hidden = true;
+        btnRow.append(checkBtn, revealBtn);
+
         var fb = el("div", "q-fb");
         fb.hidden = true;
+        var wrongAttempts = 0;
+
+        revealBtn.addEventListener("click", function () {
+          fb.hidden = false;
+          fb.className = "q-fb bad";
+          fb.textContent = "Explanation: " + (q.explain || "");
+        });
 
         function evaluate() {
           var ans = getAnswer();
           if (ans === null || (typeof ans === "string" && ans.trim() === "")) {
             fb.hidden = false;
-            fb.className = "q-fb bad";
-            fb.textContent = "✕ Please enter or select an answer first.";
+            fb.className = "q-fb hint";
+            fb.textContent = "? Please enter or select an answer first.";
             return false;
           }
+
           var ok = false;
-          var extraMsg = "";
+          var hintMsg = q.hint || "Trace line by line and try once more.";
           if (typeof q.answer === "number" && q.options) {
             ok = Number(ans) === q.answer;
-            if (!ok && q.misconceptions && q.misconceptions[ans]) {
-              extraMsg = q.misconceptions[ans];
+            if (!ok && q.misconceptions && q.misconceptions[String(ans)]) {
+              hintMsg = q.misconceptions[String(ans)];
             }
           } else if (q.type === "numeric") {
             var num = Number(String(ans).trim());
@@ -176,18 +187,32 @@
             ok = JSON.stringify(ans) === JSON.stringify(q.answer);
           } else {
             var expected = Array.isArray(q.answer) ? q.answer : [q.answer];
-            var userNorm = normStr(ans);
-            ok = expected.some(function (e) { return normStr(e) === userNorm; });
+            var userNorm = normOutput(ans);
+            ok = expected.some(function (e) { return normOutput(e) === userNorm; });
           }
 
           fb.hidden = false;
-          fb.className = "q-fb " + (ok ? "ok" : "bad");
-          fb.textContent = (ok ? "✓ Correct! " : "✕ Check again. ") + (extraMsg || q.explain || "");
-          return ok;
+          if (ok) {
+            fb.className = "q-fb ok";
+            fb.textContent = "✓ Correct! " + (q.explain || "");
+            revealBtn.hidden = true;
+            return true;
+          }
+
+          wrongAttempts++;
+          revealBtn.hidden = false;
+          if (wrongAttempts === 1) {
+            fb.className = "q-fb hint";
+            fb.textContent = "? Hint: " + hintMsg;
+          } else {
+            fb.className = "q-fb bad";
+            fb.textContent = "✕ " + hintMsg + " — " + (q.explain || "");
+          }
+          return false;
         }
 
         checkBtn.addEventListener("click", evaluate);
-        card.append(checkBtn, fb);
+        card.append(btnRow, fb);
         listEl.appendChild(card);
         checkers.push(evaluate);
       });
@@ -213,5 +238,5 @@
     renderSet();
   }
 
-  global.DSAQuiz = { mount: mount };
+  global.DSAQuiz = { mount: mount, normOutput: normOutput };
 })(window);
