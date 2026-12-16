@@ -5895,7 +5895,7 @@ async function main() {
       const page = await ctx.newPage();
       const mon = attachPageMonitors(page);
 
-      await page.goto(`${baseOrigin}/courses/spring/dsa/web/DSA_Course_Dashboard.html`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${baseOrigin}/courses/spring/dsa-14w/web/DSA_Course_Dashboard.html`, { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".week-btn", { timeout: 8000 });
 
       const dsaWeekChecks = [];
@@ -5928,7 +5928,7 @@ async function main() {
         };
       });
 
-      await page.goto(`${baseOrigin}/courses/spring/dsa/web/DSA_Syllabus.html`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${baseOrigin}/courses/spring/dsa-14w/web/DSA_Syllabus.html`, { waitUntil: "domcontentloaded" });
       await page.waitForSelector("footer", { timeout: 8000 });
       const dsaSylAudit = await page.evaluate(() => {
         const footerText = document.querySelector("footer")?.innerText || "";

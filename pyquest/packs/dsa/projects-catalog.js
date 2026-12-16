@@ -1,6 +1,6 @@
 // PyQuest Platform — DSA Semester Projects Public Catalog (12 Projects)
 // Matches exact project numbering, titles, weekly steps, public practice samples,
-// and # TODO starter skeletons from spring/dsa/projects/*.html.
+// and # TODO starter skeletons from spring/dsa-14w/projects/*.html.
 // PUBLIC REPOSITORY FILE: ZERO solutions, expected variant outputs, or hidden fault details.
 (() => {
   "use strict";
@@ -22,7 +22,7 @@
     "title": "Robot Task Scheduler",
     "course_id": "dsa",
     "summary": "Schedule autonomous workcell robot jobs by priority and arrival tick. REQUIRED CORE: plain list baseline, hash task index + lazy-cancel status flag, single binary min-heap + simple completion BST (insert & in-order filter), and unweighted zone BFS. OPTIONAL BONUS: pruned BST walk, static bisect comparison, and heap compaction.",
-    "websiteUrl": "../../spring/dsa/projects/robot-scheduler.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/robot-scheduler.html",
     "inputFormat": "CSV task stream + zone edges",
     "chips": [
       "List → Hash → Min-Heap → BFS",
@@ -328,7 +328,7 @@
     "title": "G-Code Editor with Undo/Redo and Validation",
     "course_id": "dsa",
     "summary": "Build a CNC G-code editor validating balanced brackets with a Stack. REQUIRED CORE: two-stack EditDelta undo/redo, hash line/subroutine maps, insert-only line BST (in-order filtered by active lines, zero BST deletion), and unweighted call-graph BFS (incl. BFS-from-neighbors cycle check). OPTIONAL BONUS: 3-color DFS cycle check, 3-case BST delete, macro expression tree, and MinHeap warnings.",
-    "websiteUrl": "../../spring/dsa/projects/gcode-editor.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/gcode-editor.html",
     "inputFormat": "CNC command stream",
     "chips": [
       "List Copies → Two Stacks → Hash → BST → Graph",
@@ -654,7 +654,7 @@
     "title": "Sensor Event Indexer",
     "course_id": "dsa",
     "summary": "Index test-rig sensor events for instant ID lookups and live time-window queries. REQUIRED CORE: plain list baseline, hash tables (by_id, by_sensor) + static binary search, timestamp BST (insert, in-order range filter, node-count height — no deletion), and fault-propagation BFS. OPTIONAL BONUS: size-k peak MinHeap, pruned BST walk, and midpoint BST build.",
-    "websiteUrl": "../../spring/dsa/projects/sensor-indexer.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/sensor-indexer.html",
     "inputFormat": "CSV telemetry events",
     "chips": [
       "List → Hash Table → BST → Fault BFS",
@@ -950,7 +950,7 @@
     "title": "Warehouse Robot Item Lookup + Shortest Grid Path",
     "course_id": "dsa",
     "summary": "Locate warehouse SKUs in O(1) expected time, prioritize pick orders, and route a mobile robot around shelves. REQUIRED CORE: plain list baseline, hash SKU table, single binary MinHeap order dispatch, and unweighted 4-neighbor 2D occupancy-grid BFS. OPTIONAL BONUS: live stock-decrement BST and multi-source packing-station BFS.",
-    "websiteUrl": "../../spring/dsa/projects/warehouse-robot.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/warehouse-robot.html",
     "inputFormat": "SKU CSV + ASCII floor grid",
     "chips": [
       "List → Hash → Min-Heap → 2D Grid BFS",
@@ -1266,7 +1266,7 @@
     "title": "Vibration Spike Detector with Sliding Window and Top-k",
     "course_id": "dsa",
     "summary": "Monitor spindle accelerometer streams in bounded memory. REQUIRED CORE: list baseline, bounded deque/RingBuffer sliding window (O(1) eviction + window-max scan), hash mount spike index, size-k MinHeap for top-k spikes, simple amplitude BST, and mount-graph BFS. OPTIONAL BONUS: O(n) monotonic deque sliding-window optimization.",
-    "websiteUrl": "../../spring/dsa/projects/vibration-spike.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/vibration-spike.html",
     "inputFormat": "Accelerometer CSV stream",
     "chips": [
       "List → Deque + Hash → Top-k Heap → Mount BFS",
@@ -1562,7 +1562,7 @@
     "title": "Parts Inventory with Prefix Search",
     "course_id": "dsa",
     "summary": "Search spare-parts codes by prefix and check assembly Bills of Materials (BOM). REQUIRED CORE: list baseline, sorted list + lower_bound binary search + hash map, insert-only BST (node-count height before deletes + hash-filtered active prefix walk, zero 3-case BST deletion) + low-stock heap/sort, and BOM leaf BFS. OPTIONAL BONUS: in-place 3-case BST delete, prefix upper-bound pruning, and circular BOM cycle check.",
-    "websiteUrl": "../../spring/dsa/projects/parts-inventory.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/parts-inventory.html",
     "inputFormat": "CSV catalog + BOM edges",
     "chips": [
       "List → Sorted + Binary Search → BST → BOM BFS",
@@ -1858,7 +1858,7 @@
     "title": "Fast Log Indexer",
     "course_id": "dsa",
     "summary": "Build a multi-index diagnostic engine for factory controller logs. REQUIRED CORE: plain list baseline, hash inverted indexes (by_device, by_level) + sorted binary search, size-k anomaly MinHeap + simple timestamp BST (insert, in-order filter, node-count height), and bus-correlation BFS with unified self.ops. OPTIONAL BONUS: separate build_ops/query_ops break-even curves and midpoint balanced BST build.",
-    "websiteUrl": "../../spring/dsa/projects/fast-log-indexer.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/fast-log-indexer.html",
     "inputFormat": "Controller log CSV",
     "chips": [
       "List → Hash + Bisect → Heap + BST → Bus BFS",
@@ -2154,7 +2154,7 @@
     "title": "Factory Network Maintenance Routes",
     "course_id": "dsa",
     "summary": "Model a plant floor as an unweighted graph. REQUIRED CORE: flat edge list, hash adjacency list + locked set, single ticket MinHeap + simple service-day BST, and unweighted BFS reused for shortest routes, open components, and the 3-line E_comp >= V_comp backup-loop check. OPTIONAL BONUS: parent-tracking DFS cycle detection and O(V²) adjacency-matrix benchmark.",
-    "websiteUrl": "../../spring/dsa/projects/factory-network.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/factory-network.html",
     "inputFormat": "Station & corridor graph CSV",
     "chips": [
       "Edge List → Adj List → Heap/BST → BFS/DFS",
@@ -2440,7 +2440,7 @@
     "title": "Elevator Request Controller",
     "course_id": "dsa",
     "summary": "Dispatch freight elevator stops in sweep order with emergency overrides. REQUIRED CORE: plain list baseline, hash deduplication & cancel (by_id, active_floors), single emergency MinHeap + hash-backed directional floor sweep, and multi-shaft transfer BFS. OPTIONAL BONUS: dual directional heaps (with emergency re-partitioning) and floor BST.",
-    "websiteUrl": "../../spring/dsa/projects/elevator-controller.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/elevator-controller.html",
     "inputFormat": "Floor call event stream",
     "chips": [
       "List → Hash Dedup → Priority Heap → Shaft BFS",
@@ -2726,7 +2726,7 @@
     "title": "Welding Cell Job Queue",
     "course_id": "dsa",
     "summary": "Schedule robotic welding jobs by urgency and thermal limits. REQUIRED CORE: plain list baseline + nested-loop next-hotter wait distances (j - i, 0 if none), O(1) deque FIFO + hash job registry, single binary MinHeap + simple thermal BST, and cell-handoff BFS. OPTIONAL BONUS: O(n) monotonic stack optimization and Floyd bulk heapify.",
-    "websiteUrl": "../../spring/dsa/projects/welding-queue.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/welding-queue.html",
     "inputFormat": "Welding job CSV + cell stages",
     "chips": [
       "List → Deque + Hash → Min-Heap + BST → Cell BFS",
@@ -3012,7 +3012,7 @@
     "title": "Robot Arm Teach Pendant with Undo/Redo",
     "course_id": "dsa",
     "summary": "Record, undo, redo, and replay 6-DOF robot arm poses. REQUIRED CORE: list snapshots, Two-Stack undo/redo (O(1) amortized) + hash waypoint lookup + active-trail min-energy scan, Energy BST + sorted/heap top-k poses, and safe-transition BFS. OPTIONAL BONUS: auxiliary synchronized O(1) min_stack, linked PoseNode trail, and streaming size-k heap.",
-    "websiteUrl": "../../spring/dsa/projects/teach-pendant.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/teach-pendant.html",
     "inputFormat": "Teach command stream",
     "chips": [
       "List Copies → Stacks + Hash → Heap/BST → Pose BFS",
@@ -3298,7 +3298,7 @@
     "title": "Parcel Sorting Conveyor Simulation",
     "course_id": "dsa",
     "summary": "Simulate barcoded parcels moving across conveyor belts into chutes. REQUIRED CORE: list.pop(0) baseline, O(1) collections.deque belts/chutes + hash barcode routing, single Express MinHeap + simple weight BST (insert, in-order filter, node-count height), and jam-reroute BFS. OPTIONAL BONUS: custom RingBuffer/ChainingHashTable drop-ins and pruned BST walk.",
-    "websiteUrl": "../../spring/dsa/projects/parcel-conveyor.html",
+    "websiteUrl": "../../spring/dsa-14w/projects/parcel-conveyor.html",
     "inputFormat": "Parcel barcode CSV + belt graph",
     "chips": [
       "List → Queues + Hash → Heap/BST → Reroute BFS",
