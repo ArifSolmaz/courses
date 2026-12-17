@@ -96,8 +96,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w11/worksheet.html`, `w11/cheatsheet.html`, `w11/assignment.html`, `w11/starter/{w11_starter.py, test_w11.py, data/warehouse_map_w11.txt}`.
   - Private `w11/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 11`, `26`-shot `walkthrough.html`), verified across Chromium & WebKit (`file://` and `http://`).
 
+- **Final Exam Pack Complete (`spring/dsa/final-prep/` & private `final/`)**:
+  - Public `final-prep/`: `index.html` (Weeks 1–11 visual summary, Weeks 7–11 structure/algorithm selection guide, and 16-question cumulative review quiz in `data/review_quiz.js`), `practice-exam.html` (90 min, 100 pts, A4 printable, 30 pts W1–6 / 70 pts W7–11, 60 pts tracing & code reading + 20 pts MCQ + 20 pts short code completion `<= 10 lines`), `practice-solutions.html` (worked solutions, symbolic formulas before numbers, Question-to-Week/CLO mapping).
+  - Updated `course-config.js` (`final` `status: "ready"`, `prepHref: "final-prep/index.html"`) and `index.html` so both Midterm and Final exam cards render prep links cleanly.
+  - Private `final/`: parallel closed-book Final Version A & B exams (`final_A.html`, `final_B.html`), full worked keys with partial-credit rubrics and Question-to-Week/CLO mappings (`final_A_key.html`, `final_B_key.html`), `verify_final.py` (all calculations, traces, outputs, and code completions verified in CPython; zero overlap checked), and 8-shot `walkthrough.html`.
+  - Extended `verify_browsers.mjs` to test `final-prep/{index,practice-exam,practice-solutions}.html` and `#final-review-host` across Chromium and WebKit (`file://` and `http://`).
+
 ## In Progress
-- Building and verifying the **Final Exam Pack** (`spring/dsa/final-prep/` & private `final/`).
+- Phase 3 complete (`Week 11` + `Final Exam Pack`).
 
 ## Next
-- Complete Final Exam Pack verification + browser suite + Phase 3 review commit, then await instructor approval before Phase 4 (whole-course audit & assignment-solution publish script).
+- Instructor review of Phase 3 on Draft PR #76, followed by Phase 4 whole-course audit and assignment-solution publish script (`publish_solution.py`).

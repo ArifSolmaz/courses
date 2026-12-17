@@ -90,7 +90,8 @@
         coversEnd: 11,
         duration: "90 minutes",
         format: "On paper · closed book · ~70% from Weeks 7–11",
-        prepHref: "final-prep/",
+        status: "ready",
+        prepHref: "final-prep/index.html",
         note: "Comprehensive across the whole course, with roughly 70% focused on recursion/fast sorting, hash tables, trees/BSTs, heaps, and graphs."
       }
     ],
