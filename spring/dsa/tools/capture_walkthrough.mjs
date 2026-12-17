@@ -430,6 +430,59 @@ async function captureW8Game(page, game, shotsDir, entries) {
   }
 }
 
+async function captureW9PlantTree(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winSeqs = {
+    1: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right"],
+    2: ["ROOT:root", "t0:left", "t0:right", "t1:right", "t2:left", "t2:right"],
+    3: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right", "t2:left", "t2:right"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await game.locator('[data-bst-slot="ROOT:root"]').click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-bst-slot="t0:right"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_plant_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Plant the Tree", label: `Level ${lv} Loss (3 mistakes)`, file: `game_plant_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const sk of winSeqs[lv]) {
+      await game.locator(`[data-bst-slot="${sk}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_plant_l${lv}_win.png`) });
+    entries.push({ group: "Game: Plant the Tree", label: `Level ${lv} Win`, file: `game_plant_l${lv}_win.png` });
+  }
+}
+
+async function captureW9TraversalRunner(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winSeqs = {
+    1: ["t3", "t1", "t4", "t0", "t5", "t2", "t6"],
+    2: ["t0", "t1", "t3", "t4", "t2", "t5", "t6"],
+    3: ["t3", "t4", "t1", "t5", "t6", "t2", "t0"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-tree-node="t2"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_trav_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Traversal Runner", label: `Level ${lv} Loss (3 mistakes)`, file: `game_trav_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const nk of winSeqs[lv]) {
+      await game.locator(`[data-tree-node="${nk}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_trav_l${lv}_win.png`) });
+    entries.push({ group: "Game: Traversal Runner", label: `Level ${lv} Win`, file: `game_trav_l${lv}_win.png` });
+  }
+}
+
 function buildContactHtml(weekNum, entries) {
   const groups = [];
   const byGroup = new Map();
@@ -538,6 +591,8 @@ async function main() {
       else if (gKey === "w7-hanoi") await captureW7Hanoi(page, game, shotsDir, entries);
       else if (gKey === "w7-partition") await captureW7Partition(page, game, shotsDir, entries);
       else if (gKey === "w8-hash-it") await captureW8Game(page, game, shotsDir, entries);
+      else if (gKey === "w9-plant-tree") await captureW9PlantTree(page, game, shotsDir, entries);
+      else if (gKey === "w9-traversal-runner") await captureW9TraversalRunner(page, game, shotsDir, entries);
     }
 
     fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");

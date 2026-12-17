@@ -87,7 +87,7 @@ function extractCanonicalObjectLinks(normVars) {
       const visitKey = v.__id__ + "::" + Object.keys(v.attrs).sort().join(",");
       if (seen.has(visitKey)) return;
       seen.add(visitKey);
-      for (const attr of ["next", "prev"]) {
+      for (const attr of ["next", "prev", "left", "right"]) {
         const target = v.attrs[attr];
         if (target && typeof target === "object" && typeof target.__id__ === "string") {
           links.add(`${v.__id__}|${attr}|${target.__id__}`);
@@ -218,6 +218,27 @@ function verifyWeek(weekNum, seed) {
               if (fromG === toG) {
                 assert.equal(drawn.kind, "self", `${ctx} step ${s}: self-link ${linkKey} must have kind='self', got '${drawn.kind}'`);
               }
+            }
+          }
+          const btView = v && v.binaryTree ? v.binaryTree : null;
+          if (btView) {
+            const expectedLinks = extractCanonicalObjectLinks(pNorm.vars);
+            const plannedEdges = DSAViz.planBinaryTreeLayout(btView).edges;
+            const btDrawn = new Map();
+            for (const edge of plannedEdges) {
+              const fromG = jNorm.groupOf[edge.from];
+              const toG = jNorm.groupOf[edge.to];
+              if (fromG && toG) {
+                btDrawn.set(`${fromG}|${edge.attr}|${toG}`, edge);
+              }
+            }
+            for (const linkKey of expectedLinks) {
+              const [, attr] = linkKey.split("|");
+              if (attr !== "left" && attr !== "right") continue;
+              assert.ok(
+                btDrawn.has(linkKey),
+                `${ctx} step ${s}: traced binary-tree link ${linkKey} missing from drawn edges (${[...btDrawn.keys()].join(", ")})`
+              );
             }
           }
         }

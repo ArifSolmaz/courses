@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 8 Complete; starting Week 9 (Trees and Binary Search Trees).
+- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 9 Complete; building Week 10 (Heaps and Priority Queues).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -80,9 +80,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w8/index.html`: Week 7 visual recap + 5 recall questions (`data/recap.js`); Python box (`dict`, `set`, `in`/`not in`, `.get()`, `.add()`, `.keys()`, `.values()`, string character loop & `ord()` + CP1 W7/W8 links); 4 animations / 6 modes (`w8-can-dict`, `w8-chaining` `insert_search`/`delete_chain`, `w8-linear-probing` `insert`/`search` with NO tombstones, `w8-rehash` — 126 traced runs matching CPython `sys.settrace` including lines, vars, and aliases); `"Hash It"` 3-level game (win/loss + rehash threshold check); 3 distinct 0-pass exercises (`string_hash`, `count_error_codes`, `ChainingTable`); 24-question bank (`data/quiz.js`).
   - `w8/worksheet.html`, `w8/cheatsheet.html`, `w8/assignment.html`, `w8/starter/{w8_starter.py, test_w8.py, data/can_bus_log_w8.txt}`.
   - Private `w8/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 8`, `25`-shot `walkthrough.html`).
+- **Week 9 Complete (`spring/dsa/w9/` & private `w9/`)**:
+  - Added pure `planBinaryTreeLayout` and persistent `createBinaryTreeView` (renders binary `left`/`right` branches, degenerate-stick clamping, detached staging nodes, clickable null slots, and live pointer badges) to `dsa-viz.js`; extended `verify_animations.cjs` to check CPython `TreeNode` `left`/`right` object links against drawn tree edges.
+  - `w9/index.html`: Week 8 visual recap + 5 recall questions (`data/recap.js`); Python box (`TreeNode`, recursive tree helpers, `collections.deque` + CP1 W9 link); 3 animations / 11 modes (`w9-traversals` `preorder`/`inorder`/`postorder`/`levelorder`, `w9-bst-ops` `search`/`insert`/`delete_leaf`/`delete_one_child`/`delete_two_children`, `w9-bst-shape` `balanced`/`degenerate_stick` — 231 traced runs matching CPython `sys.settrace` including lines, vars, aliases, `call_stack`, and `left`/`right` edges); two 3-level games (`"Plant the Tree"` and `"Traversal Runner"` with win/loss states); 3 distinct 0-pass exercises (`tree_height`, `bst_min_max`, `bst_range_collect`); 24-question bank (`data/quiz.js`).
+  - `w9/worksheet.html`, `w9/cheatsheet.html`, `w9/assignment.html`, `w9/starter/{w9_starter.py, test_w9.py, data/robot_joints_w9.txt}`.
+  - Private `w9/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 9`, `34`-shot `walkthrough.html`).
 
 ## In Progress
-- Starting **Week 9 (Trees and Binary Search Trees)**.
+- Building **Week 10 (Heaps and Priority Queues)**.
 
 ## Next
-- Complete and verify Weeks 9–11 one at a time, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.
+- Complete and verify Weeks 10–11 one at a time, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.

@@ -229,7 +229,7 @@
         num: 9,
         slug: "w9",
         title: "Trees and Binary Search Trees",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO5"],
         scenario: "Robot articulated link hierarchy (base → arm → wrist → fingers).",
         topics: ["Tree vocabulary & binary trees", "Pre, in, post, level-order traversal", "BST search, insert, 3-case delete", "Balanced vs. degenerate stick"],

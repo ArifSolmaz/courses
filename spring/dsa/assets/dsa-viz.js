@@ -2060,6 +2060,356 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Binary Tree View (Week 9 Trees & BSTs)
+     Pure layout planner + animated node, left/right edge, null slot, & pointer view.
+     -------------------------------------------------------------------------- */
+  function planBinaryTreeLayout(state, cfg) {
+    state = state || {};
+    cfg = cfg || {};
+    var width = cfg.width != null ? cfg.width : 600;
+    var height = cfg.height != null ? cfg.height : 250;
+    var rootY = cfg.rootY != null ? cfg.rootY : 36;
+    var baseDy = cfg.dy != null ? cfg.dy : 48;
+    var rx = cfg.rx != null ? cfg.rx : 20;
+    var ry = cfg.ry != null ? cfg.ry : 14;
+    var marginX = cfg.marginX != null ? cfg.marginX : 32;
+    var rootSpread = cfg.rootSpread != null ? cfg.rootSpread : Math.min(140, (width - 2 * marginX) * 0.27);
+    var minDx = cfg.minDx != null ? cfg.minDx : 26;
+
+    var nodes = state.nodes || [];
+    var byId = Object.create(null);
+    nodes.forEach(function (n) { byId[n.id] = n; });
+
+    function maxDepthOf(id, seen) {
+      if (!id || !byId[id] || seen[id]) return 0;
+      seen[id] = true;
+      var nd = byId[id];
+      var ld = maxDepthOf(nd.leftId, seen);
+      var rd = maxDepthOf(nd.rightId, seen);
+      return 1 + Math.max(ld, rd);
+    }
+
+    var treeDepth = maxDepthOf(state.rootId, Object.create(null));
+    var needLevels = Math.max(1, treeDepth + (state.showNullSlots ? 1 : 0) - 1);
+    var dy = needLevels > 0 ? Math.min(baseDy, Math.max(30, Math.floor((height - rootY - 26) / needLevels))) : baseDy;
+
+    var posById = Object.create(null);
+    var placedOrder = [];
+    var visited = Object.create(null);
+
+    function walkPlace(id, x, y, depth) {
+      if (!id || !byId[id] || visited[id]) return;
+      visited[id] = true;
+      var cx = Math.max(marginX, Math.min(width - marginX, Math.round(x)));
+      var nd = byId[id];
+      posById[id] = { x: cx, y: Math.round(y), depth: depth };
+      placedOrder.push(nd);
+      var stepDx = Math.max(minDx, rootSpread / Math.pow(2, depth));
+      if (nd.leftId && byId[nd.leftId]) walkPlace(nd.leftId, cx - stepDx, y + dy, depth + 1);
+      if (nd.rightId && byId[nd.rightId]) walkPlace(nd.rightId, cx + stepDx, y + dy, depth + 1);
+    }
+
+    if (state.rootId && byId[state.rootId]) {
+      walkPlace(state.rootId, cfg.rootX != null ? cfg.rootX : width / 2, rootY, 0);
+    }
+
+    var stagedIdx = 0;
+    nodes.forEach(function (nd) {
+      if (!posById[nd.id]) {
+        var sx = width - marginX - 18 - stagedIdx * (rx * 2 + 16);
+        var sy = rootY;
+        posById[nd.id] = { x: sx, y: sy, depth: 0, detached: true };
+        placedOrder.push(nd);
+        stagedIdx += 1;
+      }
+    });
+
+    var edges = [];
+    placedOrder.forEach(function (nd) {
+      var p = posById[nd.id];
+      if (!p) return;
+      if (nd.leftId && posById[nd.leftId]) {
+        var lc = posById[nd.leftId];
+        var lChild = byId[nd.leftId];
+        edges.push({
+          key: nd.id + ":left->" + nd.leftId,
+          from: nd.id,
+          to: nd.leftId,
+          attr: "left",
+          x1: p.x - Math.round(rx * 0.35),
+          y1: p.y + ry,
+          x2: lc.x,
+          y2: lc.y - ry,
+          role: (lChild && lChild.edgeRole) || nd.leftEdgeRole || (lChild && lChild.role) || "neutral",
+          dashed: Boolean(lChild && lChild.dashed)
+        });
+      }
+      if (nd.rightId && posById[nd.rightId]) {
+        var rc = posById[nd.rightId];
+        var rChild = byId[nd.rightId];
+        edges.push({
+          key: nd.id + ":right->" + nd.rightId,
+          from: nd.id,
+          to: nd.rightId,
+          attr: "right",
+          x1: p.x + Math.round(rx * 0.35),
+          y1: p.y + ry,
+          x2: rc.x,
+          y2: rc.y - ry,
+          role: (rChild && rChild.edgeRole) || nd.rightEdgeRole || (rChild && rChild.role) || "neutral",
+          dashed: Boolean(rChild && rChild.dashed)
+        });
+      }
+    });
+
+    var slots = [];
+    if (state.showNullSlots) {
+      if (!state.rootId || !byId[state.rootId]) {
+        slots.push({
+          key: "ROOT:root",
+          parentId: null,
+          side: "root",
+          x: Math.round(width / 2),
+          y: rootY,
+          x1: Math.round(width / 2),
+          y1: rootY
+        });
+      } else {
+        placedOrder.forEach(function (nd) {
+          var p = posById[nd.id];
+          if (!p || p.detached) return;
+          var stepDx = Math.max(minDx, rootSpread / Math.pow(2, p.depth));
+          if (!nd.leftId || !byId[nd.leftId]) {
+            slots.push({
+              key: nd.id + ":left",
+              parentId: nd.id,
+              side: "left",
+              x: Math.max(marginX, Math.round(p.x - stepDx)),
+              y: Math.round(p.y + dy),
+              x1: p.x - Math.round(rx * 0.35),
+              y1: p.y + ry
+            });
+          }
+          if (!nd.rightId || !byId[nd.rightId]) {
+            slots.push({
+              key: nd.id + ":right",
+              parentId: nd.id,
+              side: "right",
+              x: Math.min(width - marginX, Math.round(p.x + stepDx)),
+              y: Math.round(p.y + dy),
+              x1: p.x + Math.round(rx * 0.35),
+              y1: p.y + ry
+            });
+          }
+        });
+      }
+    }
+
+    return {
+      posById: posById,
+      edges: edges,
+      slots: slots,
+      nodes: placedOrder,
+      rx: rx,
+      ry: ry,
+      width: width,
+      height: height
+    };
+  }
+
+  function createBinaryTreeView(svg, opts) {
+    var cfg = opts || {};
+    var edgeLayer = svgEl("g", { class: "viz-bt-edges" });
+    var slotLayer = svgEl("g", { class: "viz-bt-slots" });
+    var nodeLayer = svgEl("g", { class: "viz-bt-nodes" });
+    var ptrLayer = svgEl("g", { class: "viz-bt-ptrs" });
+    var bannerText = svgEl("text", {
+      x: 12,
+      y: 18,
+      "font-size": 10.5,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)",
+      fill: "var(--sem-active)"
+    }, "");
+    svg.appendChild(edgeLayer);
+    svg.appendChild(slotLayer);
+    svg.appendChild(nodeLayer);
+    svg.appendChild(ptrLayer);
+    svg.appendChild(bannerText);
+
+    var edgeMap = Object.create(null);
+    var slotMap = Object.create(null);
+    var nodeMap = Object.create(null);
+    var ptrMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        svg._onSlotClick = state.onSlotClick || null;
+        svg._onNodeClick = state.onNodeClick || null;
+        bannerText.textContent = state.banner || "";
+        var plan = planBinaryTreeLayout(state, cfg);
+        var rx = plan.rx;
+        var ry = plan.ry;
+
+        var seenEdges = Object.create(null);
+        plan.edges.forEach(function (e) {
+          seenEdges[e.key] = true;
+          var rc = ROLE_COLORS[e.role] || ROLE_COLORS.neutral;
+          var ln = edgeMap[e.key];
+          if (!ln) {
+            ln = svgEl("line", {
+              "stroke-width": 1.9,
+              "data-bt-edge": e.key,
+              "data-edge-from": String(e.from),
+              "data-edge-to": String(e.to),
+              "data-edge-attr": e.attr
+            });
+            edgeLayer.appendChild(ln);
+            edgeMap[e.key] = ln;
+          }
+          ln.setAttribute("x1", String(e.x1));
+          ln.setAttribute("y1", String(e.y1));
+          ln.setAttribute("x2", String(e.x2));
+          ln.setAttribute("y2", String(e.y2));
+          ln.setAttribute("stroke", e.role === "neutral" ? "var(--border-strong)" : rc.stroke);
+          ln.setAttribute("stroke-dasharray", e.dashed ? "4 3" : "none");
+        });
+        Object.keys(edgeMap).forEach(function (k) {
+          if (!seenEdges[k]) { edgeMap[k].remove(); delete edgeMap[k]; }
+        });
+
+        var seenSlots = Object.create(null);
+        plan.slots.forEach(function (sl) {
+          seenSlots[sl.key] = true;
+          var sg = slotMap[sl.key];
+          if (!sg) {
+            sg = svgEl("g", {
+              "data-bst-slot": sl.key,
+              style: state.onSlotClick ? "cursor:pointer" : ""
+            });
+            var line = svgEl("line", { stroke: "var(--border-strong)", "stroke-width": 1.4, "stroke-dasharray": "4 3" });
+            var box = svgEl("rect", {
+              x: -16, y: -12, width: 32, height: 24, rx: 6,
+              fill: "var(--bg-soft)", stroke: "var(--sem-active)", "stroke-width": 1.5, "stroke-dasharray": "4 3"
+            });
+            var txt = svgEl("text", {
+              x: 0, y: 4, "text-anchor": "middle",
+              "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)",
+              fill: "var(--sem-active)"
+            }, sl.side === "root" ? "root" : (sl.side === "left" ? "+L" : "+R"));
+            sg.appendChild(box);
+            sg.appendChild(txt);
+            sg._line = line;
+            sg._sl = sl;
+            sg.addEventListener("click", function () { if (svg._onSlotClick) svg._onSlotClick(this._sl); });
+            slotLayer.appendChild(line);
+            slotLayer.appendChild(sg);
+            slotMap[sl.key] = sg;
+          }
+          sg._sl = sl;
+          sg.style.cursor = svg._onSlotClick ? "pointer" : "";
+          if (sl.side === "root") {
+            sg._line.setAttribute("opacity", "0");
+          } else {
+            sg._line.setAttribute("opacity", "1");
+            sg._line.setAttribute("x1", String(sl.x1));
+            sg._line.setAttribute("y1", String(sl.y1));
+            sg._line.setAttribute("x2", String(sl.x));
+            sg._line.setAttribute("y2", String(sl.y - 12));
+          }
+          sg.setAttribute("transform", "translate(" + sl.x + ", " + sl.y + ")");
+        });
+        Object.keys(slotMap).forEach(function (k) {
+          if (!seenSlots[k]) {
+            if (slotMap[k]._line) slotMap[k]._line.remove();
+            slotMap[k].remove();
+            delete slotMap[k];
+          }
+        });
+
+        var seenNodes = Object.create(null);
+        plan.nodes.forEach(function (nd) {
+          var p = plan.posById[nd.id];
+          seenNodes[nd.id] = true;
+          var role = nd.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var nr = nd.rx != null ? nd.rx : rx;
+          var nh = nd.ry != null ? nd.ry : ry;
+
+          var g = nodeMap[nd.id];
+          if (!g) {
+            g = svgEl("g", {
+              class: "viz-cell-g",
+              "data-tree-node": String(nd.id),
+              style: state.onNodeClick ? "cursor:pointer" : ""
+            });
+            g.appendChild(svgEl("rect", { x: -nr, y: -nh, width: nr * 2, height: nh * 2, rx: 8, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: 0, y: 3.5, "text-anchor": "middle", "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: 0, y: nh + 11, "text-anchor": "middle", "font-size": 8.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g._nd = nd;
+            g.addEventListener("click", function () { if (svg._onNodeClick) svg._onNodeClick(this._nd); });
+            nodeLayer.appendChild(g);
+            nodeMap[nd.id] = g;
+          }
+          g._nd = nd;
+          g.style.cursor = svg._onNodeClick ? "pointer" : "";
+          g.style.transform = "translate(" + p.x + "px, " + p.y + "px)";
+          g.children[0].setAttribute("x", String(-nr));
+          g.children[0].setAttribute("y", String(-nh));
+          g.children[0].setAttribute("width", String(nr * 2));
+          g.children[0].setAttribute("height", String(nh * 2));
+          g.children[0].setAttribute("fill", rc.fill);
+          g.children[0].setAttribute("stroke", rc.stroke);
+          g.children[0].setAttribute("stroke-dasharray", rc.dash);
+
+          g.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          g.children[1].textContent = String(nd.label != null ? nd.label : nd.id);
+
+          g.children[2].setAttribute("y", String(nh + 11));
+          g.children[2].setAttribute("fill", nd.subRole ? ((ROLE_COLORS[nd.subRole] && ROLE_COLORS[nd.subRole].text) || "var(--sem-done)") : "var(--sem-done)");
+          g.children[2].textContent = nd.sublabel ? String(nd.sublabel) : "";
+        });
+        Object.keys(nodeMap).forEach(function (k) {
+          if (!seenNodes[k]) { nodeMap[k].remove(); delete nodeMap[k]; }
+        });
+
+        var seenPtrs = Object.create(null);
+        var stackAtNode = Object.create(null);
+        var noneCount = 0;
+        (state.pointers || []).forEach(function (pt) {
+          seenPtrs[pt.name] = true;
+          var pg = ptrMap[pt.name];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-cell-g", "data-bt-ptr": pt.name });
+            pg.appendChild(svgEl("text", { x: 0, y: 0, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            ptrLayer.appendChild(pg);
+            ptrMap[pt.name] = pg;
+          }
+          var px, py;
+          if (pt.targetId && plan.posById[pt.targetId]) {
+            var tp = plan.posById[pt.targetId];
+            var st = stackAtNode[pt.targetId] || 0;
+            stackAtNode[pt.targetId] = st + 1;
+            px = tp.x;
+            py = tp.y - ry - 6 - st * 12;
+          } else {
+            px = 62;
+            py = plan.height - 10 - noneCount * 13;
+            noneCount += 1;
+          }
+          pg.style.transform = "translate(" + px + "px, " + py + "px)";
+          pg.children[0].setAttribute("fill", pt.color || "var(--sem-active)");
+          pg.children[0].textContent = pt.name + (pt.targetId && plan.posById[pt.targetId] ? " ▼" : "=None");
+        });
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtrs[k]) { ptrMap[k].remove(); delete ptrMap[k]; }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Persistent Hash Table View (Week 8 Chaining, Linear Probing, & Rehash)
      Supports mode="chaining" (bucket indices + linked chain nodes) and
      mode="probing" (indexed slots + probe pointers + load factor bar).
@@ -2628,6 +2978,8 @@
     planLinkedListEdges: planLinkedListEdges,
     createCallStackView: createCallStackView,
     createTreeView: createTreeView,
+    planBinaryTreeLayout: planBinaryTreeLayout,
+    createBinaryTreeView: createBinaryTreeView,
     createHashTableView: createHashTableView,
     ROLE_COLORS: ROLE_COLORS
   };

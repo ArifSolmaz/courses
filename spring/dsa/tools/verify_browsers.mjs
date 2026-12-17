@@ -98,6 +98,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w8/worksheet.html",
     "w8/cheatsheet.html",
     "w8/assignment.html",
+    "w9/index.html",
+    "w9/worksheet.html",
+    "w9/cheatsheet.html",
+    "w9/assignment.html",
     "midterm-prep/index.html",
     "midterm-prep/practice-exam.html",
     "midterm-prep/practice-solutions.html",
@@ -853,6 +857,78 @@ async function checkInteractiveW8(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w8-quiz-host .q-card").count(), 10, "Week 8 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW9(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(baseUrl + "w9/index.html", { waitUntil: "load" });
+  assert.equal(await page.locator("#w9-recap-host .q-card").count(), 5, "Week 9 recap should have 5 questions");
+
+  for (const sel of [
+    '[data-anim="w9-traversals"]',
+    '[data-anim="w9-bst-ops"]',
+    '[data-anim="w9-bst-shape"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  await verifyMobileSingleViewport(page, '[data-anim="w9-traversals"]', browserName, transport);
+
+  // Game 1: Plant the Tree (Levels 1..3 loss + win)
+  const plant = page.locator('[data-game="w9-plant-tree"]');
+  await plant.scrollIntoViewIfNeeded();
+  const plantWin = {
+    1: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right"],
+    2: ["ROOT:root", "t0:left", "t0:right", "t1:right", "t2:left", "t2:right"],
+    3: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right", "t2:left", "t2:right"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await plant.locator(".game-levels button").nth(lv - 1).click();
+    await plant.locator('[data-bst-slot="ROOT:root"]').click();
+    for (let m = 0; m < 3; m++) await plant.locator('[data-bst-slot="t0:right"]').click();
+    await plant.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await plant.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const sk of plantWin[lv]) await plant.locator(`[data-bst-slot="${sk}"]`).click();
+    await plant.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Game 2: Traversal Runner (Levels 1..3 loss + win)
+  const trav = page.locator('[data-game="w9-traversal-runner"]');
+  await trav.scrollIntoViewIfNeeded();
+  const travWin = {
+    1: ["t3", "t1", "t4", "t0", "t5", "t2", "t6"],
+    2: ["t0", "t1", "t3", "t4", "t2", "t5", "t6"],
+    3: ["t3", "t4", "t1", "t5", "t6", "t2", "t0"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await trav.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) await trav.locator('[data-tree-node="t2"]').click();
+    await trav.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await trav.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const nk of travWin[lv]) await trav.locator(`[data-tree-node="${nk}"]`).click();
+    await trav.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 9 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 30000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w9 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "class TreeNode:\n    def __init__(self, val, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef tree_height(root):\n    if root is None:\n        return -1\n    lh = tree_height(root.left)\n    rh = tree_height(root.right)\n    if lh >= rh:\n        return 1 + lh\n    return 1 + rh"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 3, `${browserName}: w9 solved ex1 failed`);
+
+  assert.equal(await page.locator("#w9-quiz-host .q-card").count(), 10, "Week 9 quiz should draw 10 questions");
+}
+
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "midterm-prep/index.html", { waitUntil: "networkidle" });
@@ -914,10 +990,11 @@ async function main() {
           await checkInteractiveW6(page, baseUrl, name, transport);
           await checkInteractiveW7(page, baseUrl, name, transport);
           await checkInteractiveW8(page, baseUrl, name, transport);
+          await checkInteractiveW9(page, baseUrl, name, transport);
           await checkInteractiveMidterm(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W8 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W9 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();
