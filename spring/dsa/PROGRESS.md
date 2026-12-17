@@ -12,6 +12,11 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
 7. **Tracer & seeded randomness**: `trace_python.py` tracks canonical object-identity aliasing (`objK`) and class instances so tests verify arrows as well as values, plus expected exceptions; `verify_animations.cjs` seeds its random generator (`--seed`, default `20260201`) so failures reproduce identically.
 8. **Firefox status**: Playwright Firefox fails headless launch inside this macOS sandbox (`Could not find profile folder.`). Keep listing only tested engines (`Chromium/Chrome` and `WebKit/Safari`) in public pages and supply exact manual Firefox verification steps until solved.
 9. **Baseline platform tests**: Do NOT change `tools/platform-tests/` or `pyquest/config.js` to silence pre-existing / Item G expected failures.
+10. **Runtime behavioral assertions**: Every statement about what the student will see ("about 4× as long", "crosses the deadline") is asserted by a test that runs the page. A format check is not enough.
+11. **Define before first use**: Every term or notation is defined in the lesson before its first use. Glossary entries do not count.
+12. **Clean notation**: Math in text uses `n²` and `2ⁿ`; Python code uses Python operators (`**`). Never `^` for power.
+13. **Genuine exercise variation**: Core, Stretch, and Challenge exercises differ in what they ask, not only in name, and none is a copy of a lesson example.
+14. **Truthful charts**: Charts never clip silently; every series is distinguishable at some setting; captions are checked against plotted values.
 
 ## 14-Week Stretch Plan (Reference Only — Not Built Now)
 - Regular 14-week terms can stretch this config-driven course by splitting:

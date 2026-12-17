@@ -99,6 +99,16 @@ def verify_week(week_num):
         actual = buf.getvalue().strip()
         m_regex = re.search(r'data-expected-regex="([^"]*)"', attrs)
         m_out = re.search(r'data-expected-output="([^"]*)"', attrs, re.DOTALL)
+        m_ratios = re.search(r'data-verify-ratios="([^"]*)"', attrs)
+        if m_ratios and m_ratios.group(1) == "true":
+            lin_ratios = [float(x) for x in re.findall(r"linear\s+n=\d+.*?ratio:\s*(\d+\.\d+)", actual)]
+            quad_ratios = [float(x) for x in re.findall(r"quad\s+n=\d+.*?ratio:\s*(\d+\.\d+)", actual)]
+            assert len(lin_ratios) >= 2 and all(1.4 <= r <= 2.8 for r in lin_ratios), (
+                f"w{week_num} example '{title}' linear ratios out of range: {lin_ratios}\n{actual}"
+            )
+            assert len(quad_ratios) >= 2 and all(2.8 <= r <= 5.5 for r in quad_ratios), (
+                f"w{week_num} example '{title}' quad ratios out of range: {quad_ratios}\n{actual}"
+            )
         if m_regex:
             pattern = html.unescape(m_regex.group(1))
             assert re.search(pattern, actual, re.MULTILINE), (

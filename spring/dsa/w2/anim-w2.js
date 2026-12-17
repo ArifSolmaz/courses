@@ -1,8 +1,9 @@
 /* ==========================================================================
    DSA Week 2 — Animations Built on Shared DSAViz Persistent Components
-   - Uses createArrayStrip, createVarStrip, createDotGrid, createGrowthChart.
+   - Zero silent chart clipping: curves exit top with ↑ arrow + value.
+   - Linear (0–1200), Zoom (0–150), and Log10 scale toggles separate all 6 curves.
+   - Budget roles ("within" / "over") avoid borrowing Sorted/Mistake semantics.
    - Traces EVERY executed Python line matching CPython sys.settrace + seeded RNG.
-   - Strict role table: neutral, active (▸), compare (?), move (⇄), done (✓), error (✕).
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -41,14 +42,14 @@
 
   function parseNSeries(raw) {
     var parts = String(raw || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
-    if (parts.length < 3 || parts.length > 8) {
-      return { ok: false, error: "Enter 3 to 8 ascending sensor counts between 1 and 24." };
+    if (parts.length < 3 || parts.length > 9) {
+      return { ok: false, error: "Enter 3 to 9 sensor counts between 1 and 40." };
     }
     var nums = [];
     for (var i = 0; i < parts.length; i++) {
       var x = Number(parts[i]);
-      if (!Number.isInteger(x) || x < 1 || x > 24) {
-        return { ok: false, error: "Each n must be an integer between 1 and 24." };
+      if (!Number.isInteger(x) || x < 1 || x > 40) {
+        return { ok: false, error: "Each n must be an integer between 1 and 40." };
       }
       nums.push(x);
     }
@@ -364,7 +365,7 @@
                   String(n) + " passes (linear O(n))"
                 ],
                 answer: 0,
-                explain: "Halving cuts cur by 2 each iteration, taking only floor(log2(" + n + ")) = " + Math.floor(Math.log2(n)) + " steps."
+                explain: "Halving cuts cur by 2 each iteration, taking floor(log2(" + n + ")) = " + Math.floor(Math.log2(n)) + " steps."
               }
             : null,
           null,
@@ -465,7 +466,6 @@
       return steps;
     }
 
-    // Default mode: single loop O(n)
     snap(1, "Line 1 sets sensor count n = " + n + ".", null, null, null, null, 1, n);
     ops = 0;
     snap(2, "Line 2 initializes ops = 0.", null, null, null, null, 1, n);
@@ -499,9 +499,9 @@
   }
 
   /* --------------------------------------------------------------------------
-     3. Growth-Rate Race vs. 1 ms Controller Deadline
+     3. Growth-Rate Race vs. 1 ms Controller Deadline (n up to 40!)
      -------------------------------------------------------------------------- */
-  var DEFAULT_NS = [2, 4, 8, 12, 16, 20, 24];
+  var DEFAULT_NS = [2, 4, 8, 12, 16, 24, 32, 40];
 
   function getGrowthCode(nList) {
     var list = Array.isArray(nList) && nList.length >= 2 ? nList : DEFAULT_NS;
@@ -557,31 +557,48 @@
     for (var idx = 0; idx < list.length; idx++) {
       nVal = list[idx];
       hasN = true;
-      snap(
-        2,
-        "Line 2 advances sensor count to n = " + nVal + ".",
-        nVal >= 12 && idx > 0 && list[idx - 1] <= 10
-          ? {
-              prompt: "n reaches " + nVal + " (1 ms deadline = 1000 ops). Which curve already blasts past 1000?",
-              options: [
-                "2 ** " + nVal + " (" + Math.pow(2, nVal) + " ops) misses 1000, while " + nVal + "² (" + (nVal * nVal) + ") still fits",
-                "Both n and n² exceed 1000 before 2ⁿ does"
-              ],
-              answer: 0,
-              explain: "Exponential 2ⁿ explodes past 1000 as early as n = 10 (2¹⁰ = 1024)."
-            }
-          : null
-      );
+      var qNext = nVal * nVal;
+      var eNext = Math.pow(2, nVal);
+      var predictObj = null;
+      if (idx > 0 && nVal >= 12 && list[idx - 1] <= 10) {
+        predictObj = {
+          prompt: "n reaches " + nVal + " (1 ms budget = 1000 ops). Which curve exits above 1000 now?",
+          options: [
+            "2**" + nVal + " = " + eNext + " exceeds 1000, while " + nVal + "² = " + qNext + (qNext <= 1000 ? " is still <= 1000" : " also exceeds 1000"),
+            "Linear n exceeds 1000 before 2ⁿ does"
+          ],
+          answer: 0,
+          explain: "Exponential 2ⁿ crosses 1000 as early as n = 10 (2**10 = 1024)."
+        };
+      } else if (idx > 0 && nVal >= 32 && list[idx - 1] < 32) {
+        predictObj = {
+          prompt: "n reaches " + nVal + ". Does quadratic n² still fit inside 1000 ops?",
+          options: [
+            "No — " + nVal + "² = " + qNext + " crosses the 1000-op 1 ms redline!",
+            "Yes — quadratic stays under 1000 ops up to n = 100"
+          ],
+          answer: 0,
+          explain: "31² = 961 fits inside 1000 ops, so n = 32 (32² = 1024) is where quadratic O(n²) crosses the 1 ms deadline."
+        };
+      }
+
+      snap(2, "Line 2 sets sensor count n = " + nVal + ".", predictObj);
       linVal = nVal;
-      snap(3, "Line 3 computes linear cost lin = " + linVal + " ops.");
+      snap(3, "Line 3 evaluates linear cost lin = " + linVal + " ops (" + (linVal <= 1000 ? "within 1 ms budget" : "over 1 ms budget") + ").");
       quadVal = nVal * nVal;
-      snap(4, "Line 4 computes quadratic cost quad = n² = " + quadVal + (quadVal > 1000 ? " (✕ over 1 ms budget!)" : " (✓ fits 1 ms).") );
+      snap(4, "Line 4 evaluates quadratic cost quad = n² = " + quadVal + (quadVal > 1000 ? " (over 1 ms budget!)" : " (within 1 ms budget).") );
       expVal = Math.pow(2, nVal);
-      snap(5, "Line 5 computes exponential cost exp = 2ⁿ = " + expVal + (expVal > 1000 ? " (✕ explodes past budget!)" : " (✓ fits).") );
+      var expStr = expVal > 999999 ? expVal.toExponential(1) : String(expVal);
+      snap(5, "Line 5 evaluates exponential cost exp = 2ⁿ = " + expStr + (expVal > 1000 ? " (over 1 ms budget — curve exits chart top)." : " (within 1 ms budget).") );
       lgVal = Math.round(Math.log2(nVal) * 10) / 10;
-      snap(6, "Line 6 computes logarithmic cost lg = round(math.log2(" + nVal + "), 1) = " + lgVal + ".");
+      snap(6, "Line 6 evaluates logarithmic cost lg = round(math.log2(" + nVal + "), 1) = " + lgVal + " ops (well within budget).");
     }
-    snap(2, "Line 2 exits loop: O(1) and O(log n) stay near the bottom while O(n²) and O(2ⁿ) crash past the 1 ms redline.");
+    var lastN = list[list.length - 1];
+    var finalQuad = lastN * lastN;
+    var finalQuadStatus = finalQuad > 1000
+      ? "At n = " + lastN + ", O(n²) = " + finalQuad + " and O(2ⁿ) are over budget, while O(1), O(log n), O(n), and O(n log n) stay within 1 ms."
+      : "Finished at n = " + lastN + " (quad = " + finalQuad + "). Switch to Zoom or Log10 above to compare the faster curves.";
+    snap(2, finalQuadStatus);
     return steps;
   }
 
@@ -699,19 +716,40 @@
     if (h3) {
       global.DSAViz.mount(h3, {
         title: "Animation 3 · Growth-Rate Race vs. 1 ms Controller Deadline",
-        roles: ["active", "compare", "done", "error"],
-        defaultInputText: "2, 4, 8, 12, 16, 20, 24",
+        roles: ["within", "over", "active", "compare"],
+        defaultInputText: "2, 4, 8, 12, 16, 24, 32, 40",
         defaultValue: DEFAULT_NS,
-        inputPlaceholder: "Comma-separated n values (1–24)",
+        inputPlaceholder: "Comma-separated n values (1–40)",
         getCode: getGrowthCode,
         parseInput: parseNSeries,
         randomInput: function () {
-          var arr = [2, 5, 8 + Math.floor(Math.random() * 3), 13, 18, 22];
+          var arr = [2, 6, 12, 20, 32, 36 + Math.floor(Math.random() * 5)];
           return { text: arr.join(", "), value: arr };
         },
         buildFrames: buildGrowthTrace,
         initStage: function (stage) {
           stage.innerHTML = "";
+
+          var scaleBar = document.createElement("div");
+          scaleBar.className = "viz-modes";
+          scaleBar.style.marginBottom = "0.35rem";
+          var currentScale = "linear";
+          var scaleBtns = [];
+          [
+            ["linear", "Linear (0–1200)"],
+            ["zoom", "Zoom (0–150)"],
+            ["log", "Log₁₀ scale (all 6 curves)"]
+          ].forEach(function (pair, idx) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = pair[1];
+            btn.setAttribute("data-scale-btn", pair[0]);
+            btn.setAttribute("aria-pressed", String(idx === 0));
+            scaleBtns.push([pair[0], btn]);
+            scaleBar.appendChild(btn);
+          });
+          stage.appendChild(scaleBar);
+
           var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
           svg.setAttribute("viewBox", "0 0 520 245");
           svg.setAttribute("role", "img");
@@ -722,23 +760,16 @@
           sliderRow.style.cssText = "display:flex;align-items:center;gap:0.6rem;padding:0.35rem 0.2rem 0.1rem;font-family:var(--font-mono);font-size:0.8rem;";
           var lbl = document.createElement("label");
           lbl.textContent = "Inspect n = 2";
-          lbl.style.minWidth = "110px";
+          lbl.style.minWidth = "116px";
           var slider = document.createElement("input");
           slider.type = "range";
           slider.min = "1";
-          slider.max = "24";
+          slider.max = "40";
           slider.value = "2";
           slider.style.flex = "1";
           slider.setAttribute("aria-label", "Sensor count n slider");
           sliderRow.append(lbl, slider);
           stage.appendChild(sliderRow);
-
-          var api = {
-            chart: global.DSAViz.createGrowthChart(svg, { x: 54, y: 14, width: 444, height: 140, maxN: 24, maxOps: 1200, budgetOps: 1000 }),
-            vars: global.DSAViz.createVarStrip(svg, { x: 16, y: 184, width: 488 }),
-            slider: slider,
-            sliderLabel: lbl
-          };
 
           var series = [
             { id: "c1", label: "1", color: "var(--muted)", dash: "1 3", fn: function () { return 1; } },
@@ -748,19 +779,41 @@
             { id: "quad", label: "n²", color: "var(--sem-compare)", fn: function (x) { return x * x; } },
             { id: "exp", label: "2ⁿ", color: "var(--sem-swap)", dash: "2 2", fn: function (x) { return Math.pow(2, x); } }
           ];
-          api.series = series;
 
-          slider.addEventListener("input", function () {
-            var nVal = Number(slider.value);
+          var api = {
+            chart: global.DSAViz.createGrowthChart(svg, { x: 54, y: 16, width: 444, height: 138, maxN: 40, maxOps: 1200, budgetOps: 1000 }),
+            vars: global.DSAViz.createVarStrip(svg, { x: 16, y: 184, width: 488 }),
+            slider: slider,
+            sliderLabel: lbl,
+            series: series,
+            getScale: function () { return currentScale; }
+          };
+
+          function redrawAt(nVal) {
             lbl.textContent = "Inspect n = " + nVal;
-            api.chart.update(series, nVal);
+            api.chart.update(series, nVal, currentScale);
+            var qVal = nVal * nVal;
+            var eVal = Math.pow(2, nVal);
+            var eTxt = eVal > 999999 ? eVal.toExponential(1) : String(eVal);
             api.vars.update([
               { name: "n", value: nVal, role: "active" },
-              { name: "lg", value: Math.round(Math.log2(nVal) * 10) / 10, role: "done" },
-              { name: "lin", value: nVal, role: "active" },
-              { name: "quad", value: nVal * nVal, role: nVal * nVal > 1000 ? "error" : "compare" },
-              { name: "exp", value: Math.pow(2, nVal), role: Math.pow(2, nVal) > 1000 ? "error" : "move" }
+              { name: "lg", value: Math.round(Math.log2(nVal) * 10) / 10, role: "within" },
+              { name: "lin", value: nVal, role: "within" },
+              { name: "quad", value: qVal, role: qVal > 1000 ? "over" : "compare" },
+              { name: "exp", value: eTxt, role: eVal > 1000 ? "over" : "within" }
             ]);
+          }
+
+          scaleBtns.forEach(function (pair) {
+            pair[1].addEventListener("click", function () {
+              currentScale = pair[0];
+              scaleBtns.forEach(function (p2) { p2[1].setAttribute("aria-pressed", String(p2[0] === currentScale)); });
+              redrawAt(Number(slider.value));
+            });
+          });
+
+          slider.addEventListener("input", function () {
+            redrawAt(Number(slider.value));
           });
           return api;
         },
@@ -768,13 +821,14 @@
           var v = frame.view;
           api.slider.value = String(v.n);
           api.sliderLabel.textContent = "Inspect n = " + v.n;
-          api.chart.update(api.series, v.n);
+          api.chart.update(api.series, v.n, api.getScale());
+          var eShow = v.exp == null ? null : (v.exp > 999999 ? v.exp.toExponential(1) : v.exp);
           api.vars.update([
             { name: "n", value: v.n, role: "active" },
-            { name: "lg", value: v.lg, role: "done" },
-            { name: "lin", value: v.lin, role: "active" },
-            { name: "quad", value: v.quad, role: v.quad > 1000 ? "error" : "compare" },
-            { name: "exp", value: v.exp, role: v.exp > 1000 ? "error" : "move" }
+            { name: "lg", value: v.lg, role: "within" },
+            { name: "lin", value: v.lin, role: "within" },
+            { name: "quad", value: v.quad, role: v.quad != null && v.quad > 1000 ? "over" : "compare" },
+            { name: "exp", value: eShow, role: v.exp != null && v.exp > 1000 ? "over" : "within" }
           ]);
         }
       });
@@ -820,10 +874,7 @@
       buildFrames: buildGrowthTrace,
       randomInput: function (_m, rng) {
         var r = rng || Math.random;
-        var k = 3 + Math.floor(r() * 4);
-        var arr = [];
-        for (var i = 0; i < k; i++) arr.push(2 + i * 3 + Math.floor(r() * 3));
-        return arr;
+        return [2, 6, 12 + Math.floor(r() * 4), 22 + Math.floor(r() * 4), 32, 36 + Math.floor(r() * 5)];
       }
     }
   ];

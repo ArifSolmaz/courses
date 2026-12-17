@@ -244,10 +244,17 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w2/index.html`, { waitUntil: "load" });
 
-  // 1. Recap 5 questions rendered
+  // 1. Recap 5 questions rendered & Big-O defined before first O(n) use in units
   assert.equal(await page.locator("#w2-recap-host .q-card").count(), 5, "Week 2 should render 5 recap questions");
+  const defBeforeUse = await page.evaluate(() => {
+    const mainTxt = document.querySelector("main").textContent;
+    const defPos = mainTxt.indexOf("What Big-O Means");
+    const usePos = mainTxt.indexOf("Single O(n)");
+    return defPos > 0 && usePos > defPos;
+  });
+  assert.ok(defBeforeUse, "Big-O must be defined before its first O(...) use in Unit 2");
 
-  // 2. All 3 animations: DOM persistence + speed + modes + 360px viewport
+  // 2. All 3 animations: DOM persistence + speed + modes + growth chart scale toggles + 360px viewport
   for (const sel of ['[data-anim="w2-best-worst"]', '[data-anim="w2-dot-grid"]', '[data-anim="w2-growth-race"]']) {
     await verifyAnimCommon(page, sel);
   }
@@ -255,31 +262,57 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   await dotBox.locator(".viz-modes button").nth(3).click();
   assert.ok((await dotBox.locator(".viz-code").textContent()).includes("cur = cur // 2"), "w2-dot-grid failed to switch to halving mode");
 
+  const growthBox = page.locator('[data-anim="w2-growth-race"]');
+  await growthBox.locator('[data-scale-btn="zoom"]').click();
+  assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("Zoom 0–150"), "Zoom scale failed");
+  await growthBox.locator('[data-scale-btn="log"]').click();
+  assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("10¹²"), "Log10 scale failed");
+  await growthBox.locator('[data-scale-btn="linear"]').click();
+
   await verifyMobileSingleViewport(page, '[data-anim="w2-dot-grid"]', browserName, transport);
 
-  // 3. Game "Will It Finish?": Test genuine loss AND genuine wins on Levels 1, 2, 3
+  // 3. Rule 10 runtime check: Execute Timing Experiment in Pyodide and assert linear ~2x & quad ~4x ratios!
+  const timingBox = page.locator(".py-box").nth(3);
+  await timingBox.scrollIntoViewIfNeeded();
+  await timingBox.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelectorAll(".py-box")[3];
+    return b && (b.querySelector(".py-status")?.textContent || "").includes("Finished");
+  }, { timeout: 60000 });
+  const timingOut = await timingBox.locator(".py-output").textContent();
+  const linRatios = [...timingOut.matchAll(/linear\s+n=\d+.*?ratio:\s*(\d+\.\d+)/g)].map((m) => Number(m[1]));
+  const quadRatios = [...timingOut.matchAll(/quad\s+n=\d+.*?ratio:\s*(\d+\.\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(linRatios.length >= 2 && linRatios.every((r) => r >= 1.3 && r <= 3.0), `${browserName}: bad live linear timing ratios: ${timingOut}`);
+  assert.ok(quadRatios.length >= 2 && quadRatios.every((r) => r >= 2.5 && r <= 6.0), `${browserName}: bad live quad timing ratios: ${timingOut}`);
+
+  // 4. Game "Will It Finish?": Test wrong-call star loss AND wins on Levels 1, 2, 3 (incl. all-fit & none-fit)
   const game = page.locator('[data-game="w2-deadline"]');
   await game.scrollIntoViewIfNeeded();
-  const winPlan = { 1: [[0], [0], [0]], 2: [[0, 1], [0, 2], [0, 1]], 3: [[0, 1], [0, 2], [0, 1]] };
+  const winPlan = { 1: [[1], [0, 1], []], 2: [[0], [0, 2], [0, 1]], 3: [[0, 1], [0, 2], [0, 1]] };
   for (let lv = 1; lv <= 3; lv++) {
     await game.locator(".game-levels button").nth(lv - 1).click();
-    // Wrong bet (none selected) -> must lose
-    await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+    await game.locator('input[type="checkbox"]').first().check();
+    // Intentionally pick wrong bet on round 1 -> must lose 1st-try star (3 -> 2)
+    if (winPlan[lv][0].length === 0) await game.locator('input[data-routine-idx="0"]').check();
+    await game.getByRole("button", { name: "▶ Run Scaling Race" }).click();
     await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    const stageTxt = await game.textContent();
+    assert.ok(stageTxt.includes("(2/3)"), `${browserName}: Level ${lv} did not deduct 1st-try star`);
 
-    // Clear by re-selecting level & play all 3 rounds accurately
+    // Reset level to clear stars and play all 3 rounds accurately
     await game.locator(".game-levels button").nth(lv - 1).click();
+    await game.locator('input[type="checkbox"]').first().check();
     for (let r = 0; r < 3; r++) {
       for (const idx of winPlan[lv][r]) {
         await game.locator(`input[data-routine-idx="${idx}"]`).check();
       }
-      await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+      await game.getByRole("button", { name: "▶ Run Scaling Race" }).click();
       await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
       if (r < 2) await game.getByRole("button", { name: "Next Round →" }).click();
     }
   }
 
-  // 4. Pyodide Week 2 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  // 5. Pyodide Week 2 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
   const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
   await ex1.scrollIntoViewIfNeeded();
   await ex1.locator(".py-run").click();
@@ -298,7 +331,7 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  // 5. Practice Quiz: 10 drawn questions + check feedback works
+  // 6. Practice Quiz: 10 drawn questions rendered
   const qz = page.locator("#w2-quiz-host");
   assert.equal(await qz.locator(".q-card").count(), 10, "Week 2 practice quiz should draw 10 questions");
 }

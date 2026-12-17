@@ -162,39 +162,44 @@ async function captureW1Game(page, game, shotsDir, entries) {
 async function captureW2Game(page, game, shotsDir, entries) {
   await game.scrollIntoViewIfNeeded();
   const winPlan = {
-    1: [[0], [0], [0]],
-    2: [[0, 1], [0, 2], [0, 1]],
+    1: [[1], [0, 1], []],
+    2: [[0], [0, 2], [0, 1]],
     3: [[0, 1], [0, 2], [0, 1]],
   };
 
   for (let lv = 1; lv <= 3; lv++) {
     await game.locator(".game-levels button").nth(lv - 1).click();
     await page.waitForTimeout(150);
+    await game.locator('input[type="checkbox"]').first().check();
 
-    // Trigger genuine loss: leave all checkboxes unchecked (fails every round)
-    await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+    // Trigger genuine loss: for round 1 with [] winner, select [0]; otherwise leave [] unchecked
+    if (winPlan[lv][0].length === 0) {
+      await game.locator('input[data-routine-idx="0"]').check();
+    }
+    await game.getByRole("button", { name: "▶ Run Scaling Race" }).click();
     await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
-    await page.waitForTimeout(380);
+    await page.waitForTimeout(200);
     await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_loss.png`) });
-    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Loss`, file: `game_l${lv}_loss.png` });
+    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Loss (1st-try star lost)`, file: `game_l${lv}_loss.png` });
 
     // Reset level cleanly and play all 3 rounds with exact winning choices
     await game.locator(".game-levels button").nth(lv - 1).click();
     await page.waitForTimeout(120);
+    await game.locator('input[type="checkbox"]').first().check();
     for (let r = 0; r < 3; r++) {
       for (const idx of winPlan[lv][r]) {
         await game.locator(`input[data-routine-idx="${idx}"]`).check();
       }
-      await game.getByRole("button", { name: "▶ Run Deadline Race" }).click();
+      await game.getByRole("button", { name: "▶ Run Scaling Race" }).click();
       await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
-      await page.waitForTimeout(380);
+      await page.waitForTimeout(200);
       if (r < 2) {
         await game.getByRole("button", { name: "Next Round →" }).click();
         await page.waitForTimeout(120);
       }
     }
     await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_win.png`) });
-    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Win`, file: `game_l${lv}_win.png` });
+    entries.push({ group: "Game: Will It Finish?", label: `Level ${lv} Win (3/3 stars)`, file: `game_l${lv}_win.png` });
   }
 }
 

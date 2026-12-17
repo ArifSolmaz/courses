@@ -23,7 +23,9 @@
     move: ["sem-move", "⇄ Move / Copy / Write"],
     done: ["sem-done", "✓ Sorted / Done"],
     pivot: ["sem-pivot", "◆ Pivot / Visited"],
-    error: ["sem-error", "✕ Mistake / Error"]
+    error: ["sem-error", "✕ Mistake / Error"],
+    within: ["sem-done", "✓ Within budget"],
+    over: ["sem-error", "▲ Over budget"]
   };
 
   var ROLE_COLORS = {
@@ -33,7 +35,9 @@
     move: { fill: "var(--sem-swap-bg)", stroke: "var(--sem-swap)", text: "var(--sem-swap)", dash: "4 2" },
     done: { fill: "var(--sem-done-bg)", stroke: "var(--sem-done)", text: "var(--sem-done)", dash: "" },
     pivot: { fill: "var(--sem-pivot-bg)", stroke: "var(--sem-pivot)", text: "var(--sem-pivot)", dash: "" },
-    error: { fill: "var(--sem-error-bg)", stroke: "var(--sem-error)", text: "var(--sem-error)", dash: "" }
+    error: { fill: "var(--sem-error-bg)", stroke: "var(--sem-error)", text: "var(--sem-error)", dash: "" },
+    within: { fill: "var(--sem-done-bg)", stroke: "var(--sem-done)", text: "var(--sem-done)", dash: "" },
+    over: { fill: "var(--sem-error-bg)", stroke: "var(--sem-error)", text: "var(--sem-error)", dash: "" }
   };
 
   function el(tag, cls, text) {
@@ -783,57 +787,116 @@
     var y0 = cfg.y || 18;
     var w = cfg.width || 440;
     var h = cfg.height || 148;
-    var maxN = cfg.maxN || 32;
-    var maxOps = cfg.maxOps || 1200;
+    var maxN = cfg.maxN || 40;
+    var maxOpsDefault = cfg.maxOps || 1200;
     var budgetOps = cfg.budgetOps || 1000;
 
     var gridLayer = svgEl("g", {});
     var curveLayer = svgEl("g", {});
+    var exitLayer = svgEl("g", {});
     var cursorLine = svgEl("line", { x1: x0, y1: y0, x2: x0, y2: y0 + h, stroke: "var(--sem-active)", "stroke-width": 1.6, "stroke-dasharray": "3 3" });
     var markerLayer = svgEl("g", {});
     svg.appendChild(gridLayer);
     svg.appendChild(curveLayer);
+    svg.appendChild(exitLayer);
     svg.appendChild(cursorLine);
     svg.appendChild(markerLayer);
 
     function pxX(nVal) {
-      return x0 + Math.round(((Math.max(1, Math.min(maxN, nVal)) - 1) / Math.max(1, maxN - 1)) * w);
-    }
-    function pxY(opsVal) {
-      var clamped = Math.max(0, Math.min(maxOps, opsVal));
-      return y0 + h - Math.round((clamped / maxOps) * h);
+      return x0 + ((Math.max(1, Math.min(maxN, nVal)) - 1) / Math.max(1, maxN - 1)) * w;
     }
 
-    // Axes & 1 ms deadline line
-    gridLayer.appendChild(svgEl("rect", { x: x0, y: y0, width: w, height: h, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1 }));
-    var budY = pxY(budgetOps);
-    gridLayer.appendChild(svgEl("line", { x1: x0, y1: budY, x2: x0 + w, y2: budY, stroke: "var(--sem-error)", "stroke-width": 2, "stroke-dasharray": "6 3" }));
-    gridLayer.appendChild(svgEl("text", { x: x0 + 6, y: budY - 5, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }, "✕ 1 ms deadline (" + budgetOps + " ops)"));
-    gridLayer.appendChild(svgEl("text", { x: x0, y: y0 + h + 14, "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = 1"));
-    gridLayer.appendChild(svgEl("text", { x: x0 + w, y: y0 + h + 14, "text-anchor": "end", "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = " + maxN));
-    gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + 10, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, maxOps + "+"));
-    gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + h, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "0"));
-
-    var curvesDrawn = false;
+    var lastScaleKey = null;
     var markerMap = Object.create(null);
 
     return {
-      update: function (seriesList, curN) {
+      update: function (seriesList, curN, scaleMode) {
         seriesList = seriesList || [];
-        if (!curvesDrawn) {
-          curvesDrawn = true;
+        var mode = scaleMode || "linear";
+        var capOps = mode === "zoom" ? 150 : maxOpsDefault;
+
+        function mapValY(opsVal) {
+          if (mode === "log") {
+            var lv = Math.log10(Math.max(1, opsVal));
+            var maxLog = 12.5;
+            return y0 + h - (Math.min(maxLog, Math.max(0, lv)) / maxLog) * h;
+          }
+          var clamped = Math.max(0, Math.min(capOps, opsVal));
+          return y0 + h - (clamped / capOps) * h;
+        }
+
+        if (lastScaleKey !== mode) {
+          lastScaleKey = mode;
+          gridLayer.innerHTML = "";
+          curveLayer.innerHTML = "";
+          exitLayer.innerHTML = "";
+
+          gridLayer.appendChild(svgEl("rect", { x: x0, y: y0, width: w, height: h, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1 }));
+          if (mode === "zoom") {
+            gridLayer.appendChild(svgEl("text", { x: x0 + 6, y: y0 + 13, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "Zoom 0–150 ops (1 ms = 1000 ops is above top)"));
+            gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + 10, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "150"));
+            gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + h, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "0"));
+          } else {
+            var budY = mapValY(budgetOps);
+            gridLayer.appendChild(svgEl("line", { x1: x0, y1: budY, x2: x0 + w, y2: budY, stroke: "var(--sem-error)", "stroke-width": 2, "stroke-dasharray": "6 3" }));
+            gridLayer.appendChild(svgEl("text", { x: x0 + 6, y: budY - 5, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }, "▲ 1 ms deadline (" + budgetOps + " ops)"));
+            gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + 10, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, mode === "log" ? "10¹²" : capOps));
+            gridLayer.appendChild(svgEl("text", { x: x0 - 6, y: y0 + h, "text-anchor": "end", "font-size": 9, "font-family": "var(--font-mono)", fill: "var(--muted)" }, mode === "log" ? "1" : "0"));
+          }
+          gridLayer.appendChild(svgEl("text", { x: x0, y: y0 + h + 14, "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = 1"));
+          gridLayer.appendChild(svgEl("text", { x: x0 + w, y: y0 + h + 14, "text-anchor": "end", "font-size": 10, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "n = " + maxN));
+
+          var exitIndex = 0;
           seriesList.forEach(function (s) {
             var pts = [];
+            var exitedAt = null;
             for (var n = 1; n <= maxN; n++) {
-              pts.push(pxX(n) + "," + pxY(s.fn(n)));
+              var val = s.fn(n);
+              if (mode !== "log" && val > capOps) {
+                var prevN = n - 1;
+                if (prevN >= 1) {
+                  var prevVal = s.fn(prevN);
+                  var frac = (capOps - prevVal) / Math.max(1e-9, val - prevVal);
+                  frac = Math.max(0, Math.min(1, frac));
+                  var xExit = pxX(prevN + frac);
+                  pts.push(xExit.toFixed(1) + "," + y0);
+                  exitedAt = { x: xExit, n: n, val: val };
+                } else {
+                  exitedAt = { x: pxX(1), n: 1, val: val };
+                }
+                break;
+              }
+              pts.push(pxX(n).toFixed(1) + "," + mapValY(val).toFixed(1));
             }
-            curveLayer.appendChild(svgEl("polyline", {
-              points: pts.join(" "),
-              fill: "none",
-              stroke: s.color || "var(--sem-active)",
-              "stroke-width": 2.2,
-              "stroke-dasharray": s.dash || ""
-            }));
+            if (pts.length >= 2) {
+              curveLayer.appendChild(svgEl("polyline", {
+                points: pts.join(" "),
+                fill: "none",
+                stroke: s.color || "var(--sem-active)",
+                "stroke-width": 2.2,
+                "stroke-dasharray": s.dash || ""
+              }));
+            }
+            if (exitedAt) {
+              var ex = exitedAt.x;
+              exitLayer.appendChild(svgEl("polygon", {
+                points: ex.toFixed(1) + "," + (y0 - 2) + " " + (ex - 4).toFixed(1) + "," + (y0 + 7) + " " + (ex + 4).toFixed(1) + "," + (y0 + 7),
+                fill: s.color || "var(--sem-error)"
+              }));
+              var lblTxt = "↑ " + s.label + " exits >" + capOps;
+              var lx = Math.max(x0 + 48, Math.min(x0 + w - 4, ex + (exitIndex % 2 === 0 ? 6 : -6)));
+              var anchor = ex < x0 + w - 95 ? "start" : "end";
+              exitLayer.appendChild(svgEl("text", {
+                x: (anchor === "start" ? ex + 6 : ex - 6).toFixed(1),
+                y: y0 + 11 + exitIndex * 12,
+                "text-anchor": anchor,
+                "font-size": 9,
+                "font-weight": 700,
+                "font-family": "var(--font-mono)",
+                fill: s.color || "var(--sem-error)"
+              }, lblTxt));
+              exitIndex++;
+            }
           });
         }
 
@@ -841,10 +904,10 @@
         cursorLine.setAttribute("x1", String(cx));
         cursorLine.setAttribute("x2", String(cx));
 
-        // Sort curves by ops ascending so bottom labels stagger upwards cleanly (>= 14px apart)
         var items = seriesList.map(function (s) {
           var ops = s.fn(curN);
-          return { s: s, ops: ops, rawY: pxY(ops) };
+          var clipped = mode !== "log" && ops > capOps;
+          return { s: s, ops: ops, clipped: clipped, rawY: clipped ? y0 : mapValY(ops) };
         });
         items.sort(function (a, b) { return a.ops - b.ops; });
 
@@ -864,8 +927,9 @@
         seriesList.forEach(function (s) {
           var ops = s.fn(curN);
           var over = ops > budgetOps;
+          var clipped = mode !== "log" && ops > capOps;
           var mx = cx;
-          var my = pxY(ops);
+          var my = clipped ? y0 : mapValY(ops);
           var dy = labelYById[s.id] - my;
           var mg = markerMap[s.id];
           if (!mg) {
@@ -876,17 +940,19 @@
             markerLayer.appendChild(mg);
             markerMap[s.id] = mg;
           }
-          mg.style.transform = "translate(" + mx + "px, " + my + "px)";
+          mg.style.transform = "translate(" + mx.toFixed(1) + "px, " + my.toFixed(1) + "px)";
           mg.children[0].setAttribute("fill", over ? "var(--sem-error)" : s.color || "var(--sem-done)");
-          mg.children[1].setAttribute("x", curN > maxN * 0.58 ? "-10" : "10");
+          mg.children[0].style.opacity = clipped ? "0.45" : "1";
+          mg.children[1].setAttribute("x", curN > maxN * 0.52 ? "-10" : "10");
           mg.children[1].setAttribute("y", String(dy + 4));
-          mg.children[1].setAttribute("text-anchor", curN > maxN * 0.58 ? "end" : "start");
+          mg.children[1].setAttribute("text-anchor", curN > maxN * 0.52 ? "end" : "start");
           mg.children[1].setAttribute("fill", over ? "var(--sem-error)" : s.color || "var(--heading)");
-          mg.children[1].textContent = (over ? "✕ " : "✓ ") + s.label + "=" + ops;
+          var fmtOps = ops > 999999 ? ops.toExponential(1) : String(ops);
+          mg.children[1].textContent = (over ? "▲ " : "✓ ") + s.label + "=" + fmtOps + (clipped ? " ↑" : "");
           if (Math.abs(dy) > 4) {
             mg.children[2].setAttribute("x1", "0");
             mg.children[2].setAttribute("y1", "0");
-            mg.children[2].setAttribute("x2", curN > maxN * 0.58 ? "-8" : "8");
+            mg.children[2].setAttribute("x2", curN > maxN * 0.52 ? "-8" : "8");
             mg.children[2].setAttribute("y2", String(dy));
             mg.children[2].setAttribute("stroke", over ? "var(--sem-error)" : s.color || "var(--dim)");
             mg.children[2].style.opacity = "0.75";

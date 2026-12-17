@@ -66,10 +66,10 @@ window.DSA_QUIZ_W2 = [
     answer: 1,
     misconceptions: {
       "0": "120*n is dwarfed by 4*n² as n grows; keep the fastest-growing term.",
-      "2": "Big-O drops constant multipliers (4) and lower-order terms (120*n + 500).",
+      "2": "Big-O keeps the dominant term and drops constant multipliers (4) and lower-order terms (120*n + 500).",
       "3": "There is no 2ⁿ term in 4*n² + 120*n + 500."
     },
-    explain: "Keep dominant term 4*n² and drop constant multiplier 4 -> O(n²)."
+    explain: "Keep dominant term 4*n² (Rule 1) and drop constant multiplier 4 (Rule 2) -> O(n²)."
   },
   {
     id: "w2-q06",
@@ -124,7 +124,7 @@ window.DSA_QUIZ_W2 = [
     type: "numeric",
     prompt: "Under the same 1000 µs (1000 ops) deadline, what is the largest integer n for an O(2ⁿ) routine performing 2ⁿ ops?",
     answer: 9,
-    hint: "Compute powers of 2: 2^9 = 512, 2^10 = 1024.",
+    hint: "Compute powers of 2: 2**9 = 512, 2**10 = 1024.",
     explain: "2⁹ = 512 <= 1000 fits; 2¹⁰ = 1024 misses the 1 ms budget."
   },
   {
@@ -193,7 +193,7 @@ window.DSA_QUIZ_W2 = [
     answer: 1,
     misconceptions: {
       "0": "Multiplying to O(n²) only happens when one loop sits INSIDE the other.",
-      "2": "Big-O Rule 1 drops constant multipliers: O(2n) simplifies to O(n).",
+      "2": "Big-O drops constant multipliers: O(2n) simplifies to O(n).",
       "3": "Two full passes scan 2n items, not log n."
     },
     explain: "Sequential work adds: n + n = 2n, which simplifies by dropping the constant factor 2 -> O(n)."
@@ -239,7 +239,7 @@ window.DSA_QUIZ_W2 = [
       "2": "Exponents are not added across terms joined by +.",
       "3": "The expression clearly depends on n and grows without bound."
     },
-    explain: "Big-O Rule 2 keeps the highest-order term n², and Rule 1 drops 0.001 -> O(n²)."
+    explain: "Keep the highest-order term n², then drop the constant 0.001 -> O(n²)."
   },
   {
     id: "w2-q16",
@@ -247,7 +247,7 @@ window.DSA_QUIZ_W2 = [
     clo: "CLO2",
     difficulty: "Core",
     type: "numeric",
-    prompt: "How many times does ops = ops + 1 run in this independent-loop pair?",
+    prompt: "How many times does ops = ops + 1 run in this rectangular nested loop (3 rows by 5 columns)?",
     code: "ops = 0\nfor i in range(3):\n    for j in range(5):\n        ops = ops + 1\nprint(ops)",
     answer: 15,
     verify: { mode: "stdout" },
@@ -281,21 +281,21 @@ window.DSA_QUIZ_W2 = [
     clo: "CLO2",
     difficulty: "Challenge",
     type: "bug",
-    prompt: "Why does calling count_halvings(0) with `while cur > 1: cur = cur // 2` return 0 instead of an infinite loop, whereas `cur = cur - 0` would hang?",
+    prompt: "Why does bad_halve hang forever when called with n = 4?",
     code: "def bad_halve(n):\n    cur = n\n    while cur >= 0:\n        cur = cur // 2\n    return cur",
     options: [
-      "bad_halve has `while cur >= 0`, and 0 // 2 stays 0 forever (infinite loop!)",
+      "When cur reaches 0, 0 // 2 stays 0 and 0 >= 0 stays True forever (infinite loop)",
       "0 // 2 raises ZeroDivisionError",
-      "Floor division // always increases cur",
+      "Floor division // makes cur grow back to 4",
       "while loops cannot use >= in Python"
     ],
     answer: 0,
     misconceptions: {
       "1": "Dividing 0 BY 2 is valid (0); dividing BY 0 raises ZeroDivisionError.",
-      "2": "// rounds down; for cur = 0, 0 // 2 stays 0 forever.",
+      "2": "4 // 2 -> 2 // 2 -> 1 // 2 -> 0, and then 0 // 2 stays 0 forever.",
       "3": ">= is completely valid in while conditions."
     },
-    explain: "Halving loops must stop at `while cur > 1:` so they exit when cur reaches 1 (or 0)."
+    explain: "Halving loops must stop at `while cur > 1:` (or `> 0`) so they exit before hitting 0."
   },
   {
     id: "w2-q19",
@@ -324,7 +324,7 @@ window.DSA_QUIZ_W2 = [
     clo: "CLO7",
     difficulty: "Stretch",
     type: "mcq",
-    prompt: "Algorithm A takes 100*n ops and Algorithm B takes n² ops. When is Algorithm A actually FASTER in wall-clock time?",
+    prompt: "Algorithm A takes 100*n ops and Algorithm B takes n² ops. When is Algorithm A actually FASTER in step count?",
     options: [
       "Always, for every n >= 1",
       "For n > 100 (at n = 50, B uses 2500 ops while A uses 5000 ops)",
@@ -349,7 +349,7 @@ window.DSA_QUIZ_W2 = [
     code: "import math\nprint(50 // 16, round(math.log2(16)))",
     answer: "3 4",
     verify: { mode: "stdout" },
-    hint: "// keeps only the whole integer quotient; log2(16) = 4 since 2⁴ = 16.",
+    hint: "// keeps only the whole integer quotient; log2(16) = 4 since 2**4 = 16.",
     explain: "50 // 16 = 3 and round(math.log2(16)) = 4."
   },
   {
@@ -371,20 +371,20 @@ window.DSA_QUIZ_W2 = [
     clo: "CLO7",
     difficulty: "Stretch",
     type: "mcq",
-    prompt: "Why do we run timing experiments across n = 500, 1000, 2000 sensors instead of timing just a single n = 100?",
+    prompt: "Why do we time workloads taking tens of milliseconds at n, 2n, and 4n instead of running once at n = 100?",
     options: [
-      "A single runtime cannot show the scaling ratio (2× vs. 4×) when n doubles",
-      "Python refuses to call perf_counter() once",
+      "Tiny runs fall below the coarse ~0.1–1 ms browser clock tick, and one run cannot reveal the 2× vs. 4× scaling ratio",
+      "Python forbids calling perf_counter() once",
       "Bigger n eliminates the need to analyze Big-O",
-      "perf_counter() only works for n >= 500"
+      "perf_counter() cannot measure loops under 1000 iterations"
     ],
     answer: 0,
     misconceptions: {
-      "1": "perf_counter() works at any call count.",
+      "1": "perf_counter() can be called any number of times.",
       "2": "Timing confirms Big-O growth empirically; both theory and measurement reinforce each other.",
-      "3": "perf_counter() returns high-resolution floats for any workload."
+      "3": "perf_counter() works on any loop, but coarse browser timer resolution causes tiny runs to read 0.0 ms."
     },
-    explain: "Comparing elapsed times as n doubles separates O(n) (ratio ~2×) from O(n²) (ratio ~4×)."
+    explain: "Workloads in tens of milliseconds avoid coarse clock quantization, and doubling n shows 2× vs. 4× growth."
   },
   {
     id: "w2-q24",

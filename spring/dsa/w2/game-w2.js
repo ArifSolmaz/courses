@@ -1,9 +1,11 @@
 /* ==========================================================================
-   DSA Week 2 Game — "Will It Finish?" (1 ms Controller Deadline Race)
-   - Mechanic IS complexity growth: inspect real Python routines, predict which
-     ones beat the deadline as n grows, then watch the clock bars race.
-   - Level 1 untimed; Levels 2 & 3 tighten deadlines and introduce constant
-     factors vs. growth rates, log halving, n log n, triangular, and 2**n.
+   DSA Week 2 Game — "Will It Finish?" (Scaling n -> 2n -> 4n Clock Race)
+   - Every routine shows real Python loops (no formula-comment giveaways).
+   - Level 1 mixes patterns: only one fits, ALL fit, and NONE fit.
+   - Animates sensors growing n -> 2n -> 4n so students see which routines
+     cross the deadline redline and drop out first.
+   - First-attempt stars (0–3 ★ per level); wrong calls give hints without
+     revealing the answer for every routine.
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -17,215 +19,224 @@
 
   var LEVELS = {
     1: {
-      title: "Level 1 (Untimed) · Linear vs. Quadratic & Exponential",
-      desc: "Each primitive operation takes 1 µs. The control loop must finish within 1 ms (1000 µs). Check EVERY routine that finishes on time.",
+      title: "Level 1 (Untimed) · Linear, Quadratic, Logarithmic & Exponential Loops",
+      desc: "Each loop step takes 1 µs; deadline is 1 ms (1000 µs). Check EVERY routine that STILL finishes within 1000 µs when sensors grow from n to 4n.",
       deadlineUs: 1000,
       usPerOp: 1,
       rounds: [
         {
-          n: 40,
+          baseN: 10,
           routines: [
             {
-              name: "Routine A · Single scan",
-              code: "ops = 0\nfor i in range(n):\n    ops = ops + 1",
-              opsFn: function (n) { return n; },
-              bigO: "O(n)"
-            },
-            {
-              name: "Routine B · All pairs",
+              name: "Routine A · All-pairs grid",
               code: "ops = 0\nfor i in range(n):\n    for j in range(n):\n        ops = ops + 1",
               opsFn: function (n) { return n * n; },
               bigO: "O(n²)"
+            },
+            {
+              name: "Routine B · Single pass",
+              code: "ops = 0\nfor i in range(n):\n    ops = ops + 1",
+              opsFn: function (n) { return n; },
+              bigO: "O(n)"
             }
-          ]
+          ],
+          hint: "Compare how fast the loops grow when n = 10 scales to 4n = 40: one scales to 40, the other to 40 × 40."
         },
         {
-          n: 12,
+          baseN: 16,
           routines: [
             {
-              name: "Routine A · Halving search",
+              name: "Routine A · Binary halving",
               code: "ops = 0\ncur = n\nwhile cur > 1:\n    cur = cur // 2\n    ops = ops + 1",
               opsFn: function (n) { return Math.floor(Math.log2(n)); },
               bigO: "O(log n)"
             },
             {
-              name: "Routine B · Exponential check",
-              code: "# Checks 2 ** n states\nops = 2 ** n",
-              opsFn: function (n) { return Math.pow(2, n); },
-              bigO: "O(2ⁿ)"
+              name: "Routine B · Strided scan",
+              code: "ops = 0\nfor i in range(n):\n    ops = ops + 5",
+              opsFn: function (n) { return 5 * n; },
+              bigO: "O(n)"
             }
-          ]
+          ],
+          hint: "Check both counts at 4n = 64: neither routine hits 1000 µs!"
         },
         {
-          n: 50,
+          baseN: 12,
           routines: [
             {
-              name: "Routine A · Linear filter (10 ops/sensor)",
-              code: "ops = 0\nfor i in range(n):\n    ops = ops + 10",
-              opsFn: function (n) { return 10 * n; },
-              bigO: "O(n)"
-            },
-            {
-              name: "Routine B · Neighbor grid",
+              name: "Routine A · Full n × n check",
               code: "ops = 0\nfor i in range(n):\n    for j in range(n):\n        ops = ops + 1",
               opsFn: function (n) { return n * n; },
               bigO: "O(n²)"
+            },
+            {
+              name: "Routine B · Subset doubler",
+              code: "states = 1\nfor i in range(n):\n    states = states * 2",
+              opsFn: function (n) { return Math.pow(2, n); },
+              bigO: "O(2ⁿ)"
             }
-          ]
+          ],
+          hint: "At 4n = 48, check whether EITHER quadratic 48² or exponential 2⁴⁸ stays <= 1000."
         }
       ]
     },
     2: {
-      title: "Level 2 · Constant Factors vs. Growth Rate",
-      desc: "Watch closely: large constants can lose at tiny n, or win easily once n grows. Check EVERY routine finishing <= 1000 µs.",
+      title: "Level 2 · Constants vs. Growth Order",
+      desc: "Watch carefully: high constants can finish on time or get overtaken by n² as n -> 2n -> 4n. Select every routine finishing <= 1000 µs at 4n.",
       deadlineUs: 1000,
       usPerOp: 1,
       rounds: [
         {
-          n: 16,
+          baseN: 8,
           routines: [
             {
-              name: "Routine A · Heavy linear (30*n)",
-              code: "# 30 calibration steps per sensor\nops = 30 * n",
-              opsFn: function (n) { return 30 * n; },
+              name: "Routine A · Heavy linear (25 steps/item)",
+              code: "ops = 0\nfor i in range(n):\n    for k in range(25):\n        ops = ops + 1",
+              opsFn: function (n) { return 25 * n; },
               bigO: "O(n)"
             },
             {
-              name: "Routine B · Lightweight pairs (n²)",
-              code: "# n * n ops\nops = n * n",
+              name: "Routine B · Light square",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(n):\n        ops = ops + 1",
               opsFn: function (n) { return n * n; },
               bigO: "O(n²)"
             },
             {
-              name: "Routine C · Subset search (2ⁿ)",
-              code: "ops = 2 ** n",
-              opsFn: function (n) { return Math.pow(2, n); },
-              bigO: "O(2ⁿ)"
+              name: "Routine C · 3 × triangular pairs",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        ops = ops + 3",
+              opsFn: function (n) { return 3 * (n * (n - 1)) / 2; },
+              bigO: "O(n²)"
             }
-          ]
+          ],
+          hint: "Evaluate each loop count at 4n = 32: 25 × 32 vs. 32² vs. 3 × (32 × 31 // 2)."
         },
         {
-          n: 60,
+          baseN: 15,
           routines: [
             {
-              name: "Routine A · Heavy linear (15*n)",
-              code: "ops = 15 * n",
-              opsFn: function (n) { return 15 * n; },
+              name: "Routine A · Linear + fixed setup",
+              code: "ops = 100\nfor i in range(n):\n    ops = ops + 12",
+              opsFn: function (n) { return 100 + 12 * n; },
               bigO: "O(n)"
             },
             {
-              name: "Routine B · Triangular pairs i < j",
-              code: "# n*(n-1)//2 = 1770 ops\nfor i in range(n):\n    for j in range(i + 1, n): ...",
+              name: "Routine B · Triangular pairs (i < j)",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        ops = ops + 1",
               opsFn: function (n) { return (n * (n - 1)) / 2; },
               bigO: "O(n²)"
             },
             {
-              name: "Routine C · n * log2(n) pass",
-              code: "# n * floor(log2(n))",
+              name: "Routine C · Outer n + inner halving",
+              code: "ops = 0\nfor i in range(n):\n    cur = n\n    while cur > 1:\n        cur = cur // 2\n        ops = ops + 1",
               opsFn: function (n) { return n * Math.floor(Math.log2(n)); },
               bigO: "O(n log n)"
             }
-          ]
+          ],
+          hint: "At 4n = 60: 100 + 12*60 = 820, n*(n-1)//2 = 1770, and 60 * 5 = 300."
         },
         {
-          n: 20,
+          baseN: 5,
           routines: [
             {
-              name: "Routine A · Constant init + log2",
-              code: "ops = 250 + int(math.log2(n))",
-              opsFn: function (n) { return 250 + Math.floor(Math.log2(n)); },
+              name: "Routine A · Setup + halving",
+              code: "ops = 300\ncur = n\nwhile cur > 1:\n    cur = cur // 2\n    ops = ops + 1",
+              opsFn: function (n) { return 300 + Math.floor(Math.log2(n)); },
               bigO: "O(log n)"
             },
             {
-              name: "Routine B · Triangular i < j",
-              code: "# n*(n-1)//2",
+              name: "Routine B · Triangular pairs",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        ops = ops + 1",
               opsFn: function (n) { return (n * (n - 1)) / 2; },
               bigO: "O(n²)"
             },
             {
-              name: "Routine C · 3 * n² pass",
-              code: "ops = 3 * n * n",
-              opsFn: function (n) { return 3 * n * n; },
-              bigO: "O(n²)"
+              name: "Routine C · Power-of-two doubler",
+              code: "ops = 1\nfor i in range(n):\n    ops = ops * 2",
+              opsFn: function (n) { return Math.pow(2, n); },
+              bigO: "O(2ⁿ)"
             }
-          ]
+          ],
+          hint: "Trace all three at 4n = 20: 2²⁰ already exceeds 1,000,000, whereas 20 × 19 // 2 = 190."
         }
       ]
     },
     3: {
-      title: "Level 3 · High-Frequency 500 µs Tight Controller Budget",
-      desc: "Half-millisecond (500 µs) deadline at 1 µs/op. Predict precisely before hitting Run Deadline Race!",
+      title: "Level 3 · High-Frequency 500 µs Controller Budget",
+      desc: "Tight half-millisecond (500 µs) deadline at 1 µs/op. Predict which routines survive when sensors quadruple to 4n.",
       deadlineUs: 500,
       usPerOp: 1,
       rounds: [
         {
-          n: 30,
+          baseN: 8,
           routines: [
             {
-              name: "Routine A · Binary halving + 20",
-              code: "ops = 20 + int(math.log2(n))",
-              opsFn: function (n) { return 20 + Math.floor(Math.log2(n)); },
+              name: "Routine A · Halving + constant overhead",
+              code: "ops = 40\ncur = n\nwhile cur > 1:\n    cur = cur // 2\n    ops = ops + 1",
+              opsFn: function (n) { return 40 + Math.floor(Math.log2(n)); },
               bigO: "O(log n)"
             },
             {
-              name: "Routine B · Triangular i < j",
-              code: "# n*(n-1)//2",
+              name: "Routine B · Triangular pairs",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        ops = ops + 1",
               opsFn: function (n) { return (n * (n - 1)) / 2; },
               bigO: "O(n²)"
             },
             {
-              name: "Routine C · 20 * n linear",
-              code: "ops = 20 * n",
-              opsFn: function (n) { return 20 * n; },
+              name: "Routine C · Heavy 18-step scan",
+              code: "ops = 0\nfor i in range(n):\n    for k in range(18):\n        ops = ops + 1",
+              opsFn: function (n) { return 18 * n; },
               bigO: "O(n)"
             }
-          ]
+          ],
+          hint: "At 4n = 32: compare 45 vs. 32*31//2 = 496 vs. 18*32 = 576 against 500 µs."
         },
         {
-          n: 100,
+          baseN: 25,
           routines: [
             {
-              name: "Routine A · Constant lookup + 50",
-              code: "ops = 50",
+              name: "Routine A · Fixed-size telemetry packet",
+              code: "ops = 0\nfor k in range(50):\n    ops = ops + 1",
               opsFn: function () { return 50; },
               bigO: "O(1)"
             },
             {
-              name: "Routine B · n * floor(log2(n))",
-              code: "ops = n * int(math.log2(n))",
+              name: "Routine B · Outer n × inner halving",
+              code: "ops = 0\nfor i in range(n):\n    cur = n\n    while cur > 1:\n        cur = cur // 2\n        ops = ops + 1",
               opsFn: function (n) { return n * Math.floor(Math.log2(n)); },
               bigO: "O(n log n)"
             },
             {
-              name: "Routine C · Linear 4*n",
-              code: "ops = 4 * n",
+              name: "Routine C · 4-op linear filter",
+              code: "ops = 0\nfor i in range(n):\n    ops = ops + 4",
               opsFn: function (n) { return 4 * n; },
               bigO: "O(n)"
             }
-          ]
+          ],
+          hint: "Check 4n = 100 against the 500 µs ceiling: 100 * floor(log2(100)) = 600!"
         },
         {
-          n: 10,
+          baseN: 3,
           routines: [
             {
-              name: "Routine A · n * log2(n)",
-              code: "ops = n * round(math.log2(n))",
-              opsFn: function (n) { return n * Math.round(Math.log2(n)); },
+              name: "Routine A · Outer n × inner halving",
+              code: "ops = 0\nfor i in range(n):\n    cur = n\n    while cur > 1:\n        cur = cur // 2\n        ops = ops + 1",
+              opsFn: function (n) { return n * Math.floor(Math.log2(n)); },
               bigO: "O(n log n)"
             },
             {
-              name: "Routine B · Full n² grid",
-              code: "ops = n * n",
+              name: "Routine B · Square grid",
+              code: "ops = 0\nfor i in range(n):\n    for j in range(n):\n        ops = ops + 1",
               opsFn: function (n) { return n * n; },
               bigO: "O(n²)"
             },
             {
-              name: "Routine C · Exponential 2ⁿ",
-              code: "ops = 2 ** n",
+              name: "Routine C · Exponential doubler",
+              code: "ops = 1\nfor i in range(n):\n    ops = ops * 2",
               opsFn: function (n) { return Math.pow(2, n); },
               bigO: "O(2ⁿ)"
             }
-          ]
+          ],
+          hint: "At 4n = 12: compare 12*3 = 36, 12² = 144, and 2¹² = 4096."
         }
       ]
     }
@@ -239,22 +250,50 @@
     global.DSAGame.mount(host, {
       week: 2,
       id: "w2-deadline",
-      title: 'Game · "Will It Finish?" (1 ms Controller Race)',
+      title: 'Game · "Will It Finish?" (Scaling n → 2n → 4n)',
       levels: [1, 2, 3],
       renderLevel: function (stage, levelNum, onWin) {
         var cfg = LEVELS[levelNum];
         var roundIdx = 0;
+        var stars = 3;
+        var roundFailedFirst = [false, false, false];
+        var timerId = null;
+
+        function clearTimer() {
+          if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+        }
 
         function drawRound() {
+          clearTimer();
           stage.innerHTML = "";
           var rd = cfg.rounds[roundIdx];
           var deadline = cfg.deadlineUs;
+          var targetN = rd.baseN * 4;
 
-          var hdr = el("p", "", cfg.title + " — Round " + (roundIdx + 1) + " of " + cfg.rounds.length + " · Sensors n = " + rd.n + " · Deadline = " + deadline + " µs (" + cfg.usPerOp + " µs/op)");
-          hdr.className = "game-round-meta";
+          var topRow = el("div", "viz-head");
+          var hdr = el(
+            "p",
+            "game-round-meta",
+            cfg.title + " — Round " + (roundIdx + 1) + "/3 · Base n = " + rd.baseN + " (grows to 4n = " + targetN + ") · Deadline = " + deadline + " µs"
+          );
           hdr.style.fontWeight = "700";
-          stage.appendChild(hdr);
+          hdr.style.margin = "0";
+          var starText = "";
+          for (var si = 0; si < 3; si++) starText += si < stars ? "★" : "☆";
+          var starBadge = el("span", "chip chip-accent", "First-try stars: " + starText + " (" + stars + "/3)");
+          topRow.append(hdr, starBadge);
+          stage.appendChild(topRow);
           stage.appendChild(el("p", "", cfg.desc));
+
+          var fastRow = el("label", "");
+          fastRow.style.cssText = "display:inline-flex;align-items:center;gap:0.4rem;font-family:var(--font-mono);font-size:0.8rem;margin-bottom:0.45rem;";
+          var fastCb = el("input", "");
+          fastCb.type = "checkbox";
+          fastRow.append(fastCb, el("span", "", "Fast clock playback"));
+          stage.appendChild(fastRow);
 
           var listWrap = el("div", "q-opts");
           var checkboxes = [];
@@ -278,19 +317,17 @@
             pre.appendChild(el("code", "game-routine-code", rt.code));
             card.appendChild(pre);
 
-            // Animated clock bar against deadline redline
             var barWrap = el("div", "");
             barWrap.style.cssText = "position:relative;height:22px;background:var(--surface);border:1px solid var(--border-strong);border-radius:4px;overflow:hidden;";
-            var deadlinePct = 80; // 80% of bar width represents deadline
             var redline = el("div", "");
-            redline.style.cssText = "position:absolute;top:0;bottom:0;left:" + deadlinePct + "%;width:2px;background:var(--sem-error);z-index:2;";
+            redline.style.cssText = "position:absolute;top:0;bottom:0;left:80%;width:2px;background:var(--sem-error);z-index:2;";
             var fill = el("div", "");
             fill.style.cssText = "height:100%;width:0%;background:var(--sem-active);transition:width var(--viz-dur) ease, background-color var(--viz-dur) ease;";
             barWrap.append(fill, redline);
 
             var statRow = el("div", "");
             statRow.style.cssText = "display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.78rem;margin-top:0.25rem;";
-            var statusSpan = el("span", "", "Not run yet (deadline at redline = " + deadline + " µs)");
+            var statusSpan = el("span", "", "Not run yet (check if this finishes <= " + deadline + " µs at 4n = " + targetN + ")");
             statRow.appendChild(statusSpan);
 
             card.append(barWrap, statRow);
@@ -303,7 +340,7 @@
           stage.appendChild(listWrap);
 
           var btnRow = el("div", "btn-row");
-          var bRun = el("button", "btn", "▶ Run Deadline Race");
+          var bRun = el("button", "btn", "▶ Run Scaling Race (n → 2n → 4n)");
           var bNext = el("button", "btn btn-secondary", "Next Round →");
           bNext.hidden = true;
           bRun.type = "button";
@@ -316,47 +353,77 @@
           stage.appendChild(fb);
 
           bRun.addEventListener("click", function () {
-            var allRight = true;
-            var wrongReasons = [];
+            clearTimer();
+            bRun.disabled = true;
+            var stages = [rd.baseN, rd.baseN * 2, rd.baseN * 4];
+            var stepDelay = fastCb.checked ? 20 : 420;
+            var sIdx = 0;
 
-            rd.routines.forEach(function (rt, i) {
-              var ops = rt.opsFn(rd.n);
-              var us = ops * cfg.usPerOp;
-              var fits = us <= deadline;
-              var picked = checkboxes[i].checked;
-              var pct = Math.min(100, Math.round((us / deadline) * 80));
-              bars[i].style.width = Math.max(4, pct) + "%";
-              bars[i].style.background = fits ? "var(--sem-done)" : "var(--sem-error)";
-              badges[i].textContent = (fits ? "✓ " : "✕ ") + rt.name + ": " + ops + " ops = " + us + " µs (" + (fits ? "ON TIME" : "OVERRUN > " + deadline + " µs") + ")";
-              badges[i].style.color = fits ? "var(--sem-done)" : "var(--sem-error)";
+            function showScaleStep() {
+              var curN = stages[sIdx];
+              var isFinal = sIdx === stages.length - 1;
+              rd.routines.forEach(function (rt, i) {
+                var ops = rt.opsFn(curN);
+                var us = ops * cfg.usPerOp;
+                var fits = us <= deadline;
+                var pct = Math.min(100, Math.round((us / deadline) * 80));
+                bars[i].style.width = Math.max(4, pct) + "%";
+                bars[i].style.background = fits ? "var(--sem-done)" : "var(--sem-error)";
+                badges[i].textContent =
+                  (isFinal && !fits ? "▲ DROPPED OUT at n=" + curN : (fits ? "✓ n=" + curN : "▲ OVER at n=" + curN)) +
+                  ": " + ops + " ops (" + us + " µs)";
+                badges[i].style.color = fits ? "var(--sem-done)" : "var(--sem-error)";
+              });
 
-              if (picked !== fits) {
-                allRight = false;
-                if (picked && !fits) {
-                  wrongReasons.push(rt.name + " takes " + us + " µs (> " + deadline + " µs), so it misses the deadline.");
-                } else {
-                  wrongReasons.push(rt.name + " only takes " + us + " µs (<= " + deadline + " µs), so it finishes on time.");
+              if (!isFinal) {
+                sIdx++;
+                timerId = setTimeout(showScaleStep, stepDelay);
+                return;
+              }
+
+              var allRight = true;
+              var wrongCount = 0;
+              rd.routines.forEach(function (rt, i) {
+                var fitsFinal = rt.opsFn(targetN) * cfg.usPerOp <= deadline;
+                if (checkboxes[i].checked !== fitsFinal) {
+                  allRight = false;
+                  wrongCount++;
                 }
-              }
-            });
+              });
 
-            fb.hidden = false;
-            if (allRight) {
-              if (roundIdx === cfg.rounds.length - 1) {
-                fb.className = "q-fb ok";
-                fb.textContent = "✓ Level " + levelNum + " cleared! Every complexity prediction matched the clock.";
-                bRun.disabled = true;
-                onWin(cfg.rounds.length);
+              fb.hidden = false;
+              if (allRight) {
+                if (roundIdx === cfg.rounds.length - 1) {
+                  fb.className = "q-fb ok";
+                  fb.textContent = "✓ Level " + levelNum + " cleared with " + stars + "/3 first-try stars!";
+                  onWin(stars);
+                } else {
+                  fb.className = "q-fb ok";
+                  fb.textContent = "✓ Spot on! Your prediction held all the way to 4n = " + targetN + ".";
+                  bNext.hidden = false;
+                }
               } else {
-                fb.className = "q-fb ok";
-                fb.textContent = "✓ Correct bet! Every timing check matched your prediction.";
-                bRun.disabled = true;
-                bNext.hidden = false;
+                if (!roundFailedFirst[roundIdx]) {
+                  roundFailedFirst[roundIdx] = true;
+                  stars = Math.max(0, stars - 1);
+                  var st2 = "";
+                  for (var sj = 0; sj < 3; sj++) st2 += sj < stars ? "★" : "☆";
+                  starBadge.textContent = "First-try stars: " + st2 + " (" + stars + "/3)";
+                }
+                fb.className = "q-fb bad";
+                // Reset checkboxes visually back cleanly only after giving conceptual hint (no routine answer spoilers!)
+                bars.forEach(function (b) { b.style.width = "0%"; });
+                badges.forEach(function (bg) {
+                  bg.textContent = "Try again: compute ops at 4n = " + targetN + " before running.";
+                  bg.style.color = "var(--muted)";
+                });
+                fb.textContent =
+                  "✕ " + wrongCount + " routine selection(s) missed the 4n = " + targetN + " outcome (first-try star lost). Hint: " + rd.hint;
+                bRun.disabled = false;
               }
-            } else {
-              fb.className = "q-fb bad";
-              fb.textContent = "✕ Missed deadline call: " + wrongReasons.join(" ") + " Adjust your checkboxes and run again.";
             }
+
+            showScaleStep();
           });
 
           bNext.addEventListener("click", function () {

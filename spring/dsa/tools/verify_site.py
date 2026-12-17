@@ -55,11 +55,17 @@ def check_ast_for_week(code, week, label):
 
     tree = ast.parse(code, filename=label)
 
-    # Collect user-defined function/class/module names & known string vars
+    # Collect user-defined function/class/module names, user methods & known string vars
     user_defs = set()
+    user_methods = set()
     str_vars = set()
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+        if isinstance(node, ast.ClassDef):
+            user_defs.add(node.name)
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef):
+                    user_methods.add(item.name)
+        elif isinstance(node, ast.FunctionDef):
             user_defs.add(node.name)
         elif isinstance(node, ast.Assign):
             if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
@@ -101,7 +107,7 @@ def check_ast_for_week(code, week, label):
                     raise AssertionError(f"{label}: function/builtin {fn!r} not allowed in Week {week}")
             elif isinstance(node.func, ast.Attribute):
                 m = node.func.attr
-                if m not in allowed_methods:
+                if m not in allowed_methods and m not in user_methods:
                     raise AssertionError(f"{label}: method .{m}() not allowed in Week {week}")
 
         if isinstance(node, ast.For) and not rules["allow_str_loop"]:
@@ -149,6 +155,9 @@ def main():
         if p.suffix in (".html", ".css", ".js") and p.name != "chrome_cdp.mjs":
             cleaned = txt.replace("http://www.w3.org/2000/svg", "")
             assert not url_pat.search(cleaned), f"External URL found in {rel}"
+        if p.suffix in (".html", ".js", ".py") and p != Path(__file__).resolve() and not p.name.endswith("python-runtime.js"):
+            caret_hits = re.findall(r"\b(?:n\^2|2\^n|n\^3|n\^[a-z0-9]+)\b", txt)
+            assert not caret_hits, f"Caret power notation {caret_hits} found in {rel} — use n²/2ⁿ in text or ** in Python"
 
     print("PASS: zero private markers, zero external URLs, zero hardcoded private paths.")
 
