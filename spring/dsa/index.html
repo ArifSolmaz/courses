@@ -100,14 +100,23 @@
           cfg.exams.forEach(function (ex) {
             if (ex.afterWeek === w.num) {
               var exCard = document.createElement("article");
-              exCard.className = "card upcoming";
+              var exReady = ex.status === "ready";
+              exCard.className = "card" + (exReady ? "" : " upcoming");
               exCard.style.borderLeft = "4px solid var(--accent)";
+              var exBtns = exReady && ex.id === "midterm"
+                ? '<div class="btn-row">' +
+                  '<a class="btn" href="' + ex.prepHref + '">Review Pack &amp; Quiz</a>' +
+                  '<a class="btn btn-secondary" href="midterm-prep/practice-exam.html">Practice Exam</a>' +
+                  '<a class="btn btn-ghost" href="midterm-prep/practice-solutions.html">Solutions</a>' +
+                  "</div>"
+                : "";
               exCard.innerHTML =
                 '<div class="viz-head"><span class="eyebrow" style="margin:0">Exam · Weeks ' + ex.coversStart + "–" + ex.coversEnd + "</span>" +
                 '<span class="chip">' + ex.duration + "</span></div>" +
                 '<h3 style="margin-top:0.35rem">' + ex.label + "</h3>" +
                 "<p>" + ex.note + "</p>" +
-                '<p class="chip" style="display:inline-block">' + ex.format + "</p>";
+                '<p class="chip" style="display:inline-block">' + ex.format + "</p>" +
+                exBtns;
               grid.appendChild(exCard);
             }
           });

@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–6 Complete; building the Midterm Pack (Weeks 1–6 review pack, practice exam, parallel Midterm A & B).
+- **Phase 2 Complete (Weeks 2–6 + Midterm Pack)** — Ready for instructor Phase 2 review (stop before starting Phase 3: Weeks 7–11 + Final Pack).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -60,8 +60,13 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w6/worksheet.html`, `w6/cheatsheet.html`, `w6/assignment.html`, `w6/starter/{w6_starter.py, test_w6.py, data/waypoints_w6.txt}`.
   - Private `w6/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `28`-shot `walkthrough.html`).
 
+- **Midterm Pack Complete (`spring/dsa/midterm-prep/` & private `midterm/`)**:
+  - Public `midterm-prep/`: `index.html` (Weeks 1–6 visual summary, structure selection guide, and 12-question mixed review set in `data/review_quiz.js` covering all 6 question formats), `practice-exam.html` (90 min, 100 pts, A4 printable, 60% tracing/reading + 20% MCQ + 20% short code completion `<= 10 lines`), `practice-solutions.html` (worked solutions with symbolic formulas, substitutions, and pointer chains).
+  - Private `midterm/`: parallel closed-book Midterm Version A & B exams (`midterm_A.html`, `midterm_B.html`), full worked keys with partial-credit rubrics and Question-to-Week/CLO mappings (`midterm_A_key.html`, `midterm_B_key.html`), `verify_midterm.py`, and 8-shot `walkthrough.html` (1280×800 desktop & 360×780 phone).
+  - Extended `verify_browsers.mjs` to test `midterm-prep/{index,practice-exam,practice-solutions}.html` and `#midterm-review-host` across Chromium and WebKit (`file://` and `http://`).
+
 ## In Progress
-- Building the **Midterm Pack (Weeks 1–6)**: public `midterm-prep/` + private `midterm/` (Midterm A & B + keys + `verify_midterm.py`).
+- None (awaiting Phase 2 instructor review before starting Phase 3).
 
 ## Next
-- Complete the Midterm pack, run the full post-edit verification suite across W1–W6 and Midterm, update `PROGRESS.md`, commit & push `origin spring-dsa`, and stop for Phase 2 review.
+- After Phase 2 approval: begin Phase 3 (Weeks 7–11 one at a time, then Final Exam pack).

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Midterm Review Pack (Weeks 1–6) — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="data/review_quiz.js"></script>
+</head>
+<body data-root="../" data-page="home">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Midterm Review Pack · Weeks 1–6 · Closed Book · 90 Minutes</p>
+      <h1>Midterm Preparation (Weeks 1–6)</h1>
+      <p class="lede">Review the visual models from Weeks 1 through 6, test yourself with a 12-question mixed diagnostic set, then sit the full 100-point Practice Midterm under closed-book timing (90 minutes) before checking the worked solutions.</p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="../index.html">← Course Home</a>
+        <a class="btn" href="practice-exam.html">Open Practice Midterm (A4)</a>
+        <a class="btn btn-secondary" href="practice-solutions.html">Open Worked Solutions</a>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-vis">
+      <h2 id="h-vis" style="margin-top:0;border:none;padding:0">Visual Summary Across Weeks 1–6</h2>
+      <div class="grid-2" style="margin-top:0.75rem">
+        <article class="card" style="background:var(--bg-soft)">
+          <h3 style="margin-top:0">W1–W2 · Objects &amp; Counting</h3>
+          <ul>
+            <li><strong>References &amp; Aliasing:</strong> <code>b = a</code> shares the list; <code>a.copy()</code> clones values. Functions without <code>return</code> yield <code>None</code>.</li>
+            <li><strong>Big-O Rules:</strong> Keep dominant term, drop constant factors: <code>1 &lt; log n &lt; n &lt; n log n &lt; n² &lt; 2ⁿ</code>.</li>
+          </ul>
+        </article>
+        <article class="card" style="background:var(--bg-soft)">
+          <h3 style="margin-top:0">W3–W4 · Arrays, Search &amp; Sorts</h3>
+          <ul>
+            <li><strong>Arrays:</strong> <code>a[i]</code> is O(1); <code>insert/pop(0)</code> shift O(n); binary search halves sorted lists (<code>while low &lt;= high</code>) in O(log n).</li>
+            <li><strong>Sorts:</strong> Selection (&lt;= <code>n - 1</code> swaps, unstable, always O(n²)); Insertion (stable, O(n) nearly sorted); Bubble (stable, early-exit O(n)).</li>
+          </ul>
+        </article>
+        <article class="card" style="background:var(--bg-soft)">
+          <h3 style="margin-top:0">W5 · Stacks, <code>deque</code> &amp; Ring Buffers</h3>
+          <ul>
+            <li><strong>Stack (LIFO):</strong> O(1) push/pop/peek; brackets &amp; RPN. Raise <code>IndexError</code> on empty pop.</li>
+            <li><strong>Queue &amp; Ring:</strong> <code>deque.popleft()</code> O(1); fixed-cap ring uses <code>(idx + 1) % cap</code> (overwrite for filters, refuse for CNC commands).</li>
+          </ul>
+        </article>
+        <article class="card" style="background:var(--bg-soft)">
+          <h3 style="margin-top:0">W6 · Singly &amp; Doubly Linked Lists</h3>
+          <ul>
+            <li><strong>Rewiring:</strong> Connect <code>new_node.next</code> BEFORE overwriting <code>cur.next</code> or tail is lost!</li>
+            <li><strong>Trade-offs:</strong> O(1) front/known-node splice vs O(n) index lookup; doubly linked adds <code>.prev</code> so tail delete becomes O(1).</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:1rem" aria-labelledby="h-select">
+      <h2 id="h-select" style="margin-top:0;border:none;padding:0">Choosing the Right Structure (Weeks 1–6 Quick Guide)</h2>
+      <div class="table-wrap" style="margin-top:0.6rem">
+        <table>
+          <thead><tr><th>Workload / Hardware Constraint</th><th>Best Weeks 1–6 Choice</th><th>Key Complexity</th></tr></thead>
+          <tbody>
+            <tr><td>Frequent <code>a[k]</code> lookup or binary search on static table</td><td>Contiguous Python <code>list</code></td><td>O(1) read / O(log n) search</td></tr>
+            <tr><td>Fixed-RAM sliding sensor average or bounded command queue</td><td>Circular Ring Buffer (<code>[0] * cap</code>, <code>%</code>)</td><td>O(1) enqueue &amp; dequeue</td></tr>
+            <tr><td>Unbounded FIFO job queue</td><td><code>collections.deque</code> (or head+tail linked)</td><td>O(1) append &amp; popleft</td></tr>
+            <tr><td>LIFO nesting, undo, or postfix evaluator</td><td><code>Stack</code> (list tail / linked head)</td><td>O(1) push/pop/peek</td></tr>
+            <tr><td>Nearly sorted stream or median filter window</td><td>Insertion Sort on window copy</td><td>O(n) nearly sorted; stable</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-rev-quiz" style="margin-top:1rem" aria-labelledby="h-rev">
+      <h2 id="h-rev">Mixed Review Practice Set (12 Questions · Weeks 1–6)</h2>
+      <p>Check each question immediately to diagnose lingering misconceptions before sitting the 90-minute Practice Midterm.</p>
+      <div id="midterm-review-host"></div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_MIDTERM_REVIEW) {
+        window.DSAQuiz.mount(document.getElementById("midterm-review-host"), {
+          week: 6,
+          bank: window.DSA_MIDTERM_REVIEW,
+          count: 12,
+          title: "Midterm Mixed Review (All 12 Questions)",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+    });
+  </script>
+</body>
+</html>

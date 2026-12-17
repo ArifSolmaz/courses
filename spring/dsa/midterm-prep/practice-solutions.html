@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Practice Midterm Worked Solutions — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+</head>
+<body data-root="../" data-page="home">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero" style="padding:1.1rem 1.25rem">
+      <div class="viz-head">
+        <div>
+          <p class="eyebrow" style="margin:0">DSA · Practice Midterm Worked Solutions</p>
+          <h1 style="margin:0.2rem 0 0">Practice Midterm — Complete Solutions &amp; Diagrams</h1>
+        </div>
+        <div class="btn-row no-print" style="margin:0">
+          <a class="btn btn-secondary" href="practice-exam.html">← Practice Exam</a>
+          <a class="btn btn-secondary" href="index.html">Review Pack</a>
+          <button class="btn" type="button" data-print-page>Print Solutions (A4)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:0.9rem">
+      <h2 style="margin-top:0">Part I · Multiple Choice (20 Points)</h2>
+      <ul>
+        <li><strong>Q1: B (<code>[99, 20, 30]</code>)</strong> — <code>adjust(readings)</code> aliases <code>readings</code> and mutates slot 0 to <code>99</code>; <code>clone_adj</code> modifies only a <code>.copy()</code>.</li>
+        <li><strong>Q2: C (O(n log n))</strong> — Sum <code>c₁n + c₂n log n + c₃n</code> has dominant term <code>n log n</code>.</li>
+        <li><strong>Q3: C (Selection Sort)</strong> — Makes at most 1 swap per outer pass (<code>&lt;= n - 1</code> swaps total).</li>
+        <li><strong>Q4: B (Return <code>False</code> when full)</strong> — Cutting motion commands cannot be overwritten silently without damaging hardware.</li>
+        <li><strong>Q5: B</strong> — Unlinking the tail requires setting the predecessor's <code>.next = None</code>; without <code>.prev</code>, reaching it takes an O(n) scan from <code>head</code>.</li>
+      </ul>
+    </section>
+
+    <section class="card" style="margin-top:0.9rem">
+      <h2 style="margin-top:0">Part II · Hand Tracing (34 Points)</h2>
+      <p><strong>Q6 (12 pts):</strong> Start <code>[29, 14, 38, 17, 22]</code></p>
+      <ul>
+        <li><code>i = 1 (key = 14)</code>: 1 shift (<code>29</code>) -&gt; <code>[14, 29, 38, 17, 22]</code></li>
+        <li><code>i = 2 (key = 38)</code>: 0 shifts -&gt; <code>[14, 29, 38, 17, 22]</code></li>
+        <li><code>i = 3 (key = 17)</code>: 2 shifts (<code>38</code>, <code>29</code>) -&gt; <code>[14, 17, 29, 38, 22]</code></li>
+        <li><code>i = 4 (key = 22)</code>: 2 shifts (<code>38</code>, <code>29</code>) -&gt; <code>[14, 17, 22, 29, 38]</code></li>
+      </ul>
+
+      <p><strong>Q7 (10 pts):</strong></p>
+      <ul>
+        <li>Step 1 (<code>enqueue 12, 16, 20</code>): <code>buf = [12, 16, 20, 0]</code>, <code>head = 0, tail = 3, count = 3</code></li>
+        <li>Step 2 (<code>dequeue()</code> returns <code>12</code>): <code>buf = [12, 16, 20, 0]</code>, <code>head = 1, tail = 3, count = 2</code> (active: <code>16, 20</code>)</li>
+        <li>Step 3 (<code>enqueue 24, 28</code>): 24 goes to <code>[3]</code>, 28 wraps to <code>[0]</code> -> <code>buf = [28, 16, 20, 24]</code>, <code>head = 1, tail = 1, count = 4</code></li>
+        <li>Step 4 (<code>enqueue 32</code>, overwrite!): overwrites oldest slot <code>head = 1</code> (16), wraps both pointers -> <code>buf = [28, 32, 20, 24]</code>, <code>head = 2, tail = 2, count = 4</code></li>
+        <li><strong>Moving average:</strong> Formula: <code>mean = (sum of buf[(head + step) % cap] for step = 0..count-1) / count</code>, where <code>buf</code> is the backing list, <code>head</code> is the oldest active index, <code>cap</code> is buffer capacity (<code>4</code>), and <code>count</code> is the active item count (<code>4</code>). Substituting active items (<code>20, 24, 28, 32</code>): <code>(20 + 24 + 28 + 32) / 4 = 104 / 4 = <strong>26.0</strong></code>.</li>
+      </ul>
+
+      <p><strong>Q8 (12 pts):</strong></p>
+      <ol>
+        <li><code>head -&gt; [50] -&gt; [100] -&gt; [200] -&gt; [300] -&gt; None</code></li>
+        <li><code>head -&gt; [50] -&gt; [100] -&gt; [200] -&gt; [250] -&gt; [300] -&gt; None</code></li>
+        <li>Deleting 50, then 100 leaves <code>head -&gt; [200] -&gt; [250] -&gt; [300] -&gt; None</code></li>
+        <li>Node <code>300</code> becomes <strong>orphaned / lost forever</strong> (no reference reaches it), and <code>250.next</code> points to <strong>itself (<code>250 -&gt; 250</code> infinite self-loop)</strong> because <code>cur.next</code> was already overwritten to <code>new_node</code> before line 2 ran!</li>
+      </ol>
+    </section>
+
+    <section class="card" style="margin-top:0.9rem">
+      <h2 style="margin-top:0">Part III · Code Reading (26 Points)</h2>
+      <p><strong>Q9 (8 pts):</strong> Verified output:</p>
+      <pre><code>2 55
+4 25
+3 40
+done: -1 4 3</code></pre>
+      <p>Explanation: <code>mid=(0+5)//2=2</code> (55 &gt; 30 -&gt; <code>low=3</code>); <code>mid=(3+5)//2=4</code> (25 &lt; 30 -&gt; <code>high=3</code>); <code>mid=(3+3)//2=3</code> (40 &gt; 30 -&gt; <code>low=4</code>); loop exits with <code>low=4, high=3</code>.</p>
+
+      <p><strong>Q10 (8 pts):</strong></p>
+      <ul>
+        <li>(a) Symbolic formula (where <code>n</code> is <code>len(readings)</code> and <code>ticks</code> is the inner-loop increment count): inner loop executes <code>0 + 1 + 2 + ... + (n - 1) = <strong>n * (n - 1) // 2</strong></code>.</li>
+        <li>(b) Substituting <code>n = 10</code>: <code>10 * 9 // 2 = <strong>45</strong></code>.</li>
+        <li>(c) Expanding <code>n * (n - 1) / 2 = 0.5 n² - 0.5 n</code>, keeping dominant term &amp; dropping constants gives <strong><code>O(n²)</code></strong>.</li>
+      </ul>
+
+      <p><strong>Q11 (10 pts):</strong> <code>st.pop()</code> pops <code>11</code> -&gt; <code>head=[11]</code>; pops <code>7</code> -&gt; <code>head=[7-&gt;11]</code>; pops <code>4</code> -&gt; <code>head=[4-&gt;7-&gt;11]</code>; <code>alias is head</code> is <code>True</code>.<br>
+      Verified output: <code><strong>4 7 11 True</strong></code></p>
+    </section>
+
+    <section class="card" style="margin-top:0.9rem">
+      <h2 style="margin-top:0">Part IV · Short Code Completion (20 Points)</h2>
+      <p><strong>Q12 (10 pts):</strong></p>
+      <pre><code>def count_inversions(a):
+    invs = 0
+    for i in range(len(a)):
+        for j in range(i + 1, len(a)):
+            if a[i] &gt; a[j]:
+                invs = invs + 1
+    return invs</code></pre>
+
+      <p><strong>Q13 (10 pts):</strong></p>
+      <pre><code>def count_above(head, threshold):
+    cnt = 0
+    cur = head
+    while cur is not None:
+        if cur.val &gt; threshold:
+            cnt = cnt + 1
+        cur = cur.next
+    return cnt</code></pre>
+    </section>
+  </main>
+</body>
+</html>

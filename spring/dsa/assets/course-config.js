@@ -78,7 +78,8 @@
         coversEnd: 6,
         duration: "90 minutes",
         format: "On paper · closed book",
-        prepHref: "midterm-prep/",
+        status: "ready",
+        prepHref: "midterm-prep/index.html",
         note: "Covers Weeks 1–6: Python memory model, Big-O counting, arrays/searching, elementary sorting, stacks/queues/ring buffers, and linked lists."
       },
       {

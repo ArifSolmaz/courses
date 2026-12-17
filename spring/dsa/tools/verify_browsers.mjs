@@ -90,6 +90,9 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w6/worksheet.html",
     "w6/cheatsheet.html",
     "w6/assignment.html",
+    "midterm-prep/index.html",
+    "midterm-prep/practice-exam.html",
+    "midterm-prep/practice-solutions.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -622,6 +625,21 @@ async function checkInteractiveW6(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w6-quiz-host .q-card").count(), 10, "Week 6 quiz should draw 10 questions");
 }
 
+async function checkInteractiveMidterm(page, baseUrl, name, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(baseUrl + "midterm-prep/index.html", { waitUntil: "networkidle" });
+  const cards = page.locator("#midterm-review-host .q-card");
+  assert.equal(await cards.count(), 12, "Midterm review quiz should mount all 12 questions");
+  const radioCard = page.locator('#midterm-review-host .q-card:has(input[type="radio"])').first();
+  await radioCard.locator('input[type="radio"]').first().check();
+  await radioCard.getByRole("button", { name: "Check", exact: true }).click();
+  const fb = await radioCard.locator(".q-fb").innerText();
+  assert.ok(fb.length > 0, "Midterm question Check button should show feedback");
+  await page.locator("#midterm-review-host").getByRole("button", { name: "Check all answers", exact: true }).click();
+  const sum = await page.locator("#midterm-review-host .chip-accent").innerText();
+  assert.ok(/Score: \d+ \/ 12/.test(sum), `Expected Check all score out of 12, got: ${sum}`);
+}
+
 async function main() {
   const pw = loadPlaywright();
   const srv = await startStaticServer();
@@ -666,9 +684,10 @@ async function main() {
           await checkInteractiveW4(page, baseUrl, name, transport);
           await checkInteractiveW5(page, baseUrl, name, transport);
           await checkInteractiveW6(page, baseUrl, name, transport);
+          await checkInteractiveMidterm(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W6 (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W6 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();
