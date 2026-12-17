@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 2 Complete (Weeks 2–6 + Midterm Pack)** — Ready for instructor Phase 2 review (stop before starting Phase 3: Weeks 7–11 + Final Pack).
+- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 7 Complete; building Week 8 (Hash Tables).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -65,8 +65,19 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - Private `midterm/`: parallel closed-book Midterm Version A & B exams (`midterm_A.html`, `midterm_B.html`), full worked keys with partial-credit rubrics and Question-to-Week/CLO mappings (`midterm_A_key.html`, `midterm_B_key.html`), `verify_midterm.py`, and 8-shot `walkthrough.html` (1280×800 desktop & 360×780 phone).
   - Extended `verify_browsers.mjs` to test `midterm-prep/{index,practice-exam,practice-solutions}.html` and `#midterm-review-host` across Chromium and WebKit (`file://` and `http://`).
 
+- **Pre-Phase 3 Fixes (`b8cc1210` public / `6932036` private)**:
+  - Extracted `planLinkedListEdges` and added self-loop + back-link cubic Bézier arrows to `createLinkedListView`, plus drawn-arrow vs. traced-object-link parity in `verify_animations.cjs` and DOM verification of `mistake_lost_tail`'s self-loop in `verify_browsers.mjs`.
+  - Redesigned `createGrowthChart` (header exit rows + right-hand readout column) and added `assertNoSvgTextOverlap` across `linear`/`zoom`/`log` at `n = 2, 10, 20, 32, 40`.
+  - Fixed `practice-exam.html` Part IV prompt/box line-limit agreement (`10 lines`).
+
+- **Week 7 Complete (`spring/dsa/w7/` & private `w7/`)**:
+  - Upgraded `trace_python.py` to emit per-frame `call_stack` with shared object-ID map, `verify_animations.cjs` to check full `call_stack` + aliasing parity, and `dsa-viz.js` with persistent `createCallStackView` & `createTreeView`.
+  - `w7/index.html`: Week 6 visual recap + 5 recall questions (`data/recap.js`); Python box (`Recursion` + list slicing `arr[:mid]`/`arr[mid:]` + CP1 W9/W10 links); 4 animations / 7 modes (`w7-call-stack` `factorial`/`sum_slice`, `w7-recursion-tree` `fib`/`divide_count`, `w7-merge-sort`, `w7-quicksort` `average`/`worst_sorted` — 147 traced runs matching CPython `sys.settrace` including full `call_stack` and shared `obj1` vs copy slice IDs); two 3-level games (`"Tower of Hanoi"` and `"Be the Partition"` with win/loss states); live Pyodide benchmark (`Insertion ~4× vs Merge ~2×`); 3 distinct 0-pass exercises (`recursive_max`, `merge_unique_logs`, `merge_sort_count`); 24-question bank (`data/quiz.js`).
+  - `w7/worksheet.html`, `w7/cheatsheet.html`, `w7/assignment.html`, `w7/starter/{w7_starter.py, test_w7.py, data/sensor_logs_w7.txt}`.
+  - Private `w7/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 7`, `32`-shot `walkthrough.html`).
+
 ## In Progress
-- None (awaiting Phase 2 instructor review before starting Phase 3).
+- Building **Week 8 (Hash Tables)**.
 
 ## Next
-- After Phase 2 approval: begin Phase 3 (Weeks 7–11 one at a time, then Final Exam pack).
+- Complete and verify Weeks 8–11 one at a time, then build and verify the Final Exam pack before Phase 3 review.

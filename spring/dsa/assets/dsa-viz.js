@@ -1867,6 +1867,199 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Call-Stack View (Week 7 Recursion & Quicksort/Merge Sort)
+     Each frame renders scope header + local values/object IDs (bottom-to-top LIFO).
+     -------------------------------------------------------------------------- */
+  function createCallStackView(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x != null ? cfg.x : 16;
+    var baseY = cfg.bottomY != null ? cfg.bottomY : 204;
+    var w = cfg.width != null ? cfg.width : 210;
+    var frameH = cfg.frameH != null ? cfg.frameH : 32;
+    var gap = cfg.gap != null ? cfg.gap : 6;
+    var title = cfg.title || "Call Stack (LIFO)";
+
+    var chrome = svgEl("g", {});
+    chrome.appendChild(svgEl("text", {
+      x: x0,
+      y: cfg.titleY != null ? cfg.titleY : 16,
+      "font-size": 10.5,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)",
+      fill: "var(--muted)"
+    }, title));
+    chrome.appendChild(svgEl("line", {
+      x1: x0,
+      y1: baseY + 4,
+      x2: x0 + w,
+      y2: baseY + 4,
+      stroke: "var(--border-strong)",
+      "stroke-width": 2
+    }));
+    var frameLayer = svgEl("g", { class: "viz-cs-frames" });
+    svg.appendChild(chrome);
+    svg.appendChild(frameLayer);
+
+    var frameMap = Object.create(null);
+
+    return {
+      update: function (frames) {
+        frames = frames || [];
+        var seen = Object.create(null);
+        // Scale step height down smoothly if stack grows tall so frames stay in viewBox
+        var maxSpan = Math.max(80, baseY - 24);
+        var stepH = frameH + gap;
+        if (frames.length * stepH > maxSpan) {
+          stepH = Math.max(20, Math.floor(maxSpan / Math.max(1, frames.length)));
+        }
+        var drawH = Math.max(18, Math.min(frameH, stepH - 3));
+
+        frames.forEach(function (fr, idx) {
+          var key = String(fr.key || (idx + "_" + fr.scope));
+          seen[key] = true;
+          var isTop = idx === frames.length - 1;
+          var role = fr.role || (isTop ? "active" : "neutral");
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+
+          var g = frameMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-cs-frame": key });
+            g.appendChild(svgEl("rect", { x: 0, y: 0, width: w, height: drawH, rx: 5, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: 7, y: 12, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: w - 7, y: 12, "text-anchor": "end", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: 7, y: drawH - 5, "font-size": 8.8, "font-family": "var(--font-mono)" }));
+            frameLayer.appendChild(g);
+            frameMap[key] = g;
+          }
+
+          var fy = baseY - (idx + 1) * stepH;
+          g.style.transform = "translate(" + x0 + "px, " + fy + "px)";
+          var box = g.children[0];
+          var scopeT = g.children[1];
+          var badgeT = g.children[2];
+          var detailT = g.children[3];
+
+          box.setAttribute("height", String(drawH));
+          box.setAttribute("fill", rc.fill);
+          box.setAttribute("stroke", rc.stroke);
+          box.setAttribute("stroke-dasharray", rc.dash);
+
+          scopeT.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          scopeT.textContent = (isTop ? "▸ " : "") + fr.scope;
+
+          badgeT.setAttribute("fill", fr.ret != null ? "var(--sem-done)" : (fr.objTag ? "var(--sem-active)" : "var(--dim)"));
+          badgeT.textContent = fr.ret != null ? ("→ " + fr.ret) : (fr.objTag || "");
+
+          detailT.setAttribute("y", String(drawH - 4));
+          detailT.setAttribute("fill", "var(--muted)");
+          detailT.textContent = fr.detail || "";
+        });
+
+        Object.keys(frameMap).forEach(function (k) {
+          if (!seen[k]) {
+            frameMap[k].remove();
+            delete frameMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Persistent Tree View (Week 7 Recursion Tree, Week 9 BST, Week 10 Heap)
+     Expects { nodes: [{ id, x, y, parentId, label, sublabel, role }] }.
+     -------------------------------------------------------------------------- */
+  function createTreeView(svg, opts) {
+    var cfg = opts || {};
+    var rx = cfg.rx != null ? cfg.rx : 22;
+    var ry = cfg.ry != null ? cfg.ry : 14;
+    var edgeLayer = svgEl("g", { class: "viz-tree-edges" });
+    var nodeLayer = svgEl("g", { class: "viz-tree-nodes" });
+    svg.appendChild(edgeLayer);
+    svg.appendChild(nodeLayer);
+
+    var edgeMap = Object.create(null);
+    var nodeMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        var nodes = state.nodes || [];
+        var byId = Object.create(null);
+        nodes.forEach(function (n) { byId[n.id] = n; });
+
+        var seenEdges = Object.create(null);
+        nodes.forEach(function (n) {
+          if (n.parentId == null || !byId[n.parentId]) return;
+          var p = byId[n.parentId];
+          var ek = p.id + "->" + n.id;
+          seenEdges[ek] = true;
+          var ln = edgeMap[ek];
+          if (!ln) {
+            ln = svgEl("line", { "stroke-width": 1.8, "data-tree-edge": ek });
+            edgeLayer.appendChild(ln);
+            edgeMap[ek] = ln;
+          }
+          var role = n.edgeRole || n.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          ln.setAttribute("x1", String(p.x));
+          ln.setAttribute("y1", String(p.y + ry));
+          ln.setAttribute("x2", String(n.x));
+          ln.setAttribute("y2", String(n.y - ry));
+          ln.setAttribute("stroke", role === "neutral" ? "var(--border-strong)" : rc.stroke);
+          ln.setAttribute("stroke-dasharray", n.dashed ? "4 3" : "none");
+        });
+        Object.keys(edgeMap).forEach(function (k) {
+          if (!seenEdges[k]) {
+            edgeMap[k].remove();
+            delete edgeMap[k];
+          }
+        });
+
+        var seenNodes = Object.create(null);
+        nodes.forEach(function (n) {
+          seenNodes[n.id] = true;
+          var role = n.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var nr = n.rx != null ? n.rx : rx;
+          var nh = n.ry != null ? n.ry : ry;
+
+          var g = nodeMap[n.id];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-tree-node": String(n.id) });
+            g.appendChild(svgEl("rect", { x: -nr, y: -nh, width: nr * 2, height: nh * 2, rx: 8, "stroke-width": 1.8 }));
+            g.appendChild(svgEl("text", { x: 0, y: 3.5, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: 0, y: nh + 11, "text-anchor": "middle", "font-size": 8.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            nodeLayer.appendChild(g);
+            nodeMap[n.id] = g;
+          }
+          g.style.transform = "translate(" + n.x + "px, " + n.y + "px)";
+          g.children[0].setAttribute("x", String(-nr));
+          g.children[0].setAttribute("y", String(-nh));
+          g.children[0].setAttribute("width", String(nr * 2));
+          g.children[0].setAttribute("height", String(nh * 2));
+          g.children[0].setAttribute("fill", rc.fill);
+          g.children[0].setAttribute("stroke", rc.stroke);
+          g.children[0].setAttribute("stroke-dasharray", rc.dash);
+
+          g.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          g.children[1].textContent = String(n.label != null ? n.label : n.id);
+
+          g.children[2].setAttribute("y", String(nh + 11));
+          g.children[2].setAttribute("fill", n.subRole ? (ROLE_COLORS[n.subRole]?.text || "var(--sem-done)") : "var(--sem-done)");
+          g.children[2].textContent = n.sublabel ? String(n.sublabel) : "";
+        });
+        Object.keys(nodeMap).forEach(function (k) {
+          if (!seenNodes[k]) {
+            nodeMap[k].remove();
+            delete nodeMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -2230,6 +2423,8 @@
     createRingBufferView: createRingBufferView,
     createLinkedListView: createLinkedListView,
     planLinkedListEdges: planLinkedListEdges,
+    createCallStackView: createCallStackView,
+    createTreeView: createTreeView,
     ROLE_COLORS: ROLE_COLORS
   };
 

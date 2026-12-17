@@ -74,19 +74,36 @@ def _serialize_val(v, id_map, keep_alive, seen=None):
     return v
 
 
+def _snapshot_frame(fr, id_map, keep_alive):
+    f_vars = {}
+    f_aliases = {}
+    for k, v in fr.f_locals.items():
+        if k.startswith("_") or callable(v) or isinstance(v, (types.ModuleType, type)):
+            continue
+        f_vars[k] = _serialize_val(v, id_map, keep_alive)
+        if _is_tracked_obj(v):
+            f_aliases[k] = _get_obj_id(v, id_map, keep_alive)
+    return f_vars, f_aliases
+
+
 def _snapshot_scopes(stack, id_map, keep_alive):
     merged_vars = {}
     merged_aliases = {}
+    call_stack = []
     for fr in stack:
-        for k, v in fr.f_locals.items():
-            if k.startswith("_") or callable(v) or isinstance(v, (types.ModuleType, type)):
-                continue
-            merged_vars[k] = _serialize_val(v, id_map, keep_alive)
-            if _is_tracked_obj(v):
-                merged_aliases[k] = _get_obj_id(v, id_map, keep_alive)
+        f_vars, f_aliases = _snapshot_frame(fr, id_map, keep_alive)
+        call_stack.append({
+            "scope": fr.f_code.co_name,
+            "vars": f_vars,
+            "aliases": f_aliases,
+        })
+        for k, val in f_vars.items():
+            merged_vars[k] = val
+            if k in f_aliases:
+                merged_aliases[k] = f_aliases[k]
             elif k in merged_aliases:
                 merged_aliases.pop(k, None)
-    return merged_vars, merged_aliases
+    return merged_vars, merged_aliases, call_stack
 
 
 def trace_code(src, allow_exception=False):
@@ -99,12 +116,13 @@ def trace_code(src, allow_exception=False):
 
     def flush(cur_stack, exc_name=None):
         if pending_line is not None:
-            vars_snap, aliases_snap = _snapshot_scopes(cur_stack, id_map, keep_alive)
+            vars_snap, aliases_snap, call_stack = _snapshot_scopes(cur_stack, id_map, keep_alive)
             entry = {
                 "line": pending_line,
                 "scope": pending_scope,
                 "vars": vars_snap,
                 "aliases": aliases_snap,
+                "call_stack": call_stack,
             }
             if exc_name:
                 entry["exception"] = exc_name

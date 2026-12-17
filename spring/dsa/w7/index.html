@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 7 · Recursion and Fast Sorting — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="anim-w7.js"></script>
+  <script defer src="game-w7.js"></script>
+  <script defer src="data/quiz.js"></script>
+</head>
+<body data-root="../" data-page="week" data-week="7">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Course Home</a> <span>/</span> <span>Week 7</span>
+    </nav>
+
+    <section class="hero">
+      <p class="eyebrow">Week 7 · CLO1, CLO2, CLO4 · 3-Hour Session</p>
+      <h1>Recursion and Fast Sorting</h1>
+      <p class="lede">
+        <strong>Scenario:</strong> An autonomous mobile robot records time-stamped telemetry across LiDAR, IMU, and wheel encoders. Merging multiple streams and sorting 10³ to 10⁶ readings before post-run analysis would take minutes with Week 4's O(n²) sorts — today we break the quadratic barrier down to <strong>O(n log n)</strong> using recursion, the LIFO call stack, Merge Sort, and Quicksort.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Hand-Trace Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">Visual Cheat Sheet</a>
+        <a class="btn btn-secondary" href="assignment.html">Week 7 Assignment</a>
+      </div>
+    </section>
+
+    <!-- RECAP -->
+    <section class="card" aria-labelledby="recap-h">
+      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 6 Recap — One Screen &amp; Five Recall Checks</h2>
+      <p>Last week we built linked lists out of nodes holding <code>val</code> and reference arrows (<code>next</code> and <code>prev</code>), saw why wiring order prevents losing a tail, and noted how a runtime call stack works just like Week 5's LIFO stack.</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen visual summary of Week 6 linked lists" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Singly Linked List</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">[val | next] -> None</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">O(1) front edit; O(n) index k</text>
+
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-swap)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">Safe Pointer Wiring</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Save new.next FIRST</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Prevents orphaned tails &amp; cycles</text>
+
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-pivot)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">Doubly Linked (.prev)</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">O(1) tail delete w/ tail</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Update prev &amp; next (4 links)</text>
+      </svg>
+      <div id="w7-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Trace recursive calls step by step using <strong>LIFO call-stack frames</strong>, <strong>base cases</strong>, and <strong>recursion trees</strong>, distinguishing copied list slices from in-place aliased lists.</li>
+        <li>Implement <strong>Merge Sort</strong> cleanly in Python (splitting with <code>arr[:mid]</code> / <code>arr[mid:]</code> and merging sorted streams) and explain its guaranteed O(n log n) worst case.</li>
+        <li>Trace <strong>Quicksort</strong> and <strong>Lomuto partition</strong> by hand, including why sorted inputs trigger Quicksort's O(n²) worst case.</li>
+        <li>Compare Week 4 Insertion Sort against O(n log n) sorts experimentally and select the right sort for speed, stability, and RAM limits.</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (New Additions to Weeks 1–6)</span>
+      <ul>
+        <li><strong>Recursive functions:</strong> a function may call <em>itself</em> on a smaller input as long as an <code>if</code> condition provides a <strong>base case</strong> that stops without recursing. Each active call stays open in its own <strong>stack frame</strong> until the inner call returns.</li>
+        <li><strong>List slicing <code>arr[start:stop]</code>:</strong> <code>arr[:mid]</code> copies elements <code>0 .. mid - 1</code> into a <strong>brand-new list object</strong>; <code>arr[mid:]</code> copies <code>mid .. len(arr) - 1</code>. Mutating a slice does <em>not</em> change the original list — unlike passing <code>a</code> with indices <code>low</code> and <code>high</code> (which aliases the same list!).</li>
+      </ul>
+      <pre data-py-example data-title="Try It · List Slicing Allocates a Copy vs. Index Bounds Alias" data-expected-output="Original before/after slice: [10, 20, 30, 40] [10, 20, 30, 40]
+Left slice copy: [999, 20] Right slice: [30, 40]">readings = [10, 20, 30, 40]
+mid = len(readings) // 2
+left = readings[:mid]
+right = readings[mid:]
+left[0] = 999
+print("Original before/after slice:", readings, readings)
+print("Left slice copy:", left, "Right slice:", right)</pre>
+      <p style="margin-bottom:0"><strong>Need a refresher on functions calling functions?</strong>
+        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions</a> &middot;
+        <a href="../../../fall/cp1/web/Week_10.html">CP1 W10: Scope &amp; Call Chain</a>
+      </p>
+    </div>
+
+    <!-- SECTION 1: RECURSION & CALL STACK -->
+    <section id="sec-recursion">
+      <h2>1. Recursion and the Call Stack</h2>
+      <p><strong>Situation:</strong> A calibration gantry must test whether a descending step chain reaches floor limit 1, or sum a queue slice without mutating indices. Instead of writing an explicit Week 5 stack by hand, Python manages a hidden <strong>call stack</strong> for every running function.</p>
+
+      <div class="callout key-idea">
+        <span class="callout-label">Textbook Terms — Recursion, Base Case &amp; Call Stack</span>
+        <ul style="margin-bottom:0">
+          <li><strong>Recursion:</strong> defining a function that calls itself to solve a strictly smaller instance of the same problem.</li>
+          <li><strong>Base case vs. recursive case:</strong> the <em>base case</em> checks a trivial input (like <code>n &lt;= 1</code> or <code>len(arr) == 0</code>) and returns immediately without another call. The <em>recursive case</em> reduces the problem toward that base case. Missing or wrong base cases raise <code>RecursionError</code>.</li>
+          <li><strong>Stack frame (call frame):</strong> Python allocates one frame on the <strong>LIFO call stack</strong> for each active call to store its own local variables (<code>n</code>, <code>arr</code>, <code>sub</code>) and paused line number.</li>
+        </ul>
+      </div>
+
+      <p>Notice the visual comparison below between <strong>Factorial</strong> (passing integers) and <strong>Slice Sum</strong> (slicing <code>arr[1:]</code> allocates a distinct list object ID <code>obj2</code>, <code>obj3</code>... inside each frame). Switch modes and step through both carefully.</p>
+
+      <div data-anim="w7-call-stack"></div>
+
+      <pre data-py-example data-title="Try It · Factorial &amp; Recursive List Sum on the Call Stack" data-expected-output="fact(5) = 120
+sum_rec([12, 18, 25, 30]) = 85">def fact(n):
+    if n &lt;= 1:
+        return 1
+    sub = fact(n - 1)
+    return n * sub
+
+def sum_rec(arr):
+    if len(arr) == 0:
+        return 0
+    rest = arr[1:]
+    sub = sum_rec(rest)
+    return arr[0] + sub
+
+print("fact(5) =", fact(5))
+print("sum_rec([12, 18, 25, 30]) =", sum_rec([12, 18, 25, 30]))</pre>
+
+      <p><strong>Hand-trace checkpoint:</strong> Before coding, trace <code>fact(3)</code> and <code>sum_rec([5, 9])</code> frame by frame on your worksheet. Play <strong>Tower of Hanoi</strong> below to see recursion in physical hardware: moving <code>n</code> calibration weights means solving the top <code>n - 1</code> discs twice plus moving the heavy base disc once, giving minimum move count <code>2ⁿ - 1</code> (O(2ⁿ)).</p>
+
+      <div data-game="w7-hanoi"></div>
+    </section>
+
+    <!-- SECTION 2: RECURSION TREES -->
+    <section id="sec-trees">
+      <h2>2. Recursion Trees — Branching O(2ⁿ) vs. Halving O(log n)</h2>
+      <p><strong>Situation:</strong> How do we tell how fast a recursive controller routine runs? Drawing a <strong>recursion tree</strong> — where every node represents one function call and arrows point to its subcalls — turns step counting into geometry.</p>
+
+      <div class="callout key-idea">
+        <span class="callout-label">Why Shape Matters</span>
+        <ul style="margin-bottom:0">
+          <li><strong>Two-branch tree with slow shrink (Fibonacci):</strong> calling both <code>fib(n - 1)</code> and <code>fib(n - 2)</code> repeats identical subproblems (notice how <code>fib(2)</code> lights up multiple times below!) and grows toward <strong>O(2ⁿ)</strong> calls.</li>
+          <li><strong>Single chain shrinking by <code>// 2</code>:</strong> dividing <code>n</code> in half with only ONE recursive call creates a chain of height <code>floor(log₂ n) + 1</code> -> <strong>O(log n)</strong> depth!</li>
+        </ul>
+      </div>
+
+      <div data-anim="w7-recursion-tree"></div>
+
+      <pre data-py-example data-title="Try It · Counting Calls in Fibonacci vs. Halving Recursion" data-expected-output="fib(6) = 8 calls = 25
+halve_work(16) = 31">def fib_count(n, counter):
+    counter[0] = counter[0] + 1
+    if n &lt;= 1:
+        return n
+    left = fib_count(n - 1, counter)
+    right = fib_count(n - 2, counter)
+    return left + right
+
+def halve_work(n):
+    if n &lt;= 1:
+        return 1
+    sub = halve_work(n // 2)
+    return n + sub
+
+cnt = [0]
+val = fib_count(6, cnt)
+print("fib(6) =", val, "calls =", cnt[0])
+print("halve_work(16) =", halve_work(16))</pre>
+    </section>
+
+    <!-- SECTION 3: MERGE SORT -->
+    <section id="sec-merge">
+      <h2>3. Merge Sort — Divide and Conquer in Guaranteed O(n log n)</h2>
+      <p><strong>Situation:</strong> Two wheel-encoder logs are already sorted by millisecond timestamp. Combining them takes ONE linear scan (<code>merge_lists</code>). Splitting a messy log in half until lists reach length 1 — where every 1-element list is already sorted — and merging pairs upward gives <strong>Merge Sort</strong>.</p>
+
+      <div class="callout key-idea">
+        <span class="callout-label">Why Merge Sort Is Always O(n log n)</span>
+        <ul style="margin-bottom:0">
+          <li><strong>Divide tree height:</strong> cutting <code>len(arr) // 2</code> guarantees balanced halves regardless of input values, giving <strong><code>log₂ n</code></strong> split levels.</li>
+          <li><strong>Work per level:</strong> every level merges sublists totaling <code>n</code> elements in <strong>O(n)</strong> time. Total cost: <code>O(n log n)</code> in best, average, AND worst cases.</li>
+          <li><strong>Properties:</strong> <strong>stable</strong> (because <code>left[i] &lt;= right[j]</code> breaks ties from the left half first) and uses <strong>O(n)</strong> extra memory for slices and temporary <code>out</code> lists.</li>
+        </ul>
+      </div>
+
+      <p>Watch BOTH panels together in Animation 3: the divide-and-conquer tree on the left, the live call stack showing new slice object IDs (<code>obj2</code>, <code>obj3</code>...), and the growing merged array at the bottom.</p>
+
+      <div data-anim="w7-merge-sort"></div>
+
+      <pre data-py-example data-title="Try It · Full Merge Sort on Multi-Sensor Time Stamps" data-expected-output="Sorted timestamps: [112, 138, 195, 204, 204, 310]">def merge_lists(left, right):
+    out = []
+    i = 0
+    j = 0
+    while i &lt; len(left) and j &lt; len(right):
+        if left[i] &lt;= right[j]:
+            out.append(left[i])
+            i = i + 1
+        else:
+            out.append(right[j])
+            j = j + 1
+    while i &lt; len(left):
+        out.append(left[i])
+        i = i + 1
+    while j &lt; len(right):
+        out.append(right[j])
+        j = j + 1
+    return out
+
+def merge_sort(arr):
+    if len(arr) &lt;= 1:
+        return arr
+    mid = len(arr) // 2
+    left_half = arr[:mid]
+    right_half = arr[mid:]
+    left_s = merge_sort(left_half)
+    right_s = merge_sort(right_half)
+    return merge_lists(left_s, right_s)
+
+logs = [204, 138, 310, 112, 204, 195]
+print("Sorted timestamps:", merge_sort(logs))</pre>
+    </section>
+
+    <!-- SECTION 4: QUICKSORT & PARTITION -->
+    <section id="sec-quicksort">
+      <h2>4. Quicksort and Lomuto Partition — Speed vs. Worst Case</h2>
+      <p><strong>Situation:</strong> An embedded controller lacks extra RAM to allocate O(n) merge copies and wants to sort its buffer <strong>in place</strong>. <strong>Quicksort</strong> picks a <strong>pivot</strong> value, runs an in-place <strong>partition</strong> pass so everything <code>&lt;= pivot</code> sits left of the pivot and everything <code>&gt; pivot</code> sits right, locks the pivot into its permanent sorted slot, and recurses on the two sub-ranges.</p>
+
+      <div class="callout key-idea">
+        <span class="callout-label">Lomuto Partition &amp; The O(n²) Pivot Trap</span>
+        <ul style="margin-bottom:0">
+          <li><strong>All frames alias ONE list (<code>obj1</code>):</strong> watch the call stack below! Unlike Merge Sort, every <code>quick_sort</code> and <code>partition</code> frame passes the exact same <code>obj1</code> list with <code>low</code> and <code>high</code> integers.</li>
+          <li><strong>Average O(n log n):</strong> balanced pivots split the sub-range roughly in two, giving O(log n) stack depth and O(n log n) total work (fast cache locality, unstable).</li>
+          <li><strong>Worst case O(n²):</strong> if we always pick the last item <code>a[high]</code> on <em>already sorted</em> (or reversed) data, one side gets <code>n - 1</code> items and the other gets <code>0</code> — stretching the recursion tree into an O(n)-deep stick!</li>
+        </ul>
+      </div>
+
+      <div data-anim="w7-quicksort"></div>
+
+      <p>Now step into the partition loop yourself! Play <strong>Be the Partition</strong> across all 3 levels: decide for each scanned item <code>a[j]</code> whether to advance <code>i</code> and swap left, or keep it right, before snapping the pivot into <code>a[i + 1]</code>.</p>
+
+      <div data-game="w7-partition"></div>
+
+      <pre data-py-example data-title="Try It · In-Place Quicksort With Lomuto Partition" data-expected-output="Sorted in place: [11, 14, 22, 29, 35, 48]">def partition(a, low, high):
+    pivot = a[high]
+    i = low - 1
+    for j in range(low, high):
+        if a[j] &lt;= pivot:
+            i = i + 1
+            t = a[i]
+            a[i] = a[j]
+            a[j] = t
+    t = a[i + 1]
+    a[i + 1] = a[high]
+    a[high] = t
+    return i + 1
+
+def quick_sort(a, low, high):
+    if low &lt; high:
+        p = partition(a, low, high)
+        quick_sort(a, low, p - 1)
+        quick_sort(a, p + 1, high)
+
+vals = [29, 14, 48, 11, 35, 22]
+quick_sort(vals, 0, len(vals) - 1)
+print("Sorted in place:", vals)</pre>
+    </section>
+
+    <!-- SECTION 5: SCALING EXPERIMENT -->
+    <section id="sec-compare">
+      <h2>5. Timing Comparison — Week 4 Insertion Sort O(n²) vs. Week 7 Merge Sort O(n log n)</h2>
+      <p>Run this timing benchmark in the browser on pseudo-random sensor buffers of size <code>n = 1500</code> and <code>n = 3000</code> (taking the minimum of 3 repeats to filter OS/browser clock jitter). Notice that doubling <code>n</code> multiplies Insertion Sort by roughly <strong>4×</strong> (quadratic), while Merge Sort only scales slightly above <strong>2×</strong> (O(n log n)) and finishes well ahead of Insertion Sort!</p>
+
+      <pre data-py-example data-title="Timing Experiment · Insertion Sort (~4x) vs. Merge Sort (~2x)" data-expected-regex="Insertion n=1500.*ratio: [0-9]+\.[0-9]+\nMerge n=1500.*ratio: [0-9]+\.[0-9]+">import time
+
+def make_samples(n):
+    arr = []
+    seed = 424242
+    for k in range(n):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        arr.append(seed % 100000)
+    return arr
+
+def insertion_sort(a):
+    for i in range(1, len(a)):
+        key = a[i]
+        j = i - 1
+        while j &gt;= 0 and a[j] &gt; key:
+            a[j + 1] = a[j]
+            j = j - 1
+        a[j + 1] = key
+
+def merge_lists(left, right):
+    out = []
+    i = 0
+    j = 0
+    while i &lt; len(left) and j &lt; len(right):
+        if left[i] &lt;= right[j]:
+            out.append(left[i])
+            i = i + 1
+        else:
+            out.append(right[j])
+            j = j + 1
+    while i &lt; len(left):
+        out.append(left[i])
+        i = i + 1
+    while j &lt; len(right):
+        out.append(right[j])
+        j = j + 1
+    return out
+
+def merge_sort(arr):
+    if len(arr) &lt;= 1:
+        return arr
+    mid = len(arr) // 2
+    return merge_lists(merge_sort(arr[:mid]), merge_sort(arr[mid:]))
+
+def best_ins_ms(base_list):
+    best = 999999.0
+    for r in range(3):
+        work = base_list.copy()
+        t0 = time.perf_counter()
+        insertion_sort(work)
+        dt = (time.perf_counter() - t0) * 1000.0
+        if dt &lt; best:
+            best = dt
+    return best
+
+def best_merge_ms(base_list):
+    best = 999999.0
+    for r in range(3):
+        t0 = time.perf_counter()
+        res = merge_sort(base_list)
+        dt = (time.perf_counter() - t0) * 1000.0
+        if dt &lt; best:
+            best = dt
+    return best
+
+s1 = make_samples(1500)
+s2 = make_samples(3000)
+ins1 = best_ins_ms(s1)
+ins2 = best_ins_ms(s2)
+mrg1 = best_merge_ms(s1)
+mrg2 = best_merge_ms(s2)
+print("Sample run:")
+print("Insertion n=1500:", round(ins1, 2), "ms | n=3000:", round(ins2, 2), "ms | ratio:", round(ins2 / ins1, 2))
+print("Merge n=1500:", round(mrg1, 2), "ms | n=3000:", round(mrg2, 2), "ms | ratio:", round(mrg2 / mrg1, 2))</pre>
+    </section>
+
+    <!-- SECTION 6: CODING EXERCISES -->
+    <section id="sec-practice">
+      <h2>6. In-Page Coding Practice (Core · Stretch · Challenge)</h2>
+
+      <div data-py-exercise data-ex-id="ex1" data-title="Core · Recursive Maximum Without Loops (recursive_max)">
+        <p>Write <code>recursive_max(readings, idx)</code> returning the maximum integer in <code>readings[idx:]</code> using <strong>recursion only</strong> (assume <code>0 &lt;= idx &lt; len(readings)</code>; no loops and no built-in <code>max()</code>).</p>
+        <script type="text/plain" class="ex-starter">def recursive_max(readings, idx):
+    # Base case when idx == len(readings) - 1; else compare readings[idx] with recursive_max(readings, idx + 1)
+    return -999999</script>
+        <script type="text/plain" class="ex-tests">if recursive_max([42], 0) == 42:
+    print("PASS: single item")
+else:
+    print("FAIL: single item expected 42")
+
+if recursive_max([14, 92, 31, 67, 19], 0) == 92:
+    print("PASS: max in middle")
+else:
+    print("FAIL: max in middle expected 92")
+
+if recursive_max([100, 12, 55, 8], 1) == 55:
+    print("PASS: subrange starting at idx=1")
+else:
+    print("FAIL: subrange idx=1 expected 55")</script>
+        <div class="ex-hint"><p>When <code>idx == len(readings) - 1</code>, return <code>readings[idx]</code>; otherwise set <code>rest_max = recursive_max(readings, idx + 1)</code> and return the larger of <code>readings[idx]</code> and <code>rest_max</code>.</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Merge Two Sorted Streams Without Duplicates (merge_unique_logs)">
+        <p>Write <code>merge_unique_logs(log_a, log_b)</code> to merge two already-sorted ascending timestamp lists into ONE sorted list containing <strong>no duplicate values</strong> (even if duplicates exist within one input or across both inputs; do not use <code>set()</code> or <code>sorted()</code>).</p>
+        <script type="text/plain" class="ex-starter">def merge_unique_logs(log_a, log_b):
+    return []</script>
+        <script type="text/plain" class="ex-tests">if merge_unique_logs([10, 20, 20, 35], [15, 20, 40]) == [10, 15, 20, 35, 40]:
+    print("PASS: deduplicating two-way merge")
+else:
+    print("FAIL: expected [10, 15, 20, 35, 40]")
+
+if merge_unique_logs([], [5, 5, 9]) == [5, 9]:
+    print("PASS: handles empty left stream and internal duplicates")
+else:
+    print("FAIL: expected [5, 9]")
+
+if merge_unique_logs([1, 3, 5], [2, 4, 6]) == [1, 2, 3, 4, 5, 6]:
+    print("PASS: disjoint interleaved streams")
+else:
+    print("FAIL: expected [1, 2, 3, 4, 5, 6]")</script>
+        <div class="ex-hint"><p>Before appending a chosen value <code>cand</code> to <code>out</code>, check <code>if len(out) == 0 or out[-1] != cand: out.append(cand)</code> (for both the main loop and the leftover cleanup loops).</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex3" data-title="Challenge · Instrumented Merge Sort Counting Merge Comparisons (merge_sort_count)">
+        <p>Implement <code>merge_sort_count(a, comps)</code> returning a sorted ascending copy of <code>a</code> while incrementing <code>comps[0] = comps[0] + 1</code> each time two values (<code>left[i] &lt;= right[j]</code>) are compared during merging. Do not use tuples.</p>
+        <script type="text/plain" class="ex-starter">def merge_sort_count(a, comps):
+    return []</script>
+        <script type="text/plain" class="ex-tests">c1 = [0]
+r1 = merge_sort_count([40, 10, 30, 20], c1)
+if r1 == [10, 20, 30, 40] and c1[0] >= 4 and c1[0] <= 6:
+    print("PASS: sorts ascending and records merge comparisons")
+else:
+    print("FAIL: expected [10, 20, 30, 40] with 4..6 comps")
+
+c2 = [0]
+r2 = merge_sort_count([10, 20, 30, 40], c2)
+if r2 == [10, 20, 30, 40] and c2[0] == 4:
+    print("PASS: exact 4 comparisons on [10, 20, 30, 40]")
+else:
+    print("FAIL: expected exact 4 comparisons on sorted 4-item input")
+
+c3 = [0]
+r3 = merge_sort_count([7], c3)
+if r3 == [7] and c3[0] == 0:
+    print("PASS: base case returns copy with 0 comparisons")
+else:
+    print("FAIL: base case should have 0 comparisons")</script>
+        <div class="ex-hint"><p>Keep a helper <code>merge_count(left, right, comps)</code> inside or alongside <code>merge_sort_count</code>; whenever <code>i &lt; len(left) and j &lt; len(right)</code> compares <code>left[i] &lt;= right[j]</code>, run <code>comps[0] = comps[0] + 1</code>.</p></div>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Completed all three coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w7:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- SECTION 7: PRACTICE QUIZ -->
+    <section id="sec-quiz">
+      <h2>7. Practice Quiz (10 Drawn From a 24-Question Bank)</h2>
+      <div id="w7-quiz-host"></div>
+    </section>
+
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of call stacks, recursion trees, Merge Sort splits, and Lomuto partitions.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of recursion anatomy, O(n log n) vs. O(n²) splits, and common traps.</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A split/partition trace + Part B variations + multi-sensor timestamp stream merger.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W7) {
+        window.DSAQuiz.mount(document.getElementById("w7-recap-host"), {
+          week: 7,
+          bank: window.DSA_RECAP_W7,
+          count: 5,
+          title: "Week 6 Quick Recall (5 Questions)",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W7) {
+        window.DSAQuiz.mount(document.getElementById("w7-quiz-host"), {
+          week: 7,
+          bank: window.DSA_QUIZ_W7,
+          count: 10
+        });
+      }
+    });
+  </script>
+</body>
+</html>

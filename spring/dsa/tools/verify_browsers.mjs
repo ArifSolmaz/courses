@@ -90,6 +90,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w6/worksheet.html",
     "w6/cheatsheet.html",
     "w6/assignment.html",
+    "w7/index.html",
+    "w7/worksheet.html",
+    "w7/cheatsheet.html",
+    "w7/assignment.html",
     "midterm-prep/index.html",
     "midterm-prep/practice-exam.html",
     "midterm-prep/practice-solutions.html",
@@ -670,6 +674,113 @@ async function checkInteractiveW6(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w6-quiz-host .q-card").count(), 10, "Week 6 quiz should draw 10 questions");
 }
 
+function solveHanoiSeq(n, src, aux, dst, out) {
+  if (n <= 0) return;
+  solveHanoiSeq(n - 1, src, dst, aux, out);
+  out.push([src, dst]);
+  solveHanoiSeq(n - 1, aux, src, dst, out);
+}
+
+async function checkInteractiveW7(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w7/index.html`, { waitUntil: "load" });
+
+  assert.equal(await page.locator("#w7-recap-host .q-card").count(), 5, "Week 7 should render 5 recap questions");
+
+  for (const sel of [
+    '[data-anim="w7-call-stack"]',
+    '[data-anim="w7-recursion-tree"]',
+    '[data-anim="w7-merge-sort"]',
+    '[data-anim="w7-quicksort"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  const qsBox = page.locator('[data-anim="w7-quicksort"]');
+  await qsBox.locator(".viz-modes button").nth(1).click();
+  await qsBox.getByRole("button", { name: "Toggle predict mode" }).click();
+  for (let s = 0; s < 5; s++) await qsBox.getByRole("button", { name: "Step forward" }).click();
+  const qsTxt = await qsBox.locator(".viz-stage").textContent();
+  assert.ok((qsTxt.match(/obj1/g) || []).length >= 2, `w7-quicksort should show shared obj1 alias badge across frames, got: ${qsTxt}`);
+  await qsBox.getByRole("button", { name: "Toggle predict mode" }).click();
+  await qsBox.locator(".viz-modes button").nth(0).click();
+
+  await verifyMobileSingleViewport(page, '[data-anim="w7-call-stack"]', browserName, transport);
+
+  // Rule 10 runtime check: Execute Insertion (~4x) vs Merge (~2x) timing benchmark in Pyodide
+  const timingBox = page.locator(".py-box", { hasText: "Timing Experiment" }).first();
+  await timingBox.scrollIntoViewIfNeeded();
+  await timingBox.locator(".py-run").click();
+  await timingBox.locator(".py-status", { hasText: "Finished" }).waitFor({ timeout: 60000 });
+  const timingOut = await timingBox.locator(".py-output").textContent();
+  const insRatio = Number((timingOut.match(/Insertion n=\d+.*?ratio:\s*(\d+\.\d+)/) || [])[1]);
+  const mrgRatio = Number((timingOut.match(/Merge n=\d+.*?ratio:\s*(\d+\.\d+)/) || [])[1]);
+  const ins3000 = Number((timingOut.match(/n=3000:\s*(\d+\.\d+)\s*ms\s*\|\s*ratio/) || [])[1]);
+  assert.ok(insRatio >= 2.3 && insRatio <= 6.5, `${browserName} (${transport}): bad Insertion ratio in ${timingOut}`);
+  assert.ok(mrgRatio >= 1.3 && mrgRatio <= 3.3, `${browserName} (${transport}): bad Merge ratio in ${timingOut}`);
+  assert.ok(insRatio > mrgRatio, `${browserName} (${transport}): expected Insertion ratio > Merge ratio in ${timingOut}`);
+
+  // Game 1: Tower of Hanoi (loss on 3 illegal stacks + win on Levels 1..3)
+  const hanoi = page.locator('[data-game="w7-hanoi"]');
+  await hanoi.scrollIntoViewIfNeeded();
+  const ns = [3, 4, 5];
+  for (let lv = 1; lv <= 3; lv++) {
+    await hanoi.locator(".game-levels button").nth(lv - 1).click();
+    await hanoi.locator('[data-hanoi-peg="0"]').click();
+    await hanoi.locator('[data-hanoi-peg="2"]').click();
+    for (let m = 0; m < 3; m++) {
+      await hanoi.locator('[data-hanoi-peg="0"]').click();
+      await hanoi.locator('[data-hanoi-peg="2"]').click();
+    }
+    await hanoi.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await hanoi.getByRole("button", { name: "↺ Reset Level" }).click();
+    const moves = [];
+    solveHanoiSeq(ns[lv - 1], 0, 1, 2, moves);
+    for (const [s, d] of moves) {
+      await hanoi.locator(`[data-hanoi-peg="${s}"]`).click();
+      await hanoi.locator(`[data-hanoi-peg="${d}"]`).click();
+    }
+    await hanoi.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Game 2: Be the Partition (loss on 3 mistakes + win on Levels 1..3)
+  const part = page.locator('[data-game="w7-partition"]');
+  await part.scrollIntoViewIfNeeded();
+  const winSeqs = {
+    1: ["part-skip", "part-swap", "part-skip", "part-place"],
+    2: ["part-skip", "part-swap", "part-skip", "part-swap", "part-place"],
+    3: ["part-skip", "part-swap", "part-skip", "part-swap", "part-skip", "part-place"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await part.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) await part.locator('[data-action="part-place"]').click();
+    await part.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await part.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const act of winSeqs[lv]) await part.locator(`[data-action="${act}"]`).click();
+    await part.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 7 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 30000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w7 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def recursive_max(readings, idx):\n    if idx == len(readings) - 1:\n        return readings[idx]\n    rest_max = recursive_max(readings, idx + 1)\n    if readings[idx] >= rest_max:\n        return readings[idx]\n    return rest_max"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  assert.equal(await page.locator("#w7-quiz-host .q-card").count(), 10, "Week 7 quiz should draw 10 questions");
+}
+
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "midterm-prep/index.html", { waitUntil: "networkidle" });
@@ -729,10 +840,11 @@ async function main() {
           await checkInteractiveW4(page, baseUrl, name, transport);
           await checkInteractiveW5(page, baseUrl, name, transport);
           await checkInteractiveW6(page, baseUrl, name, transport);
+          await checkInteractiveW7(page, baseUrl, name, transport);
           await checkInteractiveMidterm(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W6 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W7 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

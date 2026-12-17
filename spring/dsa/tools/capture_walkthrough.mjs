@@ -338,6 +338,70 @@ async function captureW6Game(page, game, shotsDir, entries) {
   }
 }
 
+function hanoiMoves(n, src, aux, dst, out) {
+  if (n <= 0) return;
+  hanoiMoves(n - 1, src, dst, aux, out);
+  out.push([src, dst]);
+  hanoiMoves(n - 1, aux, src, dst, out);
+}
+
+async function captureW7Hanoi(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const ns = [3, 4, 5];
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(100);
+    // Move D1 to Peg C once, then 3 illegal D2->C attempts lose
+    await game.locator('[data-hanoi-peg="0"]').click();
+    await game.locator('[data-hanoi-peg="2"]').click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-hanoi-peg="0"]').click();
+      await game.locator('[data-hanoi-peg="2"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_hanoi_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Tower of Hanoi", label: `Level ${lv} Loss (illegal disc stack)`, file: `game_hanoi_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    const seq = [];
+    hanoiMoves(ns[lv - 1], 0, 1, 2, seq);
+    for (const [s, d] of seq) {
+      await game.locator(`[data-hanoi-peg="${s}"]`).click();
+      await game.locator(`[data-hanoi-peg="${d}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_hanoi_l${lv}_win.png`) });
+    entries.push({ group: "Game: Tower of Hanoi", label: `Level ${lv} Win (par ${seq.length})`, file: `game_hanoi_l${lv}_win.png` });
+  }
+}
+
+async function captureW7Partition(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winSeqs = {
+    1: ["part-skip", "part-swap", "part-skip", "part-place"],
+    2: ["part-skip", "part-swap", "part-skip", "part-swap", "part-place"],
+    3: ["part-skip", "part-swap", "part-skip", "part-swap", "part-skip", "part-place"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(100);
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-action="part-place"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_part_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Be the Partition", label: `Level ${lv} Loss (3 mistakes)`, file: `game_part_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const act of winSeqs[lv]) {
+      await game.locator(`[data-action="${act}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_part_l${lv}_win.png`) });
+    entries.push({ group: "Game: Be the Partition", label: `Level ${lv} Win`, file: `game_part_l${lv}_win.png` });
+  }
+}
+
 function buildContactHtml(weekNum, entries) {
   const groups = [];
   const byGroup = new Map();
@@ -431,9 +495,11 @@ async function main() {
       await captureAnimStates(page, box, key, shotsDir, entries);
     }
 
-    // 3. Game levels (loss + win)
-    const game = page.locator("[data-game]").first();
-    if (await game.count()) {
+    // 3. Game levels (loss + win across all games on the page)
+    const games = page.locator("[data-game]");
+    const gameCount = await games.count();
+    for (let gi = 0; gi < gameCount; gi++) {
+      const game = games.nth(gi);
       const gKey = await game.getAttribute("data-game");
       if (gKey === "w1-gripper") await captureW1Game(page, game, shotsDir, entries);
       else if (gKey === "w2-deadline") await captureW2Game(page, game, shotsDir, entries);
@@ -441,6 +507,8 @@ async function main() {
       else if (gKey === "w4-sort-by-hand") await captureW4Game(page, game, shotsDir, entries);
       else if (gKey === "w5-train-shunting") await captureW5Game(page, game, shotsDir, entries);
       else if (gKey === "w6-rewire-it") await captureW6Game(page, game, shotsDir, entries);
+      else if (gKey === "w7-hanoi") await captureW7Hanoi(page, game, shotsDir, entries);
+      else if (gKey === "w7-partition") await captureW7Partition(page, game, shotsDir, entries);
     }
 
     fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");

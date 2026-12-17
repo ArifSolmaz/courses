@@ -34,11 +34,11 @@ function makeRng(seed) {
   };
 }
 
-function canonicalizeStep(rawVars, rawAliases) {
+function canonicalizeWithGroup(rawVars, rawAliases, sharedGroupOf) {
   const obj = rawAliases || {};
   const names = Object.keys(obj).sort();
-  const groupOf = Object.create(null);
-  let nextIdx = 1;
+  const groupOf = sharedGroupOf || Object.create(null);
+  let nextIdx = Object.keys(groupOf).length + 1;
   const aliases = {};
   function tagFor(rawId) {
     if (!groupOf[rawId]) groupOf[rawId] = `g${nextIdx++}`;
@@ -61,6 +61,17 @@ function canonicalizeStep(rawVars, rawAliases) {
     return v;
   }
   return { vars: normVal(rawVars || {}), aliases, groupOf };
+}
+
+function canonicalizeStep(rawVars, rawAliases) {
+  return canonicalizeWithGroup(rawVars, rawAliases, null);
+}
+
+function canonicalizeCallStack(frames, groupOf) {
+  return (frames || []).map((fr) => {
+    const c = canonicalizeWithGroup(fr.vars, fr.aliases, groupOf);
+    return { scope: fr.scope, vars: c.vars, aliases: c.aliases };
+  });
 }
 
 function extractCanonicalObjectLinks(normVars) {
@@ -175,6 +186,13 @@ function verifyWeek(weekNum, seed) {
 
           assert.deepEqual(jf, pf, `${ctx} step ${s}: JS ${JSON.stringify(jf)} != Python ${JSON.stringify(pf)}`);
 
+          if (anim.checkCallStack || Array.isArray(jsFrames[s].call_stack)) {
+            assert.ok(Array.isArray(jsFrames[s].call_stack), `${ctx} step ${s}: missing call_stack in JS frame`);
+            const jStack = canonicalizeCallStack(jsFrames[s].call_stack, jNorm.groupOf);
+            const pStack = canonicalizeCallStack(pySteps[s].call_stack, pNorm.groupOf);
+            assert.deepEqual(jStack, pStack, `${ctx} step ${s} call_stack: JS ${JSON.stringify(jStack)} != Python ${JSON.stringify(pStack)}`);
+          }
+
           const v = jsFrames[s].view;
           const llView = v && Array.isArray(v.nodes)
             ? v
@@ -208,7 +226,7 @@ function verifyWeek(weekNum, seed) {
         assert.ok(sawSelfEdge, `${anim.id} (${modeId}) must draw a self-loop arrow`);
       }
       console.log(
-        `PASS: ${anim.id} (${modeId || "default"}) — ${inputs.length} inputs (seed=${seed}) matched CPython sys.settrace (lines, vars, aliases${anim.allowException ? ", exceptions" : ""}).`
+        `PASS: ${anim.id} (${modeId || "default"}) — ${inputs.length} inputs (seed=${seed}) matched CPython sys.settrace (lines, vars, aliases${anim.checkCallStack ? ", call_stack" : ""}${anim.allowException ? ", exceptions" : ""}).`
       );
     }
   }

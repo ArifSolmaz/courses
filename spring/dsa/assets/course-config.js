@@ -203,7 +203,7 @@
         num: 7,
         slug: "w7",
         title: "Recursion and Fast Sorting",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO4"],
         scenario: "Merging time-stamped multi-sensor logs and sorting 10³–10⁶ readings.",
         topics: ["Base & recursive cases", "Call stack & recursion trees", "Merge sort & Quicksort", "Why O(n log n) vs. O(n²) worst case"],
