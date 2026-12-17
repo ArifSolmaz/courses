@@ -91,5 +91,13 @@ for name,weight in [('midterm',30),('final',40)]:
     assert f'{weight}% of Course Grade' in (ROOT / 'exam-prep' / f'{name}.html').read_text()
 for name in ('legacy-print.html','exam-prep/legacy-midterm.html','exam-prep/legacy-final.html','exam-prep/legacy-formulas.html','web/PHY102_Syllabus.html','web/PHY102_Course_Dashboard.html'):
     assert 'Midterm 30%, Quiz 10%, Lab 10%, Lab Report 10%, Final 40%' in (ROOT / name).read_text(), name
-assert 'optional, ungraded enrichment activity' in (ROOT / 'syllabus.html').read_text()
+# Current navigation contains only required curriculum; historical files remain intact.
+for p in pages:
+    if p == ROOT / "supplementary/index.html":
+        continue
+    src = p.read_text()
+    assert not re.search(r'href="[^"]*(?:supplementary/|legacy-|web/PHY102_(?:Syllabus|Course_Dashboard)|\.\./w[0-9]+/)',src), p
+    assert 'older-heading' not in src, p
+assert len(re.findall(r'class="project-card"', (ROOT / "sims/index.html").read_text())) == 27
+assert 'Optional Project Practice' not in (ROOT / "syllabus.html").read_text()
 print('PASS official assessment weights and archival notices.')
