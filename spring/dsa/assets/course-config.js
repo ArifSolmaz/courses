@@ -150,7 +150,7 @@
         num: 3,
         slug: "w3",
         title: "Arrays and Searching",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO3", "CLO4", "CLO7"],
         scenario: "Thermistor calibration table: find temperature from measured resistance.",
         topics: ["Contiguous memory & O(1) indexing", "Insert/delete cell shifting", "Capacity doubling intuition", "Linear search & Binary search"],

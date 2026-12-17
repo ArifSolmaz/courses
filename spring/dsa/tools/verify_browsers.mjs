@@ -74,6 +74,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w2/worksheet.html",
     "w2/cheatsheet.html",
     "w2/assignment.html",
+    "w3/index.html",
+    "w3/worksheet.html",
+    "w3/cheatsheet.html",
+    "w3/assignment.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -336,6 +340,65 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   assert.equal(await qz.locator(".q-card").count(), 10, "Week 2 practice quiz should draw 10 questions");
 }
 
+async function checkInteractiveW3(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w3/index.html`, { waitUntil: "load" });
+
+  assert.equal(await page.locator("#w3-recap-host .q-card").count(), 5, "Week 3 should render 5 recap questions");
+
+  for (const sel of [
+    '[data-anim="w3-array-memory"]',
+    '[data-anim="w3-shift-ops"]',
+    '[data-anim="w3-capacity-grow"]',
+    '[data-anim="w3-linear-search"]',
+    '[data-anim="w3-binary-search"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  const bsBox = page.locator('[data-anim="w3-binary-search"]');
+  await bsBox.locator(".viz-modes button").nth(1).click();
+  assert.ok((await bsBox.locator(".viz-code").textContent()).includes("40"), "w3-binary-search failed to switch to missing target");
+
+  await verifyMobileSingleViewport(page, '[data-anim="w3-binary-search"]', browserName, transport);
+
+  // Game "Calibration Duel": loss (wasted probe) and binary-search win on Levels 1, 2, 3
+  const game = page.locator('[data-game="w3-duel"]');
+  await game.scrollIntoViewIfNeeded();
+  const winPaths = { 1: [7, 11], 2: [15, 7, 3, 5, 6], 3: [31, 47, 39, 43, 41, 42] };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await game.locator('[data-duel-slot="0"]').click();
+    await game.locator('[data-duel-slot="0"]').click();
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Restart Duel" }).click();
+    for (const s of winPaths[lv]) {
+      await game.locator(`[data-duel-slot="${s}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 3 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 45000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w3 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def linear_find_last(nums, target):\n    last_idx = -1\n    for i in range(len(nums)):\n        if nums[i] == target:\n            last_idx = i\n    return last_idx"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  assert.equal(await page.locator("#w3-quiz-host .q-card").count(), 10, "Week 3 quiz should draw 10 questions");
+}
+
 async function main() {
   const pw = loadPlaywright();
   const srv = await startStaticServer();
@@ -376,6 +439,7 @@ async function main() {
           await checkPages(page, baseUrl, name, transport);
           await checkInteractiveW1(page, baseUrl, name, transport);
           await checkInteractiveW2(page, baseUrl, name, transport);
+          await checkInteractiveW3(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
           console.log(`PASS ALL [${name} | ${transport}://] — W1 & W2 (all pages 1280 & 360, all animations, both games win/loss, Pyodide, quizzes, 0 errors).`);

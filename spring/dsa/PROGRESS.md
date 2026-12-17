@@ -37,13 +37,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - Added 3 missing interactive animations built on `DSAViz` components: `w1-branch-tracer`, `w1-index-strip` (positive/negative indices, `.append()`, `IndexError`), and `w1-range-while` (4 modes: `range(n)`, `range(a,b)`, `range(a,b,step)`, `while`), bringing Week 1 to 6 animations total (210 traced inputs matching CPython `sys.settrace`).
   - Fixed Unit 1 (`temp_c = 32`), Unit 3 (`"while stops at step ="`), and Unit 5 (`None` one-sentence intro + `TypeError` on `total + 10`) wording; added `allow_none: true` for Week 1.
   - Updated `w1_starter.py` & `test_w1.py` so untouched starter passes 0 of 9 checks, and captured Week 1 walkthrough contact sheet (33 screenshots in private repo).
-- **Week 2 Complete (`spring/dsa/w2/` & private `w2/`)**:
-  - `w2/index.html`: Week 1 visual recap + 5 recall questions (`data/recap.js`); Python box + CP1 refresher links; Unit 1 Best vs. Worst Case Scanner (`w2-best-worst`); Unit 2 Loop Operation Dot Grid (`w2-dot-grid`: single, square, triangular, halving); Unit 3 Big-O rules + Growth-Rate Race (`w2-growth-race` with interactive `n` slider) + live `time.perf_counter()` experiment; Unit 4 `"Will It Finish?"` 3-level game (`game-w2.js`); Unit 5 3 coding exercises (0-pass untouched starters); Unit 6 24-question bank (`data/quiz.js`).
-  - `w2/worksheet.html`, `w2/cheatsheet.html`, `w2/assignment.html`, `w2/starter/{w2_starter.py, test_w2.py, data/sensor_batch_w2.txt}`.
-  - Private `w2/`: `session_plan.html`, `checkpoint_quiz.html`, `checkpoint_key.html`, `solutions_all.html`, `assignment_solution_publishable.html`, `exercise_solutions.py`, `reference_solution.py`, `test_w2_hidden.py` (75/75), `part_a_checker.py`, `rubric_and_oral.md`, `walkthrough.html` (24 screenshots).
+- **Week 2 Complete (`spring/dsa/w2/` & private `w2/`)**: Verified with live Pyodide scaling ratios (~2× linear / ~4× quadratic), extended growth chart to `n = 40` with Linear/Zoom/Log₁₀ scale toggles and top-exit arrows, Big-O defined before first use, `**` power notation everywhere, genuine game scaling + first-try stars, and distinct coding exercises.
+- **Week 3 Complete (`spring/dsa/w3/` & private `w3/`)**:
+  - `w3/index.html`: Week 2 visual recap + 5 recall questions (`data/recap.js`); Python box (`list.insert`, `list.pop` + CP1 W6 link); 5 animations (`w3-array-memory`, `w3-shift-ops` insert/delete, `w3-capacity-grow`, `w3-linear-search`, `w3-binary-search` found/not_found — 147 traced runs matching CPython `sys.settrace`); `"Calibration Duel"` 3-level binary-search game; 3 distinct 0-pass exercises (`linear_find_last`, `binary_search_count`, `insert_position`); 24-question bank (`data/quiz.js`).
+  - `w3/worksheet.html`, `w3/cheatsheet.html`, `w3/assignment.html`, `w3/starter/{w3_starter.py, test_w3.py, data/thermistor_table_w3.txt}`.
+  - Private `w3/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `28`-shot `walkthrough.html`).
 
 ## In Progress
-- Short instructor review of Week 2 (`spring-dsa` Draft PR #76).
+- Building **Week 4: Elementary Sorting** (Milestone C).
 
 ## Next
-- Upon approval of Week 2: build Weeks 3–6 one week at a time and the Midterm pack.
+- Complete Weeks 4–6 one week at a time and the Midterm pack, then stop for Phase 2 review.

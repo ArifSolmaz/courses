@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 3: Arrays and Searching — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-game.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="anim-w3.js"></script>
+  <script defer src="game-w3.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="data/quiz.js"></script>
+</head>
+<body data-root="../" data-page="w3">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Week 3 &middot; CLO1, CLO2, CLO3, CLO4, CLO7</p>
+      <h1>Arrays and Searching</h1>
+      <p class="lede">Mechatronics scenario: an NTC thermistor converts measured electrical resistance (in Ohms) into nozzle temperature using a sorted calibration table. Why can a Python list jump to any slot in <strong>O(1)</strong>, why do middle insertions shift neighbors in <strong>O(n)</strong>, and how does binary search cut lookup time from <strong>O(n)</strong> to <strong>O(log n)</strong>?</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Scenario: Thermistor calibration table</span>
+        <span class="chip">Week 2 visual recap + 5 recall checks</span>
+        <span class="chip">5 animated diagrams</span>
+        <span class="chip">Game: Calibration Duel</span>
+        <span class="chip">3 coding checks + 24-question bank</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Printable Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">1-Page Cheat Sheet</a>
+        <a class="btn" href="assignment.html">Weekly Assignment</a>
+      </div>
+    </section>
+
+    <!-- WEEK 2 RECAP -->
+    <section id="sec-recap" class="card" aria-labelledby="h-recap">
+      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 2 Visual Recap &amp; 5 Quick Recall Checks</h2>
+      <p>Keep Week 2's step-counting lens active: today we explain <em>why</em> contiguous memory makes indexing O(1), shifts O(n), and halving O(log n).</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen summary of Week 2 loop shapes and Big-O rules" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">O(1) &amp; O(log n)</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">1 jump or cur = cur // 2</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">log₂(1,000,000) ~ 20 steps</text>
+
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">O(n) vs. O(n²)</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Single loop vs. nested pairs</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Double n -&gt; 2x vs. 4x work</text>
+
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-compare)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">Big-O Two Rules</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">1. Keep dominant term</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">2. Drop constant multipliers</text>
+      </svg>
+      <div id="w3-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Explain why contiguous array layout makes <code>a[i]</code> lookup O(1) while <code>insert(i, x)</code> and <code>pop(i)</code> cost O(n).</li>
+        <li>Explain capacity doubling intuition for why <code>append(x)</code> stays O(1) <em>amortized</em>.</li>
+        <li>Trace and implement <strong>linear search</strong> (O(n) worst case, unsorted or sorted lists).</li>
+        <li>Trace (with <code>low</code>, <code>mid</code>, <code>high</code>) and implement <strong>binary search</strong> (O(log n) worst case, sorted lists only).</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (New Additions to Week 1–2 Set)</span>
+      <ul>
+        <li><code>list.insert(i, x)</code>: inserts <code>x</code> before index <code>i</code> and shifts elements from index <code>i</code> onward right by one slot.</li>
+        <li><code>list.pop(i)</code>: removes and returns the element at index <code>i</code>, shifting elements after <code>i</code> left by one slot (<code>list.pop()</code> with no index removes the last element without shifting).</li>
+      </ul>
+      <p style="margin-bottom:0"><strong>Need a refresher on list methods?</strong>
+        <a href="../../../fall/cp1/web/Week_06.html">CP1 W6: Lists &amp; List Methods</a>
+      </p>
+    </div>
+
+    <!-- UNIT 1: CONTIGUOUS MEMORY & O(1) INDEXING -->
+    <section id="sec-mem" aria-labelledby="h-mem">
+      <h2 id="h-mem"><span class="step-tag">1</span>Contiguous Memory &amp; O(1) Direct Indexing</h2>
+      <p><strong>Mechatronics situation:</strong> Your calibration table stores 5 sensor entries consecutively in RAM starting at byte address <code>1000</code>, with each slot occupying 8 bytes. To read <code>temps[3]</code>, the CPU does not walk slots <code>0, 1, 2</code> first — it computes <code>1000 + 3 * 8 = 1024</code> in one direct arithmetic jump.</p>
+
+      <div data-anim="w3-array-memory"></div>
+
+      <pre data-py-example data-title="Try It · Direct O(1) Address Arithmetic" data-expected-output="Slot 0 byte offset: 0
+Slot 4 byte offset: 32
+Value at slot 4: 35">temps = [22, 24, 29, 31, 35]
+for slot in [0, 4]:
+    offset = slot * 8
+    print("Slot", slot, "byte offset:", offset)
+print("Value at slot 4:", temps[4])</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 1</span>
+        <p>If a 10,000-element temperature array starts at byte address <code>2000</code> with <code>8</code> bytes per slot, what byte address holds <code>temps[500]</code>? Does computing that address take more steps than computing <code>temps[2]</code>?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished contiguous memory &amp; O(1) indexing?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:mem">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 2: INSERT/DELETE SHIFTING & CAPACITY DOUBLING -->
+    <section id="sec-shift" aria-labelledby="h-shift">
+      <h2 id="h-shift"><span class="step-tag">2</span>Middle Edits Shift Neighbors (O(n)) &amp; Capacity Doubling</h2>
+      <p><strong>Mechatronics situation:</strong> Because list cells sit shoulder-to-shoulder with no empty gaps between them, inserting a calibration point at index <code>1</code> requires pushing every element from index <code>1</code> to the end right by one slot. Deleting index <code>1</code> pulls every trailing neighbor left. Meanwhile, <code>append()</code> reserves spare capacity by doubling (2 &rarr; 4 &rarr; 8 &rarr; ...) so most appends cost just 1 step (called <strong>amortized O(1)</strong>: occasional copies spread thinly over many cheap appends).</p>
+
+      <div data-anim="w3-shift-ops"></div>
+      <div data-anim="w3-capacity-grow"></div>
+
+      <pre data-py-example data-title="Try It · Python's list.insert(i, x) and list.pop(i)" data-expected-output="After insert(1, 99): [10, 99, 20, 30, 40]
+Popped middle: 20 | [10, 99, 30, 40]
+Popped tail: 40 | [10, 99, 30]">calib = [10, 20, 30, 40]
+calib.insert(1, 99)
+print("After insert(1, 99):", calib)
+mid_val = calib.pop(2)
+print("Popped middle:", mid_val, "|", calib)
+tail_val = calib.pop()
+print("Popped tail:", tail_val, "|", calib)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 2</span>
+        <p>On a 1,000-element list, how many element shifts does <code>calib.insert(0, 5)</code> cause vs. <code>calib.append(5)</code>? If a dynamic array has length 8 and capacity 8, how many items must be copied during the next <code>append</code>?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished shifting &amp; capacity doubling?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:shift">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 3: LINEAR SEARCH -->
+    <section id="sec-linear" aria-labelledby="h-linear">
+      <h2 id="h-linear"><span class="step-tag">3</span>Linear Search (Works on Any List — O(n))</h2>
+      <p><strong>Mechatronics situation:</strong> When sensor IDs arrive in arbitrary log order (unsorted), the only guaranteed search checks slot <code>0, 1, 2, ...</code> one by one until finding <code>target</code> or reaching the end.</p>
+
+      <div data-anim="w3-linear-search"></div>
+
+      <pre data-py-example data-title="Try It · Linear Search on Unsorted Resistance Samples" data-expected-output="Found 310 at slot: 4
+Missing 999 returns: -1">def linear_search_first(vals, target):
+    for i in range(len(vals)):
+        if vals[i] == target:
+            return i
+    return -1
+
+samples = [240, 120, 415, 185, 310, 530]
+print("Found 310 at slot:", linear_search_first(samples, 310))
+print("Missing 999 returns:", linear_search_first(samples, 999))</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 3</span>
+        <p>Trace <code>linear_search_first([18, 42, 11, 42, 9], 42)</code> on paper. Which index is returned, and how many comparisons occur?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished linear search?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:linear">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 4: BINARY SEARCH -->
+    <section id="sec-binary" aria-labelledby="h-binary">
+      <h2 id="h-binary"><span class="step-tag">4</span>Binary Search on Sorted Tables (O(log n))</h2>
+      <p><strong>Mechatronics situation:</strong> A thermistor calibration table is sorted cleanly in order. Instead of scanning slot by slot, inspect the midpoint <code>mid = (low + high) // 2</code>. One comparison eliminates half of the remaining table at once! Try both <strong>Found</strong> and <strong>Missing</strong> modes below, predicting every midpoint decision.</p>
+
+      <div data-anim="w3-binary-search"></div>
+
+      <pre data-py-example data-title="Try It · Binary Search Implementation" data-expected-output="Found 44 at index: 4
+Missing 40 returns: -1">def binary_search(sorted_vals, target):
+    low = 0
+    high = len(sorted_vals) - 1
+    while low &lt;= high:
+        mid = (low + high) // 2
+        if sorted_vals[mid] == target:
+            return mid
+        elif sorted_vals[mid] &lt; target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return -1
+
+table = [12, 19, 25, 31, 44, 58, 72]
+print("Found 44 at index:", binary_search(table, 44))
+print("Missing 40 returns:", binary_search(table, 40))</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand Trace Check · Unit 4</span>
+        <p>Trace <code>binary_search([10, 20, 30, 40, 50, 60, 70], 25)</code> step by step, writing <code>low</code>, <code>high</code>, and <code>mid</code> on every iteration until <code>low &gt; high</code>.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished binary search?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:binary">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 5: GAME -->
+    <section id="sec-game" aria-labelledby="h-game">
+      <h2 id="h-game"><span class="step-tag">5</span>Game: "Calibration Duel"</h2>
+      <p>Probe the sorted calibration array to isolate the hidden thermistor resistance within binary search's par budget. Probing outside your narrowed <code>[low, high]</code> window wastes a guess and costs a star!</p>
+      <div data-game="w3-duel"></div>
+      <div class="section-done-bar">
+        <span>Won Calibration Duel across Levels 1–3?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:game">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 6: IN-PAGE CODING EXERCISES -->
+    <section id="sec-exercises" aria-labelledby="h-ex">
+      <h2 id="h-ex"><span class="step-tag">6</span>In-Page Coding Exercises (Auto-Checked)</h2>
+      <p>Complete all three exercises using Week 1–3 Python (no sorting built-ins or slicing).</p>
+
+      <div data-py-exercise data-week="3" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Linear Search Returning the LAST Index">
+        <div class="ex-prompt"><p>Write <code>linear_find_last(nums, target)</code> that returns the <strong>rightmost (last)</strong> index where <code>target</code> appears in <code>nums</code>, or <code>-1</code> if absent.</p></div>
+        <script type="text/plain" class="ex-starter">def linear_find_last(nums, target):
+    # Return the highest index i where nums[i] == target, or -1 if absent
+    return -2</script>
+        <script type="text/plain" class="ex-tests">if linear_find_last([10, 42, 18, 42, 9], 42) == 3:
+    print("PASS: returns last occurrence index 3")
+else:
+    print("FAIL: expected 3 for [10, 42, 18, 42, 9]")
+
+if linear_find_last([10, 20, 30], 99) == -1 and linear_find_last([], 5) == -1:
+    print("PASS: missing item and empty list return -1")
+else:
+    print("FAIL: missing or empty list should return -1")
+
+if linear_find_last([7, 7, 7], 7) == 2:
+    print("PASS: all duplicates returns last index 2")
+else:
+    print("FAIL: expected 2 for [7, 7, 7]")</script>
+        <div class="ex-hint"><p>Walk backwards with <code>range(len(nums) - 1, -1, -1)</code>, or track <code>found = -1</code> across a forward scan.</p></div>
+      </div>
+
+      <div data-py-exercise data-week="3" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Binary Search With Step Counter">
+        <div class="ex-prompt"><p>Write <code>binary_search_count(sorted_nums, target)</code> returning a 2-element list <code>[index, comparisons]</code>, where <code>comparisons</code> counts how many loop passes inspect <code>mid</code> and <code>index</code> is <code>-1</code> if missing.</p></div>
+        <script type="text/plain" class="ex-starter">def binary_search_count(sorted_nums, target):
+    # Return [index, comparisons] (1 comparison counted per mid slot inspected)
+    return [-2, -2]</script>
+        <script type="text/plain" class="ex-tests">if binary_search_count([10, 20, 30, 40, 50, 60, 70], 40) == [3, 1]:
+    print("PASS: hit on first midpoint returns [3, 1]")
+else:
+    print("FAIL: expected [3, 1] for hitting center")
+
+if binary_search_count([10, 20, 30, 40, 50, 60, 70], 60) == [5, 2]:
+    print("PASS: right-half hit returns [5, 2]")
+else:
+    print("FAIL: expected [5, 2] for target 60")
+
+if binary_search_count([10, 20, 30, 40, 50, 60, 70], 25) == [-1, 3] and binary_search_count([], 5) == [-1, 0]:
+    print("PASS: missing and empty handled cleanly")
+else:
+    print("FAIL: expected [-1, 3] for 25 and [-1, 0] for empty")</script>
+        <div class="ex-hint"><p>Inside <code>while low &lt;= high:</code>, compute <code>mid = (low + high) // 2</code>, increment <code>comps = comps + 1</code>, and return <code>[mid, comps]</code> on match.</p></div>
+      </div>
+
+      <div data-py-exercise data-week="3" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Sorted Insertion Index via Binary Search">
+        <div class="ex-prompt"><p>Write <code>insert_position(sorted_nums, target)</code> using O(log n) binary search to return the index where <code>target</code> sits (or where it would be inserted to keep ascending order — i.e., the first index with value <code>&gt;= target</code>, or <code>len(sorted_nums)</code> if larger than all items).</p></div>
+        <script type="text/plain" class="ex-starter">def insert_position(sorted_nums, target):
+    # Return first index >= target using O(log n) binary search bounds
+    return -1</script>
+        <script type="text/plain" class="ex-tests">if insert_position([10, 20, 30, 40], 25) == 2:
+    print("PASS: 25 inserts cleanly at index 2")
+else:
+    print("FAIL: expected index 2 for inserting 25 into [10, 20, 30, 40]")
+
+if insert_position([10, 20, 30, 40], 5) == 0 and insert_position([10, 20, 30, 40], 50) == 4:
+    print("PASS: front and back boundaries return 0 and len")
+else:
+    print("FAIL: expected 0 for 5 and 4 for 50")
+
+if insert_position([10, 20, 20, 40], 20) == 1 and insert_position([], 15) == 0:
+    print("PASS: duplicates return leftmost slot 1 and empty returns 0")
+else:
+    print("FAIL: expected 1 for duplicate 20 and 0 for empty list")</script>
+        <div class="ex-hint"><p>Keep <code>ans = len(sorted_nums)</code>; whenever <code>sorted_nums[mid] &gt;= target</code>, save <code>ans = mid</code> and tighten <code>high = mid - 1</code> to check for an earlier index.</p></div>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Completed all three coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w3:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 7: PRACTICE QUIZ -->
+    <section id="sec-quiz" aria-labelledby="h-quiz">
+      <h2 id="h-quiz"><span class="step-tag">7</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
+      <p>Check each question immediately (targeted hints on misconceptions) or click <strong>Check all answers</strong>.</p>
+      <div id="w3-quiz-host"></div>
+    </section>
+
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of shifts, capacity doubling, and binary search bounds.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of array vs. search costs and common bugs.</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A binary-search trace + Part B variations + NTC thermistor table lookup.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W3) {
+        window.DSAQuiz.mount(document.getElementById("w3-recap-host"), {
+          week: 3,
+          bank: window.DSA_RECAP_W3,
+          count: 5,
+          title: "Quick Recall · 5 Week 2 Questions",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W3) {
+        window.DSAQuiz.mount(document.getElementById("w3-quiz-host"), {
+          week: 3,
+          bank: window.DSA_QUIZ_W3,
+          count: 10
+        });
+      }
+    });
+  </script>
+</body>
+</html>
