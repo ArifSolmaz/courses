@@ -188,7 +188,10 @@
             var num = Number(String(ans).trim());
             ok = isFinite(num) && Math.abs(num - Number(q.answer)) <= (q.tolerance || 1e-6);
           } else if (q.type === "order") {
-            ok = JSON.stringify(ans) === JSON.stringify(q.answer);
+            var expOrder = (Array.isArray(q.answer) && typeof q.answer[0] === "number" && q.items)
+              ? q.answer.map(function (idx) { return q.items[idx]; })
+              : q.answer;
+            ok = JSON.stringify(ans) === JSON.stringify(expOrder);
           } else {
             var expected = Array.isArray(q.answer) ? q.answer : [q.answer];
             var userNorm = normOutput(ans);

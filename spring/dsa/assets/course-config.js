@@ -176,7 +176,7 @@
         num: 5,
         slug: "w5",
         title: "Stacks and Queues",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO3", "CLO7"],
         scenario: "3D printer / CNC command queue and ring buffer moving-average filter.",
         topics: ["LIFO & FIFO operations", "list vs. collections.deque", "Fixed-size ring buffer", "First classes & bracket matching"],

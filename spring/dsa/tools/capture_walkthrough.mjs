@@ -275,6 +275,36 @@ async function captureW4Game(page, game, shotsDir, entries) {
   }
 }
 
+async function captureW5Game(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winActions = {
+    1: ["shunt-push", "shunt-direct", "shunt-pop", "shunt-direct"],
+    2: ["shunt-push", "shunt-direct", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
+    3: ["shunt-push", "shunt-push", "shunt-direct", "shunt-pop", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
+  };
+
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(120);
+
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-action="shunt-direct"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Train Shunting", label: `Level ${lv} Loss (0 stars)`, file: `game_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    await page.waitForTimeout(100);
+    for (const step of winActions[lv]) {
+      await game.locator(`[data-action="${step}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_win.png`) });
+    entries.push({ group: "Game: Train Shunting", label: `Level ${lv} Win`, file: `game_l${lv}_win.png` });
+  }
+}
+
 function buildContactHtml(weekNum, entries) {
   const groups = [];
   const byGroup = new Map();
@@ -376,6 +406,7 @@ async function main() {
       else if (gKey === "w2-deadline") await captureW2Game(page, game, shotsDir, entries);
       else if (gKey === "w3-duel") await captureW3Game(page, game, shotsDir, entries);
       else if (gKey === "w4-sort-by-hand") await captureW4Game(page, game, shotsDir, entries);
+      else if (gKey === "w5-train-shunting") await captureW5Game(page, game, shotsDir, entries);
     }
 
     fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");

@@ -82,6 +82,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w4/worksheet.html",
     "w4/cheatsheet.html",
     "w4/assignment.html",
+    "w5/index.html",
+    "w5/worksheet.html",
+    "w5/cheatsheet.html",
+    "w5/assignment.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -474,6 +478,82 @@ async function checkInteractiveW4(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w4-quiz-host .q-card").count(), 10, "Week 4 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW5(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w5/index.html`, { waitUntil: "load" });
+
+  assert.equal(await page.locator("#w5-recap-host .q-card").count(), 5, "Week 5 should render 5 recap questions");
+
+  for (const sel of [
+    '[data-anim="w5-stack-plates"]',
+    '[data-anim="w5-queue-conveyor"]',
+    '[data-anim="w5-ring-buffer"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  const stBox = page.locator('[data-anim="w5-stack-plates"]');
+  await stBox.locator(".viz-modes button").nth(1).click();
+  assert.ok((await stBox.locator(".viz-code").textContent()).includes("is_balanced"), "w5-stack-plates failed to switch to brackets mode");
+  const rbBox = page.locator('[data-anim="w5-ring-buffer"]');
+  await rbBox.locator(".viz-modes button").nth(1).click();
+  assert.ok((await rbBox.locator(".viz-code").textContent()).includes("CommandRing"), "w5-ring-buffer failed to switch to cnc_refuse mode");
+
+  await verifyMobileSingleViewport(page, '[data-anim="w5-ring-buffer"]', browserName, transport);
+
+  // Verify offline/online Pyodide runs collections.deque example cleanly (.py-box #2)
+  const dequeBox = page.locator(".py-box").nth(2);
+  await dequeBox.scrollIntoViewIfNeeded();
+  await dequeBox.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelectorAll(".py-box")[2];
+    return b && (b.querySelector(".py-status")?.textContent || "").includes("Finished");
+  }, { timeout: 45000 });
+  const dequeOut = await dequeBox.locator(".py-output").textContent();
+  assert.ok(dequeOut.includes("G0 X10"), `${browserName} (${transport}): collections.deque failed: ${dequeOut}`);
+
+  // Game "Train Shunting": genuine loss + win across Levels 1, 2, 3
+  const game = page.locator('[data-game="w5-train-shunting"]');
+  await game.scrollIntoViewIfNeeded();
+  const winActions = {
+    1: ["shunt-push", "shunt-direct", "shunt-pop", "shunt-direct"],
+    2: ["shunt-push", "shunt-direct", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
+    3: ["shunt-push", "shunt-push", "shunt-direct", "shunt-pop", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-action="shunt-direct"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const step of winActions[lv]) {
+      await game.locator(`[data-action="${step}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 5 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 45000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w5 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def reverse_with_stack(vals):\n    st = []\n    for x in vals:\n        st.append(x)\n    out = []\n    while len(st) > 0:\n        out.append(st.pop())\n    return out"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  assert.equal(await page.locator("#w5-quiz-host .q-card").count(), 10, "Week 5 quiz should draw 10 questions");
+}
+
 async function main() {
   const pw = loadPlaywright();
   const srv = await startStaticServer();
@@ -516,9 +596,10 @@ async function main() {
           await checkInteractiveW2(page, baseUrl, name, transport);
           await checkInteractiveW3(page, baseUrl, name, transport);
           await checkInteractiveW4(page, baseUrl, name, transport);
+          await checkInteractiveW5(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W4 (all pages 1280 & 360, all animations, all games win/loss, Pyodide, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W5 (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

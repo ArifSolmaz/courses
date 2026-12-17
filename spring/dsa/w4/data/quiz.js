@@ -232,7 +232,13 @@ window.DSA_QUIZ_W4 = [
       "    a[j + 1] = a[j];  j = j - 1",
       "a[j + 1] = key"
     ],
-    answer: [0, 1, 2, 3, 4],
+    answer: [
+      "key = a[i]",
+      "j = i - 1",
+      "while j >= 0 and a[j] > key:",
+      "    a[j + 1] = a[j];  j = j - 1",
+      "a[j + 1] = key"
+    ],
     hint: "Save key first, start j immediately left of i, shift right while a[j] > key, then drop key into the open slot j + 1.",
     explain: "Saving key before shifting frees slot i; once the loop stops, j + 1 is the exact gap where key belongs."
   },
@@ -431,7 +437,12 @@ window.DSA_QUIZ_W4 = [
       "    if a[j] < a[min_idx]: min_idx = j",
       "temp = a[i]; a[i] = a[min_idx]; a[min_idx] = temp"
     ],
-    answer: [0, 1, 2, 3],
+    answer: [
+      "min_idx = i",
+      "for j in range(i + 1, len(a)):",
+      "    if a[j] < a[min_idx]: min_idx = j",
+      "temp = a[i]; a[i] = a[min_idx]; a[min_idx] = temp"
+    ],
     hint: "Assume index i holds the smallest item first, scan j = i + 1..end to update min_idx, then swap once AFTER the inner loop finishes.",
     explain: "Crucially, the swap happens ONCE after the inner j loop finds the true minimum across all remaining slots."
   }

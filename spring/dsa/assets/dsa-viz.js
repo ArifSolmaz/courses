@@ -1182,6 +1182,325 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Stack View (Week 5 LIFO Stack of Plates)
+     -------------------------------------------------------------------------- */
+  function createStackView(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x != null ? cfg.x : 40;
+    var y0 = cfg.y != null ? cfg.y : 22;
+    var boxW = cfg.width != null ? cfg.width : 190;
+    var boxH = cfg.height != null ? cfg.height : 176;
+    var slotH = cfg.slotH != null ? cfg.slotH : 28;
+    var plateW = boxW - 24;
+    var bottomY = y0 + boxH;
+
+    var frameLayer = svgEl("g", { class: "viz-stack-frame" });
+    var plateLayer = svgEl("g", { class: "viz-stack-plates" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+
+    frameLayer.appendChild(svgEl("text", {
+      x: x0 + boxW / 2,
+      y: y0 - 7,
+      "text-anchor": "middle",
+      "font-size": 11,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)",
+      fill: "var(--heading)"
+    }, cfg.label || "LIFO Stack (top is open)"));
+
+    frameLayer.appendChild(svgEl("path", {
+      d: "M " + x0 + " " + (y0 + 6) + " L " + x0 + " " + bottomY + " L " + (x0 + boxW) + " " + bottomY + " L " + (x0 + boxW) + " " + (y0 + 6),
+      fill: "none",
+      stroke: "var(--border-strong)",
+      "stroke-width": 2.5,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
+    }));
+
+    var emptyTxt = svgEl("text", {
+      x: x0 + boxW / 2,
+      y: bottomY - boxH / 2 + 4,
+      "text-anchor": "middle",
+      "font-size": 11,
+      "font-family": "var(--font-mono)",
+      fill: "var(--dim)"
+    }, "(empty stack)");
+    frameLayer.appendChild(emptyTxt);
+
+    var topPtr = svgEl("g", { class: "viz-ptr-g" });
+    topPtr.appendChild(svgEl("text", {
+      x: 0,
+      y: 0,
+      "text-anchor": "start",
+      "font-size": 11,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)",
+      fill: "var(--sem-active)"
+    }, "◀ top"));
+    topPtr.style.opacity = "0";
+    ptrLayer.appendChild(topPtr);
+
+    svg.appendChild(frameLayer);
+    svg.appendChild(plateLayer);
+    svg.appendChild(ptrLayer);
+
+    var plateMap = Object.create(null);
+
+    return {
+      update: function (items, state) {
+        state = state || {};
+        emptyTxt.style.opacity = items.length === 0 ? "1" : "0";
+        var seen = Object.create(null);
+        var maxVis = Math.max(1, Math.floor((boxH - 10) / (slotH + 4)));
+        var stepY = items.length > maxVis ? Math.floor((boxH - 10 - slotH) / Math.max(1, items.length - 1)) : (slotH + 4);
+
+        items.forEach(function (it, idx) {
+          var isObj = typeof it === "object" && it !== null;
+          var key = isObj && it.id != null ? String(it.id) : "plate-" + idx;
+          var val = isObj ? it.value : it;
+          var role = (state.roles && state.roles[idx]) || (idx === items.length - 1 ? "active" : "neutral");
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          seen[key] = true;
+
+          var g = plateMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-plate-key": key });
+            g.appendChild(svgEl("rect", {
+              x: 0,
+              y: 0,
+              width: plateW,
+              height: slotH,
+              rx: 5,
+              "stroke-width": 2
+            }));
+            g.appendChild(svgEl("text", {
+              x: plateW / 2,
+              y: slotH / 2 + 4,
+              "text-anchor": "middle",
+              "font-size": 12.5,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            g.appendChild(svgEl("text", {
+              x: 8,
+              y: slotH / 2 + 4,
+              "text-anchor": "start",
+              "font-size": 9.5,
+              "font-family": "var(--font-mono)",
+              fill: "var(--dim)"
+            }));
+            plateLayer.appendChild(g);
+            plateMap[key] = g;
+          }
+
+          var tx = x0 + 12;
+          var ty = bottomY - 6 - slotH - idx * stepY;
+          g.style.transform = "translate(" + tx + "px, " + ty + "px)";
+          var rEl = g.children[0];
+          var tEl = g.children[1];
+          var iEl = g.children[2];
+          rEl.setAttribute("fill", rc.fill);
+          rEl.setAttribute("stroke", rc.stroke);
+          rEl.setAttribute("stroke-dasharray", rc.dash);
+          tEl.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          tEl.textContent = String(val);
+          iEl.textContent = "[" + idx + "]";
+        });
+
+        Object.keys(plateMap).forEach(function (k) {
+          if (!seen[k]) {
+            plateMap[k].remove();
+            delete plateMap[k];
+          }
+        });
+
+        if (state.errorBadge) {
+          topPtr.style.opacity = "1";
+          topPtr.style.transform = "translate(" + (x0 + boxW + 8) + "px, " + (bottomY - 12) + "px)";
+          topPtr.children[0].setAttribute("fill", "var(--sem-error)");
+          topPtr.children[0].textContent = state.errorBadge;
+        } else if (items.length > 0) {
+          var topY = bottomY - 6 - slotH - (items.length - 1) * stepY + slotH / 2 + 4;
+          topPtr.style.opacity = "1";
+          topPtr.style.transform = "translate(" + (x0 + boxW + 8) + "px, " + topY + "px)";
+          topPtr.children[0].setAttribute("fill", "var(--sem-active)");
+          topPtr.children[0].textContent = "◀ top=[" + (items.length - 1) + "]";
+        } else {
+          topPtr.style.opacity = "0";
+        }
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Persistent Circular Ring Buffer View (Week 5 Fixed-Size Ring Buffer)
+     -------------------------------------------------------------------------- */
+  function createRingBufferView(svg, opts) {
+    var cfg = opts || {};
+    var cx = cfg.cx != null ? cfg.cx : 165;
+    var cy = cfg.cy != null ? cfg.cy : 112;
+    var r = cfg.radius != null ? cfg.radius : 76;
+
+    var ringLayer = svgEl("g", { class: "viz-ring-bg" });
+    var slotLayer = svgEl("g", { class: "viz-ring-slots" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+
+    ringLayer.appendChild(svgEl("circle", {
+      cx: cx,
+      cy: cy,
+      r: r,
+      fill: "none",
+      stroke: "var(--border-strong)",
+      "stroke-width": 1.5,
+      "stroke-dasharray": "4 4"
+    }));
+    var centerTitle = svgEl("text", {
+      x: cx,
+      y: cy - 3,
+      "text-anchor": "middle",
+      "font-size": 11.5,
+      "font-weight": 700,
+      "font-family": "var(--font-mono)",
+      fill: "var(--heading)"
+    }, "");
+    var centerSub = svgEl("text", {
+      x: cx,
+      y: cy + 14,
+      "text-anchor": "middle",
+      "font-size": 10,
+      "font-family": "var(--font-mono)",
+      fill: "var(--dim)"
+    }, "");
+    ringLayer.append(centerTitle, centerSub);
+
+    svg.appendChild(ringLayer);
+    svg.appendChild(slotLayer);
+    svg.appendChild(ptrLayer);
+
+    var slotMap = Object.create(null);
+    var ptrMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        var cap = Math.max(1, state.cap || 5);
+        var buf = state.buf || [];
+        var occupied = state.occupied || {};
+        var roles = state.roles || {};
+        centerTitle.textContent = state.centerTitle != null ? state.centerTitle : ("count " + (state.count || 0) + "/" + cap);
+        centerSub.textContent = state.centerSub || "";
+
+        var boxW = 46;
+        var boxH = 34;
+        var seen = Object.create(null);
+
+        for (var idx = 0; idx < cap; idx++) {
+          var key = "ring-" + idx;
+          seen[key] = true;
+          var angle = -Math.PI / 2 + (idx * 2 * Math.PI) / cap;
+          var sx = cx + r * Math.cos(angle);
+          var sy = cy + r * Math.sin(angle);
+
+          var g = slotMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-ring-slot": key });
+            g.appendChild(svgEl("rect", {
+              x: -boxW / 2,
+              y: -boxH / 2,
+              width: boxW,
+              height: boxH,
+              rx: 6,
+              "stroke-width": 2
+            }));
+            g.appendChild(svgEl("text", {
+              x: 0,
+              y: 3,
+              "text-anchor": "middle",
+              "font-size": 12,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            g.appendChild(svgEl("text", {
+              x: 0,
+              y: boxH / 2 + 12,
+              "text-anchor": "middle",
+              "font-size": 9.5,
+              "font-family": "var(--font-mono)",
+              fill: "var(--dim)"
+            }));
+            slotLayer.appendChild(g);
+            slotMap[key] = g;
+          }
+
+          g.style.transform = "translate(" + sx.toFixed(1) + "px, " + sy.toFixed(1) + "px)";
+          var isOcc = Boolean(occupied[idx]);
+          var role = roles[idx] || (isOcc ? "active" : "neutral");
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+
+          var rect = g.children[0];
+          var valTxt = g.children[1];
+          var idxTxt = g.children[2];
+          rect.setAttribute("fill", isOcc ? rc.fill : "var(--bg-soft)");
+          rect.setAttribute("stroke", isOcc ? rc.stroke : "var(--border-strong)");
+          rect.setAttribute("stroke-dasharray", isOcc ? rc.dash : "4 3");
+          valTxt.setAttribute("fill", isOcc ? (role === "neutral" ? "var(--heading)" : rc.text) : "var(--dim)");
+          // Unused slots visibly empty even when backing Python list holds 0
+          valTxt.textContent = isOcc ? String(buf[idx]) : "—";
+          idxTxt.textContent = "[" + idx + "]";
+        }
+
+        Object.keys(slotMap).forEach(function (k) {
+          if (!seen[k]) {
+            slotMap[k].remove();
+            delete slotMap[k];
+          }
+        });
+
+        // Pointers: head & tail outside slots
+        var pointers = state.pointers || {};
+        var stackByIdx = Object.create(null);
+        var seenPtr = Object.create(null);
+        Object.keys(pointers).forEach(function (pname) {
+          var pIdx = pointers[pname];
+          if (pIdx == null || pIdx < 0 || pIdx >= cap) return;
+          seenPtr[pname] = true;
+          var stackPos = stackByIdx[pIdx] || 0;
+          stackByIdx[pIdx] = stackPos + 1;
+
+          var pg = ptrMap[pname];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-ptr-g", "data-ring-ptr": pname });
+            pg.appendChild(svgEl("text", {
+              x: 0,
+              y: 0,
+              "text-anchor": "middle",
+              "font-size": 10.5,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            ptrLayer.appendChild(pg);
+            ptrMap[pname] = pg;
+          }
+          var ang = -Math.PI / 2 + (pIdx * 2 * Math.PI) / cap;
+          var pr = r + 35 + stackPos * 14;
+          var px = cx + pr * Math.cos(ang);
+          var py = cy + pr * Math.sin(ang) + 3;
+          pg.style.transform = "translate(" + px.toFixed(1) + "px, " + py.toFixed(1) + "px)";
+          pg.children[0].setAttribute("fill", pname === "head" ? "var(--sem-active)" : "var(--sem-pivot)");
+          pg.children[0].textContent = pname + "=" + pIdx;
+        });
+
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtr[k]) {
+            ptrMap[k].remove();
+            delete ptrMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -1541,6 +1860,8 @@
     createDotGrid: createDotGrid,
     createGrowthChart: createGrowthChart,
     createBarChart: createBarChart,
+    createStackView: createStackView,
+    createRingBufferView: createRingBufferView,
     ROLE_COLORS: ROLE_COLORS
   };
 })(window);

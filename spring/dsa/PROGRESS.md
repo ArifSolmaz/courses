@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–4 Complete; starting Week 5 (Stacks and Queues).
+- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–5 Complete; starting Week 6 (Linked Lists).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -48,8 +48,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w4/worksheet.html`, `w4/cheatsheet.html`, `w4/assignment.html`, `w4/starter/{w4_starter.py, test_w4.py, data/distance_spikes_w4.txt}`.
   - Private `w4/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `25`-shot `walkthrough.html`).
 
+- **Week 5 Complete (`spring/dsa/w5/` & private `w5/`)**:
+  - Upgraded `trace_python.py` for `collections.deque` and `verify_animations.cjs` (`canonicalizeStep` + `defaultInputByMode`), added persistent `createStackView` & `createRingBufferView` to `dsa-viz.js`, and fixed `dsa-quiz.js` `order` answer handling cleanly.
+  - `w5/index.html`: Week 4 visual recap + 5 recall questions (`data/recap.js`); Python box (`class`, `__init__`, `self`, `[0] * n`, `%`, `from collections import deque`, `raise IndexError` + CP1 W6/W9/W11 links); 3 animations / 5 modes (`w5-stack-plates` `ops` & `brackets`, `w5-queue-conveyor` `collections.deque`, `w5-ring-buffer` `sensor_overwrite` & `cnc_refuse` — 105 traced runs matching CPython `sys.settrace`); `"Train Shunting"` 3-level game with 3-mistake loss; 3 distinct 0-pass exercises (`reverse_with_stack`, `brackets_balanced`, `SensorRingBuffer`); 24-question bank (`data/quiz.js`). Offline `file://` Pyodide execution of `from collections import deque` verified in both Chromium and WebKit.
+  - `w5/worksheet.html`, `w5/cheatsheet.html`, `w5/assignment.html`, `w5/starter/{w5_starter.py, test_w5.py, data/cnc_commands_w5.txt}`.
+  - Private `w5/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `22`-shot `walkthrough.html`).
+
 ## In Progress
-- Building **Week 5: Stacks and Queues** (`collections.deque`, `class Stack`, ring buffers, and *"Train Shunting"*).
+- Building **Week 6: Linked Lists** (`None` / `is None`, default arguments, singly/doubly pointer rewiring, and *"Rewire It"*).
 
 ## Next
-- Complete Week 5, Week 6, and the Midterm pack (review pack, practice exam, parallel Midterm A & B), then push and stop for Phase 2 review.
+- Complete Week 6 and the Midterm pack (review pack, practice exam, parallel Midterm A & B), then push and stop for Phase 2 review.

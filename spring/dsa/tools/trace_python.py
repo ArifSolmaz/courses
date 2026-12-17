@@ -15,11 +15,12 @@ import io
 import json
 import sys
 import types
+from collections import deque
 from contextlib import redirect_stdout
 
 
 def _is_tracked_obj(v):
-    if isinstance(v, (list, dict, set)):
+    if isinstance(v, (list, dict, set, deque)):
         return True
     if isinstance(v, (bool, int, float, str, bytes, tuple, range, types.ModuleType, type)) or v is None:
         return False
@@ -37,7 +38,7 @@ def _get_obj_id(v, id_map, keep_alive):
 def _serialize_val(v, id_map, keep_alive, seen=None):
     if seen is None:
         seen = set()
-    if isinstance(v, list):
+    if isinstance(v, (list, deque)):
         py_id = id(v)
         if py_id in seen:
             return f"<cycle:{_get_obj_id(v, id_map, keep_alive)}>"

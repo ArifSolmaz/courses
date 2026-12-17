@@ -31,19 +31,33 @@ function makeRng(seed) {
   };
 }
 
-function canonicalAliases(raw) {
-  const obj = raw || {};
+function canonicalizeStep(rawVars, rawAliases) {
+  const obj = rawAliases || {};
   const names = Object.keys(obj).sort();
   const groupOf = Object.create(null);
   let nextIdx = 1;
-  const out = {};
+  const aliases = {};
+  function tagFor(rawId) {
+    if (!groupOf[rawId]) groupOf[rawId] = `g${nextIdx++}`;
+    return groupOf[rawId];
+  }
   for (const name of names) {
     const tag = obj[name];
     if (!tag) continue;
-    if (!groupOf[tag]) groupOf[tag] = `g${nextIdx++}`;
-    out[name] = groupOf[tag];
+    aliases[name] = tagFor(tag);
   }
-  return out;
+  function normVal(v) {
+    if (Array.isArray(v)) return v.map(normVal);
+    if (v && typeof v === "object") {
+      const out = {};
+      for (const k of Object.keys(v).sort()) {
+        out[k] = k === "__id__" && typeof v[k] === "string" ? tagFor(v[k]) : normVal(v[k]);
+      }
+      return out;
+    }
+    return v;
+  }
+  return { vars: normVal(rawVars || {}), aliases };
 }
 
 function discoverWeeks() {
@@ -84,13 +98,15 @@ function verifyWeek(weekNum, seed) {
     const modes = anim.modes && anim.modes.length ? anim.modes : [null];
     for (const rawMode of modes) {
       const modeId = rawMode && typeof rawMode === "object" ? rawMode.id : rawMode;
-      const inputs = [anim.defaultInput];
+      const firstInput =
+        (anim.defaultInputByMode && modeId && anim.defaultInputByMode[modeId]) || anim.defaultInput;
+      const inputs = [firstInput];
       for (let r = 0; r < 20; r++) {
         const gen = anim.randomInput(modeId, rng);
         inputs.push(gen && typeof gen === "object" && "value" in gen ? gen.value : gen);
       }
 
-      const defaultCode = anim.getCode(anim.defaultInput, modeId).join("\n");
+      const defaultCode = anim.getCode(firstInput, modeId).join("\n");
       checkCodeAst(defaultCode, weekNum, `w${weekNum} anim:${anim.id}(${modeId || "default"})`);
 
       for (let ci = 0; ci < inputs.length; ci++) {
@@ -107,19 +123,21 @@ function verifyWeek(weekNum, seed) {
         );
 
         for (let s = 0; s < jsFrames.length; s++) {
+          const jNorm = canonicalizeStep(jsFrames[s].vars, jsFrames[s].aliases);
           const jf = {
             line: jsFrames[s].line,
             scope: jsFrames[s].scope,
-            vars: jsFrames[s].vars,
-            aliases: canonicalAliases(jsFrames[s].aliases),
+            vars: jNorm.vars,
+            aliases: jNorm.aliases,
           };
           if (jsFrames[s].exception) jf.exception = jsFrames[s].exception;
 
+          const pNorm = canonicalizeStep(pySteps[s].vars, pySteps[s].aliases);
           const pf = {
             line: pySteps[s].line,
             scope: pySteps[s].scope,
-            vars: pySteps[s].vars,
-            aliases: canonicalAliases(pySteps[s].aliases),
+            vars: pNorm.vars,
+            aliases: pNorm.aliases,
           };
           if (pySteps[s].exception) pf.exception = pySteps[s].exception;
 
