@@ -2060,6 +2060,209 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Hash Table View (Week 8 Chaining, Linear Probing, & Rehash)
+     Supports mode="chaining" (bucket indices + linked chain nodes) and
+     mode="probing" (indexed slots + probe pointers + load factor bar).
+     -------------------------------------------------------------------------- */
+  function createHashTableView(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x != null ? cfg.x : 24;
+    var y0 = cfg.y != null ? cfg.y : 34;
+    var rowH = cfg.rowH != null ? cfg.rowH : 34;
+    var bucketW = cfg.bucketW != null ? cfg.bucketW : 56;
+    var nodeW = cfg.nodeW != null ? cfg.nodeW : 72;
+    var gapX = cfg.gapX != null ? cfg.gapX : 26;
+    var slotW = cfg.slotW != null ? cfg.slotW : 64;
+    var slotH = cfg.slotH != null ? cfg.slotH : 44;
+
+    var defs = svg.querySelector("defs") || svgEl("defs", {});
+    if (!defs.parentNode) svg.appendChild(defs);
+    if (!defs.querySelector("#viz-hash-arr")) {
+      var mk = svgEl("marker", { id: "viz-hash-arr", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: "var(--sem-active)" }));
+      defs.appendChild(mk);
+    }
+
+    var bannerText = svgEl("text", { x: x0, y: Math.max(15, y0 - 14), "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-active)" }, "");
+    var alphaGroup = svgEl("g", {});
+    var alphaBg = svgEl("rect", { x: 0, y: 0, width: 150, height: 10, rx: 4, fill: "var(--bg-soft)", stroke: "var(--border)" });
+    var alphaFill = svgEl("rect", { x: 0, y: 0, width: 0, height: 10, rx: 4, fill: "var(--sem-done)" });
+    var alphaLbl = svgEl("text", { x: 0, y: -4, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "");
+    alphaGroup.append(alphaBg, alphaFill, alphaLbl);
+    alphaGroup.style.display = "none";
+
+    var bucketLayer = svgEl("g", { class: "viz-ht-buckets" });
+    var edgeLayer = svgEl("g", { class: "viz-ht-edges" });
+    var nodeLayer = svgEl("g", { class: "viz-ht-nodes" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+    svg.append(bannerText, alphaGroup, bucketLayer, nodeLayer, edgeLayer, ptrLayer);
+
+    var bMap = Object.create(null);
+    var nMap = Object.create(null);
+    var eMap = Object.create(null);
+    var pMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        var mode = state.mode || cfg.mode || "chaining";
+        var buckets = state.buckets || [];
+        var bRoles = state.bucketRoles || {};
+        var iRoles = state.itemRoles || {};
+        var pointers = state.pointers || {};
+
+        bannerText.textContent = state.hashBanner || "";
+
+        if (state.alphaRatio != null) {
+          alphaGroup.style.display = "";
+          alphaGroup.style.transform = "translate(" + (cfg.alphaX != null ? cfg.alphaX : 420) + "px, " + (cfg.alphaY != null ? cfg.alphaY : 18) + "px)";
+          var clampedR = Math.max(0, Math.min(1, Number(state.alphaRatio)));
+          alphaFill.setAttribute("width", String(Math.round(150 * clampedR)));
+          alphaFill.setAttribute("fill", state.alphaOver ? "var(--sem-error)" : "var(--sem-done)");
+          alphaLbl.setAttribute("fill", state.alphaOver ? "var(--sem-error)" : "var(--heading)");
+          alphaLbl.textContent = state.alphaText || ("alpha = " + clampedR.toFixed(2));
+        } else {
+          alphaGroup.style.display = "none";
+        }
+
+        var seenB = Object.create(null);
+        var seenN = Object.create(null);
+        var seenE = Object.create(null);
+        var seenP = Object.create(null);
+
+        if (mode === "chaining") {
+          buckets.forEach(function (chain, bi) {
+            var bKey = "b" + bi;
+            seenB[bKey] = true;
+            var role = bRoles[bi] || "neutral";
+            var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+            var by = y0 + bi * rowH;
+
+            var bg = bMap[bKey];
+            if (!bg) {
+              bg = svgEl("g", { class: "viz-cell-g", "data-ht-bucket": String(bi) });
+              bg.appendChild(svgEl("rect", { x: 0, y: 0, width: bucketW, height: rowH - 5, rx: 5, "stroke-width": 1.8 }));
+              bg.appendChild(svgEl("text", { x: bucketW / 2, y: (rowH - 5) / 2 + 4, "text-anchor": "middle", "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+              bucketLayer.appendChild(bg);
+              bMap[bKey] = bg;
+            }
+            bg.style.transform = "translate(" + x0 + "px, " + by + "px)";
+            bg.children[0].setAttribute("fill", rc.fill);
+            bg.children[0].setAttribute("stroke", rc.stroke);
+            bg.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+            bg.children[1].textContent = "[" + bi + "] " + ((chain && chain.length) ? "•" : "⊥");
+
+            var list = Array.isArray(chain) ? chain : [];
+            list.forEach(function (item, ii) {
+              var nKey = bi + "_" + ii + "_" + (item && item.id ? item.id : String(item && item.label != null ? item.label : item));
+              seenN[nKey] = true;
+              var iRole = (item && item.role) || iRoles[bi + ":" + ii] || "neutral";
+              var irc = ROLE_COLORS[iRole] || ROLE_COLORS.neutral;
+              var nx = x0 + bucketW + gapX + ii * (nodeW + gapX);
+              var ng = nMap[nKey];
+              if (!ng) {
+                ng = svgEl("g", { class: "viz-cell-g", "data-ht-item": nKey });
+                ng.appendChild(svgEl("rect", { x: 0, y: 0, width: nodeW, height: rowH - 5, rx: 5, "stroke-width": 1.8 }));
+                ng.appendChild(svgEl("text", { x: nodeW / 2, y: (rowH - 5) / 2 + 4, "text-anchor": "middle", "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)" }));
+                nodeLayer.appendChild(ng);
+                nMap[nKey] = ng;
+              }
+              ng.style.transform = "translate(" + nx + "px, " + by + "px)";
+              ng.children[0].setAttribute("fill", irc.fill);
+              ng.children[0].setAttribute("stroke", irc.stroke);
+              ng.children[0].setAttribute("stroke-dasharray", irc.dash);
+              ng.children[1].setAttribute("fill", iRole === "neutral" ? "var(--heading)" : irc.text);
+              ng.children[1].textContent = item && item.label != null ? String(item.label) : String(item);
+
+              var ek = "e_" + bi + "_" + ii;
+              seenE[ek] = true;
+              var eg = eMap[ek];
+              if (!eg) {
+                eg = svgEl("line", { stroke: "var(--sem-active)", "stroke-width": 1.7, "marker-end": "url(#viz-hash-arr)" });
+                edgeLayer.appendChild(eg);
+                eMap[ek] = eg;
+              }
+              var startX = ii === 0 ? (x0 + bucketW) : (x0 + bucketW + gapX + (ii - 1) * (nodeW + gapX) + nodeW);
+              var midY = by + (rowH - 5) / 2;
+              eg.setAttribute("x1", String(startX));
+              eg.setAttribute("y1", String(midY));
+              eg.setAttribute("x2", String(nx - 3));
+              eg.setAttribute("y2", String(midY));
+            });
+          });
+        } else {
+          // Probing mode: horizontal slots laid cleanly left to right
+          var stepX = cfg.slotStep != null ? cfg.slotStep : Math.min(76, Math.floor((cfg.width || 560) / Math.max(1, buckets.length)));
+          var sw = Math.max(36, Math.min(slotW, stepX - 6));
+          buckets.forEach(function (val, si) {
+            var sKey = "p" + si;
+            seenB[sKey] = true;
+            var isObj = val && typeof val === "object";
+            var role = bRoles[si] || (isObj && val.role) || (val == null ? "neutral" : "active");
+            var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+            var sx = x0 + si * stepX;
+
+            var sg = bMap[sKey];
+            if (!sg) {
+              sg = svgEl("g", { class: "viz-cell-g", "data-ht-slot": String(si) });
+              sg.appendChild(svgEl("rect", { x: 0, y: 0, width: sw, height: slotH, rx: 6, "stroke-width": 1.8 }));
+              sg.appendChild(svgEl("text", { x: sw / 2, y: slotH / 2 + 4, "text-anchor": "middle", "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+              sg.appendChild(svgEl("text", { x: sw / 2, y: slotH + 14, "text-anchor": "middle", "font-size": 9.5, "font-family": "var(--font-mono)", fill: "var(--muted)" }));
+              bucketLayer.appendChild(sg);
+              bMap[sKey] = sg;
+            }
+            sg.style.transform = "translate(" + sx + "px, " + y0 + "px)";
+            sg.children[0].setAttribute("width", String(sw));
+            sg.children[0].setAttribute("fill", val == null && !bRoles[si] ? "var(--bg-soft)" : rc.fill);
+            sg.children[0].setAttribute("stroke", rc.stroke);
+            sg.children[0].setAttribute("stroke-dasharray", rc.dash);
+            sg.children[1].setAttribute("x", String(sw / 2));
+            sg.children[1].setAttribute("fill", val == null ? "var(--dim)" : (role === "neutral" ? "var(--heading)" : rc.text));
+            sg.children[1].textContent = val == null ? "—" : (isObj && val.label != null ? String(val.label) : String(val));
+            sg.children[2].setAttribute("x", String(sw / 2));
+            sg.children[2].textContent = "[" + si + "]";
+          });
+
+          var stackCount = Object.create(null);
+          Object.keys(pointers).forEach(function (pname) {
+            var idx = pointers[pname];
+            if (idx == null || idx < 0 || idx >= buckets.length) return;
+            seenP[pname] = true;
+            var pg = pMap[pname];
+            if (!pg) {
+              pg = svgEl("g", { class: "viz-ptr-g" });
+              pg.appendChild(svgEl("text", { x: 0, y: 0, "text-anchor": "middle", "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)" }));
+              ptrLayer.appendChild(pg);
+              pMap[pname] = pg;
+            }
+            var lvl = stackCount[idx] || 0;
+            stackCount[idx] = lvl + 1;
+            var stepXNow = cfg.slotStep != null ? cfg.slotStep : Math.min(76, Math.floor((cfg.width || 560) / Math.max(1, buckets.length)));
+            var swNow = Math.max(36, Math.min(slotW, stepXNow - 6));
+            pg.style.transform = "translate(" + (x0 + idx * stepXNow + swNow / 2) + "px, " + (y0 - 8 - lvl * 13) + "px)";
+            pg.children[0].setAttribute("fill", pname === "err" ? "var(--sem-error)" : "var(--sem-compare)");
+            pg.children[0].textContent = pname + " ▼";
+          });
+        }
+
+        [
+          [bMap, seenB],
+          [nMap, seenN],
+          [eMap, seenE],
+          [pMap, seenP]
+        ].forEach(function (pair) {
+          Object.keys(pair[0]).forEach(function (k) {
+            if (!pair[1][k]) {
+              pair[0][k].remove();
+              delete pair[0][k];
+            }
+          });
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -2425,6 +2628,7 @@
     planLinkedListEdges: planLinkedListEdges,
     createCallStackView: createCallStackView,
     createTreeView: createTreeView,
+    createHashTableView: createHashTableView,
     ROLE_COLORS: ROLE_COLORS
   };
 

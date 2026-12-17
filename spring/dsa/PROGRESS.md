@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 7 Complete; building Week 8 (Hash Tables).
+- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 8 Complete; starting Week 9 (Trees and Binary Search Trees).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -75,9 +75,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w7/index.html`: Week 6 visual recap + 5 recall questions (`data/recap.js`); Python box (`Recursion` + list slicing `arr[:mid]`/`arr[mid:]` + CP1 W9/W10 links); 4 animations / 7 modes (`w7-call-stack` `factorial`/`sum_slice`, `w7-recursion-tree` `fib`/`divide_count`, `w7-merge-sort`, `w7-quicksort` `average`/`worst_sorted` — 147 traced runs matching CPython `sys.settrace` including full `call_stack` and shared `obj1` vs copy slice IDs); two 3-level games (`"Tower of Hanoi"` and `"Be the Partition"` with win/loss states); live Pyodide benchmark (`Insertion ~4× vs Merge ~2×`); 3 distinct 0-pass exercises (`recursive_max`, `merge_unique_logs`, `merge_sort_count`); 24-question bank (`data/quiz.js`).
   - `w7/worksheet.html`, `w7/cheatsheet.html`, `w7/assignment.html`, `w7/starter/{w7_starter.py, test_w7.py, data/sensor_logs_w7.txt}`.
   - Private `w7/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 7`, `32`-shot `walkthrough.html`).
+- **Week 8 Complete (`spring/dsa/w8/` & private `w8/`)**:
+  - Added persistent `createHashTableView` (separate chaining & open-addressing probing modes plus load-factor α bar gauge) to `dsa-viz.js`.
+  - `w8/index.html`: Week 7 visual recap + 5 recall questions (`data/recap.js`); Python box (`dict`, `set`, `in`/`not in`, `.get()`, `.add()`, `.keys()`, `.values()`, string character loop & `ord()` + CP1 W7/W8 links); 4 animations / 6 modes (`w8-can-dict`, `w8-chaining` `insert_search`/`delete_chain`, `w8-linear-probing` `insert`/`search` with NO tombstones, `w8-rehash` — 126 traced runs matching CPython `sys.settrace` including lines, vars, and aliases); `"Hash It"` 3-level game (win/loss + rehash threshold check); 3 distinct 0-pass exercises (`string_hash`, `count_error_codes`, `ChainingTable`); 24-question bank (`data/quiz.js`).
+  - `w8/worksheet.html`, `w8/cheatsheet.html`, `w8/assignment.html`, `w8/starter/{w8_starter.py, test_w8.py, data/can_bus_log_w8.txt}`.
+  - Private `w8/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 8`, `25`-shot `walkthrough.html`).
 
 ## In Progress
-- Building **Week 8 (Hash Tables)**.
+- Starting **Week 9 (Trees and Binary Search Trees)**.
 
 ## Next
-- Complete and verify Weeks 8–11 one at a time, then build and verify the Final Exam pack before Phase 3 review.
+- Complete and verify Weeks 9–11 one at a time, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.

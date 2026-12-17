@@ -94,6 +94,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w7/worksheet.html",
     "w7/cheatsheet.html",
     "w7/assignment.html",
+    "w8/index.html",
+    "w8/worksheet.html",
+    "w8/cheatsheet.html",
+    "w8/assignment.html",
     "midterm-prep/index.html",
     "midterm-prep/practice-exam.html",
     "midterm-prep/practice-solutions.html",
@@ -781,6 +785,74 @@ async function checkInteractiveW7(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w7-quiz-host .q-card").count(), 10, "Week 7 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW8(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(baseUrl + "w8/index.html", { waitUntil: "load" });
+  assert.equal(await page.locator("#w8-recap-host .q-card").count(), 5, "Week 8 recap should have 5 questions");
+
+  for (const sel of [
+    '[data-anim="w8-can-dict"]',
+    '[data-anim="w8-chaining"]',
+    '[data-anim="w8-linear-probing"]',
+    '[data-anim="w8-rehash"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+
+  // Test chaining delete mode
+  const chainBox = page.locator('[data-anim="w8-chaining"]');
+  await chainBox.locator(".viz-modes button", { hasText: "Delete" }).click();
+  await chainBox.getByRole("button", { name: "Step forward" }).click();
+  await chainBox.locator(".viz-modes button").nth(0).click();
+
+  await verifyMobileSingleViewport(page, '[data-anim="w8-chaining"]', browserName, transport);
+
+  // Game: Hash It (loss on 3 mistakes + win on Levels 1..3)
+  const game = page.locator('[data-game="w8-hash-it"]');
+  await game.scrollIntoViewIfNeeded();
+  const winSeqs = {
+    1: ["b3", "b2", "b3", "b0", "b2"],
+    2: ["b0", "b1", "b2", "b3", "b4"],
+    3: ["b1", "b2", "rehash", "b1", "b6", "b1"],
+  };
+  const badSlot = { 1: 0, 2: 6, 3: 0 };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator(`[data-hash-bucket="${badSlot[lv]}"]`).click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const act of winSeqs[lv]) {
+      if (act === "rehash") await game.locator('[data-action="hash-rehash"]').click();
+      else await game.locator(`[data-hash-bucket="${act.slice(1)}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 8 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 30000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w8 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def string_hash(text, cap):\n    h = 0\n    for ch in text:\n        h = (h * 31 + ord(ch)) % cap\n    return h"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 15000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 3, `${browserName}: w8 solved ex1 failed`);
+
+  assert.equal(await page.locator("#w8-quiz-host .q-card").count(), 10, "Week 8 quiz should draw 10 questions");
+}
+
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "midterm-prep/index.html", { waitUntil: "networkidle" });
@@ -841,10 +913,11 @@ async function main() {
           await checkInteractiveW5(page, baseUrl, name, transport);
           await checkInteractiveW6(page, baseUrl, name, transport);
           await checkInteractiveW7(page, baseUrl, name, transport);
+          await checkInteractiveW8(page, baseUrl, name, transport);
           await checkInteractiveMidterm(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W7 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W8 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

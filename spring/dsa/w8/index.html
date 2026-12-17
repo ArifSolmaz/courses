@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 8 · Hash Tables — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="anim-w8.js"></script>
+  <script defer src="game-w8.js"></script>
+  <script defer src="data/quiz.js"></script>
+</head>
+<body data-root="../" data-page="week" data-week="8">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Course Home</a> <span>/</span> <span>Week 8</span>
+    </nav>
+
+    <section class="hero">
+      <p class="eyebrow">Week 8 · CLO1, CLO2, CLO5, CLO7 · 3-Hour Session</p>
+      <h1>Hash Tables, Dictionaries &amp; Fast Lookup</h1>
+      <p class="lede">
+        <strong>Scenario:</strong> An industrial vehicle's CAN-bus network delivers frames tagged with integer IDs (like <code>0x068 = 104</code> for Steering or <code>0x0D0 = 208</code> for Brake) plus string fault codes (<code>"E04"</code>, <code>"E12"</code>) at thousands of packets per second. Searching an unsorted log takes O(n) and sorting every time costs O(n log n) — today we achieve <strong>O(1) average lookup</strong> using hash functions, buckets, collision handling, Python <code>dict</code>, and Python <code>set</code>.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Hand-Trace Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">Visual Cheat Sheet</a>
+        <a class="btn btn-secondary" href="assignment.html">Week 8 Assignment</a>
+      </div>
+    </section>
+
+    <!-- RECAP -->
+    <section class="card" aria-labelledby="recap-h">
+      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 7 Recap — One Screen &amp; Five Recall Checks</h2>
+      <p>Last week we mastered recursion on the LIFO call stack and cut sorting down from O(n²) to O(n log n) with Merge Sort and Quicksort.</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen visual summary of Week 7 recursion and fast sorting" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Recursion &amp; Call Stack</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Base case + smaller step</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Slices copy; indices alias</text>
+
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Merge Sort</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Always O(n log n), stable</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Extra space: O(n) buffers</text>
+
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-pivot)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">Quicksort (Lomuto)</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">O(n log n) avg; in-place</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Sorted worst case: O(n²)</text>
+      </svg>
+      <div id="w8-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Trace integer and string <strong>hash functions</strong> (<code>k % m</code> and polynomial <code>ord(ch)</code> rolling hash) into fixed-capacity <strong>buckets</strong>.</li>
+        <li>Implement <strong>separate chaining</strong> (insert, search, delete) and trace <strong>linear probing</strong> (insert and search) step by step by hand.</li>
+        <li>Compute <strong>load factor α = n / m</strong>, trace table resizing and full <strong>rehashing</strong>, and explain why hash tables average <strong>O(1)</strong> yet degrade to <strong>O(n)</strong> in the worst case.</li>
+        <li>Use Python <code>dict</code> and <code>set</code> cleanly to dispatch CAN-bus handlers, count error frequencies, and test membership without O(n) scans.</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (New Additions to Weeks 1–7)</span>
+      <ul>
+        <li><strong>Dictionaries (<code>dict</code>):</strong> <code>d = {}</code> creates an empty key-to-value lookup map. Store or update with <code>d[key] = value</code>, read safely without crashing using <code>d.get(key, default)</code>, test membership with <code>key in d</code> (or <code>key not in d</code>), and loop over keys using <code>for k in d:</code> or values using <code>for v in d.values():</code> (or <code>d.keys()</code>). <em>Note:</em> We have not covered tuples yet, so loop with <code>for k in d:</code> rather than unpacking key-value pairs.</li>
+        <li><strong>Sets (<code>set</code>):</strong> <code>seen = set()</code> creates an unordered collection of distinct keys. Add items with <code>seen.add(x)</code> and check existence in O(1) average time with <code>x in seen</code>.</li>
+        <li><strong>Character loops and <code>ord(ch)</code>:</strong> <code>for ch in code:</code> visits each single character string in <code>code</code>; built-in <code>ord(ch)</code> returns that character's ASCII integer code (for example, <code>ord("A") == 65</code>, <code>ord("0") == 48</code>).</li>
+      </ul>
+      <pre data-py-example data-title="Try It · dict, set, in, .get() &amp; ord() Character Loop" data-expected-output="handlers[104] = STEER , missing = IDLE
+Distinct codes: 3 True
+Polynomial hash of E04 mod 8: 1">handlers = {104: "STEER", 208: "BRAKE"}
+print("handlers[104] =", handlers.get(104, "IDLE"), ", missing =", handlers.get(999, "IDLE"))
+
+seen = set()
+for code in ["E04", "E12", "E04", "E09"]:
+    seen.add(code)
+print("Distinct codes:", len(seen), "E12" in seen)
+
+h = 0
+for ch in "E04":
+    h = (h * 31 + ord(ch)) % 8
+print("Polynomial hash of E04 mod 8:", h)</pre>
+      <p style="margin-bottom:0"><strong>Need a refresher on dictionaries or string characters?</strong>
+        <a href="../../../fall/cp1/web/Week_07.html">CP1 W7: Dictionaries</a> &middot;
+        <a href="../../../fall/cp1/web/Week_08.html">CP1 W8: Strings &amp; Files</a>
+      </p>
+    </div>
+
+    <!-- UNIT 1 -->
+    <section id="sec-u1">
+      <h2>1. From Linear Scan to Direct Hash Buckets</h2>
+      <p>
+        <strong>Mechatronics situation:</strong> Every time a CAN-bus frame arrives with integer <strong>key</strong> <code>104</code> or error string <code>"E04"</code>, the controller needs its <strong>value</strong> (the matching handler name or running error count) in microseconds. Storing 10,000 IDs in an unsorted list forces an O(n) linear scan, while allocating an array of 10,000,000 slots wastes megabytes of microcontroller RAM for a handful of active IDs.
+      </p>
+      <p>
+        <strong>Plain definition:</strong> A <strong>hash table</strong> fixes both problems using a small array of <code>m</code> slots called <strong>buckets</strong> (indexed <code>0 .. m - 1</code>) paired with a deterministic <strong>hash function</strong> <code>h(key)</code> that converts any integer or string key directly into a bucket index: for integers, <code>h(k) = k % m</code>; for a string, step through its characters with <code>h = (h * 31 + ord(ch)) % m</code>. Notice the prime multiplier <code>31</code>: simply adding ASCII codes makes <code>"E12"</code> and <code>"E21"</code> always collide, whereas multiplying shifts each position's weight.
+      </p>
+
+      <div class="card" style="margin:0.85rem 0">
+        <svg viewBox="0 0 640 138" role="img" aria-label="Hash function maps large CAN keys into compact bucket indices 0..m-1" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
+          <rect x="18" y="16" width="150" height="28" rx="5" fill="var(--surface)" stroke="var(--sem-active)"/><text x="93" y="34" text-anchor="middle" font-size="11" font-family="var(--font-mono)">key = 104 (STEER)</text>
+          <rect x="18" y="54" width="150" height="28" rx="5" fill="var(--surface)" stroke="var(--sem-active)"/><text x="93" y="72" text-anchor="middle" font-size="11" font-family="var(--font-mono)">key = 208 (BRAKE)</text>
+          <rect x="18" y="92" width="150" height="28" rx="5" fill="var(--surface)" stroke="var(--sem-swap)"/><text x="93" y="110" text-anchor="middle" font-size="11" font-family="var(--font-mono)">key = "E04"</text>
+
+          <rect x="230" y="38" width="155" height="60" rx="8" fill="var(--sem-active-bg)" stroke="var(--sem-active)" stroke-width="1.8"/>
+          <text x="307" y="62" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Hash Function h(k)</text>
+          <text x="307" y="80" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">k % 8 or ord() % 8</text>
+
+          <line x1="168" y1="30" x2="226" y2="55" stroke="var(--dim)" stroke-width="1.6"/>
+          <line x1="168" y1="68" x2="226" y2="68" stroke="var(--dim)" stroke-width="1.6"/>
+          <line x1="168" y1="106" x2="226" y2="82" stroke="var(--dim)" stroke-width="1.6"/>
+
+          <rect x="444" y="16" width="176" height="28" rx="5" fill="var(--sem-done-bg)" stroke="var(--sem-done)"/><text x="532" y="34" text-anchor="middle" font-size="11" font-family="var(--font-mono)">bucket[0]: 104, 208</text>
+          <rect x="444" y="54" width="176" height="28" rx="5" fill="var(--sem-done-bg)" stroke="var(--sem-done)"/><text x="532" y="72" text-anchor="middle" font-size="11" font-family="var(--font-mono)">bucket[1]: "E04"</text>
+          <rect x="444" y="92" width="176" height="28" rx="5" fill="var(--surface)" stroke="var(--border-strong)"/><text x="532" y="110" text-anchor="middle" font-size="11" font-family="var(--font-mono)">buckets[2..7]</text>
+
+          <line x1="385" y1="54" x2="440" y2="30" stroke="var(--sem-done)" stroke-width="1.8"/>
+          <line x1="385" y1="82" x2="440" y2="68" stroke="var(--sem-done)" stroke-width="1.8"/>
+        </svg>
+        <p class="muted" style="margin:0.45rem 0 0;font-size:0.9rem">
+          <strong>Collision warning:</strong> Above, both <code>104 % 8 = 0</code> and <code>208 % 8 = 0</code> land in bucket <code>0</code>! Whenever two different keys map to the same index, a <strong>collision</strong> occurs — so every real hash table needs a collision-resolution strategy.
+        </p>
+      </div>
+
+      <p>Watch Python's built-in <code>dict</code> and <code>set</code> count CAN-bus fault codes in one pass, then hash <code>"E04"</code> character-by-character with <code>ord(ch)</code>:</p>
+      <div data-anim="w8-can-dict"></div>
+
+      <pre data-py-example data-title="Run It · Polynomial String Hash vs. Naive Sum" data-expected-output="Naive sum: E12 = 0 E21 = 0
+Rolling:   E12 = 6 E21 = 4">def naive_sum_hash(text, m):
+    total = 0
+    for ch in text:
+        total = total + ord(ch)
+    return total % m
+
+def rolling_hash(text, m):
+    h = 0
+    for ch in text:
+        h = (h * 31 + ord(ch)) % m
+    return h
+
+print("Naive sum: E12 =", naive_sum_hash("E12", 8), "E21 =", naive_sum_hash("E21", 8))
+print("Rolling:   E12 =", rolling_hash("E12", 8), "E21 =", rolling_hash("E21", 8))</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 1</span>
+        <p style="margin:0">Compute <code>rolling_hash("AB", 7)</code> by hand given <code>ord("A") = 65</code> and <code>ord("B") = 66</code>: after <code>'A'</code>, <code>h = 65 % 7 = 2</code>; after <code>'B'</code>, <code>(2 * 31 + 66) % 7 = 128 % 7 = 2</code>.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Understood hash functions and string character hashing?</span>
+        <button class="done-toggle" type="button" data-section-done="w8:u1">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 2 -->
+    <section id="sec-u2">
+      <h2>2. Collisions Part I — Separate Chaining (Insert, Search &amp; Delete)</h2>
+      <p>
+        <strong>Separate chaining</strong> gives every bucket <code>buckets[i]</code> its own mini-list (called a <strong>chain</strong>). All keys whose hash equals <code>i</code> sit together inside <code>buckets[i]</code>.
+      </p>
+      <ul>
+        <li><strong>Insert <code>k</code>:</strong> compute <code>idx = k % m</code>, check whether <code>k</code> is already in <code>buckets[idx]</code>; if not, append it.</li>
+        <li><strong>Search <code>k</code>:</strong> jump straight to <code>buckets[k % m]</code> and linearly scan only that short chain.</li>
+        <li><strong>Delete <code>k</code>:</strong> locate <code>k</code> inside <code>buckets[k % m]</code> and remove it (for instance with <code>pop(pos)</code>) — removing a key from a chain never breaks lookup for any remaining key in that bucket!</li>
+      </ul>
+      <p>Try both <strong>Insert &amp; Search</strong> and <strong>Delete from Chain</strong> modes below (use Predict Mode at the pause points):</p>
+      <div data-anim="w8-chaining"></div>
+
+      <pre data-py-example data-title="Run It · Key-Value Chaining Bucket Operations" data-expected-output="Inserted 12, 17, 25, 32 | bucket 2: [[12, 'M1'], [17, 'M2'], [32, 'M3']]
+Lookup 17: M2 | Lookup 99: None
+After deleting 17 | bucket 2: [[12, 'M1'], [32, 'M3']]">def chain_put(buckets, key, value):
+    idx = key % len(buckets)
+    chain = buckets[idx]
+    for pair in chain:
+        if pair[0] == key:
+            pair[1] = value
+            return
+    chain.append([key, value])
+
+def chain_get(buckets, key):
+    chain = buckets[key % len(buckets)]
+    for pair in chain:
+        if pair[0] == key:
+            return pair[1]
+    return None
+
+def chain_delete(buckets, key):
+    chain = buckets[key % len(buckets)]
+    pos = 0
+    while pos < len(chain) and chain[pos][0] != key:
+        pos = pos + 1
+    if pos < len(chain):
+        chain.pop(pos)
+        return True
+    return False
+
+tbl = [[], [], [], [], []]
+chain_put(tbl, 12, "M1")
+chain_put(tbl, 17, "M2")
+chain_put(tbl, 25, "CAN")
+chain_put(tbl, 32, "M3")
+print("Inserted 12, 17, 25, 32 | bucket 2:", tbl[2])
+print("Lookup 17:", chain_get(tbl, 17), "| Lookup 99:", chain_get(tbl, 99))
+chain_delete(tbl, 17)
+print("After deleting 17 | bucket 2:", tbl[2])</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 2</span>
+        <p style="margin:0">In <code>tbl</code> above (<code>m = 5</code>), insert keys <code>5, 10, 15, 22</code> in order. Which bucket holds <code>[5, 10, 15]</code>? Bucket <code>0</code>, while bucket <code>2</code> holds <code>[22]</code> and buckets <code>1, 3, 4</code> remain empty.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Can you trace insert, search, and delete with chaining?</span>
+        <button class="done-toggle" type="button" data-section-done="w8:u2">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 3 -->
+    <section id="sec-u3">
+      <h2>3. Collisions Part II — Open Addressing &amp; Linear Probing</h2>
+      <p>
+        On tiny embedded microcontrollers with zero dynamic heap allocation, you may prefer a single flat array <code>slots = [None] * m</code> with no nested lists. In <strong>linear probing</strong> (a form of open addressing), if home slot <code>idx = key % m</code> is already taken, we probe forward one slot at a time, wrapping around with <code>idx = (idx + 1) % m</code>, until finding an empty <code>None</code> slot.
+      </p>
+      <ul>
+        <li><strong>Insert <code>k</code>:</strong> start at <code>k % m</code>; advance while <code>slots[idx] is not None and slots[idx] != k</code>; place <code>k</code> when <code>None</code> is reached (or stop after <code>m</code> probes if full).</li>
+        <li><strong>Search <code>k</code>:</strong> start at <code>k % m</code> and follow the exact same <code>(idx + 1) % m</code> probe sequence. If you match <code>k</code>, return found! If you hit <code>None</code> (or check all <code>m</code> slots), <code>k</code> cannot be farther down the cluster, so stop and report not found.</li>
+        <li><strong>Primary clustering:</strong> notice how colliding keys pile up into long contiguous runs, lengthening future searches even for unrelated keys whose hash happens to touch that cluster. (In this course, linear probing covers insert and search only — if deletion is needed, choose chaining.)</li>
+      </ul>
+      <div data-anim="w8-linear-probing"></div>
+
+      <pre data-py-example data-title="Run It · Linear Probing Insert &amp; Search" data-expected-output="Slots after [14, 21, 9, 28]: [14, 21, 9, 28, None, None, None]
+Search 28: [True, 4] | Search 35: [False, 5]">def probe_insert(slots, key):
+    cap = len(slots)
+    idx = key % cap
+    checked = 0
+    while slots[idx] is not None and slots[idx] != key:
+        idx = (idx + 1) % cap
+        checked = checked + 1
+        if checked == cap:
+            return -1
+    slots[idx] = key
+    return idx
+
+def probe_search(slots, key):
+    cap = len(slots)
+    idx = key % cap
+    probes = 0
+    while probes < cap:
+        probes = probes + 1
+        if slots[idx] is None:
+            return [False, probes]
+        if slots[idx] == key:
+            return [True, probes]
+        idx = (idx + 1) % cap
+    return [False, probes]
+
+table = [None] * 7
+for k in [14, 21, 9, 28]:
+    probe_insert(table, k)
+print("Slots after [14, 21, 9, 28]:", table)
+print("Search 28:", probe_search(table, 28), "| Search 35:", probe_search(table, 35))</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 3</span>
+        <p style="margin:0">In <code>[14, 21, 9, 28, None, None, None]</code> (<code>m = 7</code>), why did <code>probe_search(table, 35)</code> take 5 probes? <code>35 % 7 = 0</code> inspects slots <code>0, 1, 2, 3</code> and stops only on slot <code>4</code> (<code>None</code>).</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Can you trace linear probing insert and search?</span>
+        <button class="done-toggle" type="button" data-section-done="w8:u3">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 4 -->
+    <section id="sec-u4">
+      <h2>4. Load Factor α, Table Resizing &amp; O(1) vs. O(n)</h2>
+      <p>
+        How full is a hash table? The <strong>load factor</strong> is <code>alpha = n / m</code>, where <code>n</code> is the number of stored keys and <code>m</code> is the bucket/slot capacity. Under a well-spread hash function, each chain averages <code>alpha</code> items, so lookup touches <code>O(1 + alpha)</code> keys.
+      </p>
+      <p>
+        If <code>n</code> grows forever while <code>m</code> stays constant (say <code>m = 4</code>), chains grow to size <code>n / 4</code> — shrinking lookup speed back down to <strong>O(n)</strong>! To preserve <strong>O(1) average</strong> speed, whenever <code>(n + 1) / m &gt; 0.70</code> we allocate a fresh table of capacity <code>2 * m</code> and <strong>rehash</strong> every existing key using the new modulus <code>k % (2 * m)</code> (never copy buckets blindly without recomputing <code>% new_cap</code>!). Because doubling happens geometrically (<code>4 -> 8 -> 16 -> 32...</code>), the O(n) rehash cost spreads across many O(1) inserts into <strong>O(1) amortized</strong> per insertion.
+      </p>
+      <div data-anim="w8-rehash"></div>
+
+      <div class="table-wrap" style="margin-top:0.9rem">
+        <table>
+          <thead><tr><th>Case / Structure</th><th>Search / Lookup</th><th>Insert</th><th>Delete</th><th>Key Order Preserved?</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Hash Table (Average, bounded α)</strong></td><td><strong>O(1)</strong></td><td><strong>O(1)</strong> amortized</td><td><strong>O(1)</strong> (chaining)</td><td>No — hashed order</td></tr>
+            <tr><td><strong>Hash Table (Worst Case, all collide)</strong></td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td>No</td></tr>
+            <tr><td>Unsorted Python <code>list</code></td><td>O(n)</td><td>O(1) end / O(n) front</td><td>O(n)</td><td>Insertion order</td></tr>
+            <tr><td>Sorted Array (Binary Search)</td><td>O(log n)</td><td>O(n) shift</td><td>O(n) shift</td><td><strong>Yes (sorted)</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted" style="font-size:0.9rem">Notice that why we also need Week 9: hash tables beat binary search for exact key lookups (<code>key == target</code>), but cannot list keys in sorted order or answer fast range queries (<code>200 &lt;= ID &lt;= 250</code>) without scanning or sorting.</p>
+
+      <div class="section-done-bar">
+        <span>Clear on load factor, rehashing, and O(1) avg vs O(n) worst case?</span>
+        <button class="done-toggle" type="button" data-section-done="w8:u4">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- SECTION 5: GAME -->
+    <section id="sec-game">
+      <h2>5. Interactive Game · "Hash It"</h2>
+      <p>Be the hash engine across three levels: route keys into chaining buckets, navigate linear-probing collisions without tombstone pitfalls, and trigger a full <code>m = 4 -&gt; 8</code> rehash the instant load factor crosses <code>0.70</code>.</p>
+      <div data-game="w8-hash-it"></div>
+    </section>
+
+    <!-- SECTION 6: CODING PRACTICE -->
+    <section id="sec-practice">
+      <h2>6. In-Page Coding Practice (Core · Stretch · Challenge)</h2>
+
+      <div data-py-exercise data-ex-id="ex1" data-title="Core · Polynomial String Hash Function (string_hash)">
+        <p>Write <code>string_hash(text, cap)</code> that starts at <code>h = 0</code> and loops character by character over <code>text</code> updating <code>h = (h * 31 + ord(ch)) % cap</code>, then returns <code>h</code>.</p>
+        <script type="text/plain" class="ex-starter">def string_hash(text, cap):
+    return -1</script>
+        <script type="text/plain" class="ex-tests">if string_hash("E04", 8) == 1:
+    print("PASS: E04 mod 8 == 1")
+else:
+    print("FAIL: expected string_hash('E04', 8) == 1, got", string_hash("E04", 8))
+
+if string_hash("E12", 8) != string_hash("E21", 8) and string_hash("E12", 8) == 6 and string_hash("E21", 8) == 4:
+    print("PASS: order-sensitive hash distinguishes E12 and E21")
+else:
+    print("FAIL: expected E12->6 and E21->4")
+
+if string_hash("", 5) == 0:
+    print("PASS: empty string hashes to 0")
+else:
+    print("FAIL: empty string expected 0")</script>
+        <div class="ex-hint"><p>Start <code>h = 0</code>, loop <code>for ch in text:</code>, update <code>h = (h * 31 + ord(ch)) % cap</code>, and <code>return h</code>.</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Machine Error Histogram (count_error_codes)">
+        <p>Write <code>count_error_codes(events)</code> taking a list of short string codes (for example <code>["E04", "E12", "E04"]</code>) and returning a Python <code>dict</code> mapping each code to how many times it appeared.</p>
+        <script type="text/plain" class="ex-starter">def count_error_codes(events):
+    return None</script>
+        <script type="text/plain" class="ex-tests">r1 = count_error_codes(["E04", "E12", "E04", "E09"])
+if r1 == {"E04": 2, "E12": 1, "E09": 1}:
+    print("PASS: counts multiple fault codes")
+else:
+    print("FAIL: expected {'E04': 2, 'E12': 1, 'E09': 1}, got", r1)
+
+r2 = count_error_codes([])
+if r2 == {}:
+    print("PASS: empty log returns {}")
+else:
+    print("FAIL: expected {}, got", r2)
+
+r3 = count_error_codes(["OK", "OK", "OK"])
+if r3 == {"OK": 3}:
+    print("PASS: single repeated code")
+else:
+    print("FAIL: expected {'OK': 3}, got", r3)</script>
+        <div class="ex-hint"><p>Initialize <code>counts = {}</code>, then for each <code>code</code> in <code>events</code> run <code>counts[code] = counts.get(code, 0) + 1</code>.</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex3" data-title="Challenge · Full Chaining Hash Table Class (ChainingTable)">
+        <p>Complete <code>ChainingTable</code> storing <code>[key, value]</code> two-element lists inside <code>self.buckets</code> (NO tuples!). Implement <code>put(key, value)</code> (insert or update existing key), <code>get(key, default=None)</code>, and <code>delete(key)</code> (return <code>True</code> if removed, <code>False</code> if missing).</p>
+        <script type="text/plain" class="ex-starter">class ChainingTable:
+    def __init__(self, cap):
+        self.cap = cap
+        self.buckets = []
+        for i in range(cap):
+            self.buckets.append([])
+
+    def put(self, key, value):
+        return None
+
+    def get(self, key, default=None):
+        return "MISSING"
+
+    def delete(self, key):
+        return None</script>
+        <script type="text/plain" class="ex-tests">ht = ChainingTable(5)
+ht.put(12, "M1")
+ht.put(17, "M2")
+ht.put(17, "M2_NEW")
+if ht.get(12) == "M1" and ht.get(17) == "M2_NEW" and ht.get(99, "NONE") == "NONE":
+    print("PASS: put, update, and get with collision in bucket 2")
+else:
+    print("FAIL: expected M1, M2_NEW, NONE")
+
+if len(ht.buckets[2]) == 2 and ht.delete(12) is True and ht.get(12) is None and ht.delete(12) is False:
+    print("PASS: delete removes key and returns False when absent")
+else:
+    print("FAIL: delete or bucket collision state incorrect")
+
+ht2 = ChainingTable(3)
+ht2.put(9, "A")
+ht2.put(6, "B")
+if ht2.get(6) == "B" and ht2.delete(999) is False:
+    print("PASS: independent instances work cleanly")
+else:
+    print("FAIL: independent table check failed")</script>
+        <div class="ex-hint"><p>Use <code>idx = key % self.cap</code> and <code>chain = self.buckets[idx]</code>. Loop over <code>pair</code> in <code>chain</code> comparing <code>pair[0] == key</code>; in <code>delete</code>, scan index <code>pos</code> and call <code>chain.pop(pos)</code> if found.</p></div>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Completed all three coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w8:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- SECTION 7: PRACTICE QUIZ -->
+    <section id="sec-quiz">
+      <h2>7. Practice Quiz (10 Drawn From a 24-Question Bank)</h2>
+      <div id="w8-quiz-host"></div>
+    </section>
+
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of chaining, linear probing collisions, and full load-factor rehashing.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of chaining vs. probing, load factor α, dict/set idioms, and O(1) vs. O(n).</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A chaining &amp; probing trace + Part B variations + CAN-bus error &amp; security log analyzer.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W8) {
+        window.DSAQuiz.mount(document.getElementById("w8-recap-host"), {
+          week: 8,
+          bank: window.DSA_RECAP_W8,
+          count: 5,
+          title: "Week 7 Quick Recall (5 Questions)",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W8) {
+        window.DSAQuiz.mount(document.getElementById("w8-quiz-host"), {
+          week: 8,
+          bank: window.DSA_QUIZ_W8,
+          count: 10
+        });
+      }
+    });
+  </script>
+</body>
+</html>

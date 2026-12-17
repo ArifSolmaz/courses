@@ -216,7 +216,7 @@
         num: 8,
         slug: "w8",
         title: "Hash Tables",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO5", "CLO7"],
         scenario: "Finding handlers for CAN-bus message IDs and counting machine error codes.",
         topics: ["Key-to-value hashing & buckets", "Chaining vs. linear probing", "Load factor & resizing", "Python dict & set; O(1) avg vs. O(n) worst"],
