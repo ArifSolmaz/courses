@@ -1,6 +1,6 @@
 # PHY102 — Physics II
 
-14 teaching weeks, 3 hours per week; exams and holidays scheduled separately. Required chapters: Young & Freedman 21–32. Midterm: W1–8; final: W1–14. Optics is optional.
+14 teaching weeks, 3 hours per week; exams and holidays scheduled separately. Required chapters: Young & Freedman 21–32. Midterm: W1–8; final: W1–14.
 
 Configuration → Law → Equation → Prediction → Verify.
 
@@ -34,5 +34,3 @@ Configuration → Law → Equation → Prediction → Verify.
 10. Calculate inductance, stored magnetic energy, RL transients and free LC/RLC oscillations.
 11. Analyze sinusoidal AC circuits, impedance, resonance and average power.
 12. Explain Maxwell's equations and calculate electromagnetic wave speed, energy transport and polarization.
-
-[Supplementary and previous sequence](supplementary/). Original detailed planning document: [archive](legacy-content.md).
