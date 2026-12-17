@@ -87,8 +87,8 @@
         nextId: ex.next ? ex.next.id : null,
         prevId: ex.prev ? ex.prev.id : null,
         pointToNone: false,
-        x: !isLost ? 158 : ex._lostX,
-        y: !isLost ? 28 : ex._lostY,
+        x: !isLost ? (ex._floatX != null ? ex._floatX : 158) : ex._lostX,
+        y: !isLost ? (ex._floatY != null ? ex._floatY : 28) : ex._lostY,
         role: isLost ? "error" : "move",
         lost: isLost
       });
@@ -415,7 +415,26 @@
         vars.next_node = serializePyObj(initNext);
         if (initNext !== null) aliases.next_node = initNext.id;
       }
-      var built = buildChainFrom(head, [], null, prev, null, highlightEdge);
+      var built;
+      if (head === null && initObj !== null) {
+        var initList = [n1, n2, n3].filter(function (nd) { return nd.initedFields.val; });
+        built = {
+          nodes: initList.map(function (nd, idx) {
+            return {
+              id: nd.id, val: nd.val,
+              nextId: nd.next ? nd.next.id : null,
+              prevId: null,
+              pointToNone: Boolean(nd.initedFields.next && nd.next === null && idx === initList.length - 1),
+              x: 44 + idx * 120, y: 100,
+              role: nd === initObj ? "active" : "neutral",
+              lost: false
+            };
+          }),
+          highlightEdge: highlightEdge || null
+        };
+      } else {
+        built = buildChainFrom(head, [], null, prev, null, highlightEdge);
+      }
       var ptrs = {};
       if (head !== null) ptrs.head = head.id;
       if (prev !== null) ptrs.prev = prev.id;
@@ -663,7 +682,7 @@
     var n3 = { id: "n3", __cls: "Node", val: vals[2], next: null, initedFields: {} };
     var n2 = { id: "n2", __cls: "Node", val: vals[1], next: null, initedFields: {} };
     var n1 = { id: "n1", __cls: "Node", val: vals[0], next: null, initedFields: {} };
-    var n0 = { id: "n0", __cls: "Node", val: 99, next: null, initedFields: {} };
+    var n0 = { id: "n0", __cls: "Node", val: 99, next: null, initedFields: {}, _floatX: 44, _floatY: 112 };
     var llHead = null;
     var cur = null;
     var arrItem = null;
@@ -695,7 +714,26 @@
         vars.next_node = serializePyObj(initNext);
         if (initNext !== null) aliases.next_node = initNext.id;
       }
-      var built = llHead ? buildChainFrom(llHead, [], cur, null, opts.newFlag ? n0 : null, opts.hlEdge) : { nodes: [] };
+      var built;
+      if (llHead === null && initObj !== null) {
+        var initLL = [n1, n2, n3].filter(function (nd) { return nd.initedFields.val; });
+        built = {
+          nodes: initLL.map(function (nd, idx) {
+            return {
+              id: nd.id, val: nd.val,
+              nextId: nd.next ? nd.next.id : null,
+              prevId: null,
+              pointToNone: Boolean(nd.initedFields.next && nd.next === null && idx === initLL.length - 1),
+              x: 44 + idx * 116, y: 175,
+              role: nd === initObj ? "active" : "neutral",
+              lost: false
+            };
+          })
+        };
+      } else {
+        var extra = (n0.initedFields.val && llHead !== n0) ? [n0] : [];
+        built = llHead ? buildChainFrom(llHead, extra, cur, null, n0.initedFields.val ? n0 : null, opts.hlEdge) : { nodes: [] };
+      }
       var ptrs = {};
       if (llHead) ptrs.head = llHead.id;
       if (cur) ptrs.cur = cur.id;

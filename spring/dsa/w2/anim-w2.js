@@ -751,7 +751,7 @@
           stage.appendChild(scaleBar);
 
           var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-          svg.setAttribute("viewBox", "0 0 520 245");
+          svg.setAttribute("viewBox", "0 0 620 268");
           svg.setAttribute("role", "img");
           svg.setAttribute("aria-label", "Big-O growth curve race against 1 ms budget");
           stage.appendChild(svg);
@@ -781,8 +781,8 @@
           ];
 
           var api = {
-            chart: global.DSAViz.createGrowthChart(svg, { x: 54, y: 16, width: 444, height: 138, maxN: 40, maxOps: 1200, budgetOps: 1000 }),
-            vars: global.DSAViz.createVarStrip(svg, { x: 16, y: 184, width: 488 }),
+            chart: global.DSAViz.createGrowthChart(svg, { x: 52, y: 42, width: 410, height: 146, maxN: 40, maxOps: 1200, budgetOps: 1000 }),
+            vars: global.DSAViz.createVarStrip(svg, { x: 16, y: 214, width: 588 }),
             slider: slider,
             sliderLabel: lbl,
             series: series,

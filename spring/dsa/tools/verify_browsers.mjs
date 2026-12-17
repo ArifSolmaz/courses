@@ -259,6 +259,34 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport) {
   }, { timeout: 15000 });
 }
 
+async function assertNoSvgTextOverlap(page, svgSelector, label) {
+  const overlaps = await page.evaluate((sel) => {
+    const svg = document.querySelector(sel);
+    if (!svg) return ["Missing SVG " + sel];
+    const items = [];
+    svg.querySelectorAll("text").forEach((el) => {
+      if (getComputedStyle(el).opacity === "0") return;
+      const txt = (el.textContent || "").trim();
+      if (!txt) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      items.push({ txt, l: r.left, r: r.right, t: r.top, b: r.bottom });
+    });
+    const bad = [];
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        if (a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1) {
+          bad.push(`"${a.txt}" (${a.l.toFixed(0)},${a.t.toFixed(0)}..${a.r.toFixed(0)},${a.b.toFixed(0)}) overlaps "${b.txt}" (${b.l.toFixed(0)},${b.t.toFixed(0)}..${b.r.toFixed(0)},${b.b.toFixed(0)})`);
+        }
+      }
+    }
+    return bad;
+  }, svgSelector);
+  assert.equal(overlaps.length, 0, `${label}: SVG text overlap detected: ${overlaps.join("; ")}`);
+}
+
 async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w2/index.html`, { waitUntil: "load" });
@@ -282,10 +310,17 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   assert.ok((await dotBox.locator(".viz-code").textContent()).includes("cur = cur // 2"), "w2-dot-grid failed to switch to halving mode");
 
   const growthBox = page.locator('[data-anim="w2-growth-race"]');
-  await growthBox.locator('[data-scale-btn="zoom"]').click();
-  assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("Zoom 0–150"), "Zoom scale failed");
-  await growthBox.locator('[data-scale-btn="log"]').click();
-  assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("10¹²"), "Log10 scale failed");
+  for (const scale of ["linear", "zoom", "log"]) {
+    await growthBox.locator(`[data-scale-btn="${scale}"]`).click();
+    if (scale === "zoom") assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("Zoom 0–150"), "Zoom scale failed");
+    if (scale === "log") assert.ok((await growthBox.locator(".viz-stage svg").textContent()).includes("10¹²"), "Log10 scale failed");
+    for (const nVal of [2, 10, 20, 32, 40]) {
+      await growthBox.locator('input[type="range"]').fill(String(nVal));
+      await growthBox.locator('input[type="range"]').dispatchEvent("input");
+      await page.waitForTimeout(380);
+      await assertNoSvgTextOverlap(page, '[data-anim="w2-growth-race"] .viz-stage svg', `${browserName} (${transport}) w2-growth-race ${scale} n=${nVal}`);
+    }
+  }
   await growthBox.locator('[data-scale-btn="linear"]').click();
 
   await verifyMobileSingleViewport(page, '[data-anim="w2-dot-grid"]', browserName, transport);
@@ -578,6 +613,16 @@ async function checkInteractiveW6(page, baseUrl, browserName, transport) {
   const rwBox = page.locator('[data-anim="w6-singly-rewire"]');
   await rwBox.locator(".viz-modes button").nth(3).click();
   assert.ok((await rwBox.locator(".viz-code").textContent()).includes("cur.next = new_node"), "w6-singly-rewire failed to switch to mistake_lost_tail");
+  await rwBox.getByRole("button", { name: "Toggle predict mode" }).click();
+  const rwFwd = rwBox.getByRole("button", { name: "Step forward" });
+  while (await rwFwd.isEnabled()) await rwFwd.click();
+  const selfRect = await rwBox.locator('svg path[data-edge-kind="self"]').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { w: r.width, h: r.height };
+  });
+  assert.ok(selfRect.w > 5 && selfRect.h > 5, `${browserName} (${transport}): mistake_lost_tail self-loop arrow missing or degenerate (${JSON.stringify(selfRect)})`);
+  await rwBox.getByRole("button", { name: "Toggle predict mode" }).click();
+  await rwBox.locator(".viz-modes button").nth(0).click();
 
   await verifyMobileSingleViewport(page, '[data-anim="w6-singly-rewire"]', browserName, transport);
 

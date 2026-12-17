@@ -8,6 +8,9 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
+global.window = global.window || {};
+const DSAViz = require(path.resolve("spring/dsa/assets/dsa-viz.js"));
+
 function parseArgs() {
   const args = process.argv.slice(2);
   let week = null;
@@ -57,7 +60,35 @@ function canonicalizeStep(rawVars, rawAliases) {
     }
     return v;
   }
-  return { vars: normVal(rawVars || {}), aliases };
+  return { vars: normVal(rawVars || {}), aliases, groupOf };
+}
+
+function extractCanonicalObjectLinks(normVars) {
+  const links = new Set();
+  const seen = new Set();
+  function walk(v) {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+      return;
+    }
+    if (typeof v.__id__ === "string" && v.attrs && typeof v.attrs === "object") {
+      const visitKey = v.__id__ + "::" + Object.keys(v.attrs).sort().join(",");
+      if (seen.has(visitKey)) return;
+      seen.add(visitKey);
+      for (const attr of ["next", "prev"]) {
+        const target = v.attrs[attr];
+        if (target && typeof target === "object" && typeof target.__id__ === "string") {
+          links.add(`${v.__id__}|${attr}|${target.__id__}`);
+        }
+      }
+      Object.values(v.attrs).forEach(walk);
+      return;
+    }
+    Object.values(v).forEach(walk);
+  }
+  walk(normVars);
+  return links;
 }
 
 function discoverWeeks() {
@@ -109,6 +140,7 @@ function verifyWeek(weekNum, seed) {
       const defaultCode = anim.getCode(firstInput, modeId).join("\n");
       checkCodeAst(defaultCode, weekNum, `w${weekNum} anim:${anim.id}(${modeId || "default"})`);
 
+      let sawSelfEdge = false;
       for (let ci = 0; ci < inputs.length; ci++) {
         const inp = inputs[ci];
         const pyCode = anim.getCode(inp, modeId).join("\n");
@@ -142,7 +174,38 @@ function verifyWeek(weekNum, seed) {
           if (pySteps[s].exception) pf.exception = pySteps[s].exception;
 
           assert.deepEqual(jf, pf, `${ctx} step ${s}: JS ${JSON.stringify(jf)} != Python ${JSON.stringify(pf)}`);
+
+          const v = jsFrames[s].view;
+          const llView = v && Array.isArray(v.nodes)
+            ? v
+            : (v && Array.isArray(v.llNodes) ? { nodes: v.llNodes, pointers: v.llPtrs, doubly: false, highlightEdge: v.hlEdge } : null);
+          if (llView) {
+            const expectedLinks = extractCanonicalObjectLinks(pNorm.vars);
+            const planned = DSAViz.planLinkedListEdges(llView).edges;
+            const drawnMap = new Map();
+            for (const edge of planned) {
+              assert.ok(edge.d && edge.d.length > 4, `${ctx} step ${s}: empty SVG path on edge ${edge.key}`);
+              if (edge.to === null) continue;
+              const fromG = jNorm.groupOf[edge.from];
+              const toG = jNorm.groupOf[edge.to];
+              if (fromG && toG) {
+                drawnMap.set(`${fromG}|${edge.attr}|${toG}`, edge);
+              }
+              if (edge.kind === "self") sawSelfEdge = true;
+            }
+            for (const linkKey of expectedLinks) {
+              const drawn = drawnMap.get(linkKey);
+              assert.ok(drawn, `${ctx} step ${s}: traced object link ${linkKey} is missing from drawn edges (${[...drawnMap.keys()].join(", ")})`);
+              const [fromG, , toG] = linkKey.split("|");
+              if (fromG === toG) {
+                assert.equal(drawn.kind, "self", `${ctx} step ${s}: self-link ${linkKey} must have kind='self', got '${drawn.kind}'`);
+              }
+            }
+          }
         }
+      }
+      if (anim.id === "w6-singly-rewire" && modeId === "mistake_lost_tail") {
+        assert.ok(sawSelfEdge, `${anim.id} (${modeId}) must draw a self-loop arrow`);
       }
       console.log(
         `PASS: ${anim.id} (${modeId || "default"}) — ${inputs.length} inputs (seed=${seed}) matched CPython sys.settrace (lines, vars, aliases${anim.allowException ? ", exceptions" : ""}).`
