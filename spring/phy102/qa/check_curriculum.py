@@ -75,3 +75,21 @@ for p in pages:
 assert len(list((ROOT/"sims").glob("*.html")))==34
 assert "sec-meters" in (ROOT/"week-08/index.html").read_text()
 print(f"PASS {len(pages)} page checks; 14 notebook syntax checks; 7 new calculations; 33 original simulations retained.")
+
+# Official assessment weights; archive pages must identify outdated grading.
+weights = [('Midterm Exam', 30), ('Quiz', 10), ('Lab', 10), ('Lab Report', 10), ('Final Exam', 40)]
+assert sum(w for _, w in weights) == 100
+for name in ('index.html', 'syllabus.html'):
+    src = (ROOT / name).read_text()
+    assert re.findall(r'<td><strong>([^<]+)</strong></td>\s*<td class="num"><strong>(\d+)%</strong></td>', src) == [(n,str(w)) for n,w in weights], name
+for name in ('print.html', 'exam-prep/index.html'):
+    src = (ROOT / name).read_text()
+    for label, weight in weights:
+        label = label.replace(' Exam','')
+        assert re.search(rf'<span class="chip[^"]*">{label}[^<]*\b{weight}%',src), (name,label)
+for name,weight in [('midterm',30),('final',40)]:
+    assert f'{weight}% of Course Grade' in (ROOT / 'exam-prep' / f'{name}.html').read_text()
+for name in ('legacy-print.html','exam-prep/legacy-midterm.html','exam-prep/legacy-final.html','exam-prep/legacy-formulas.html','web/PHY102_Syllabus.html','web/PHY102_Course_Dashboard.html'):
+    assert 'Midterm 30%, Quiz 10%, Lab 10%, Lab Report 10%, Final 40%' in (ROOT / name).read_text(), name
+assert 'optional, ungraded enrichment activity' in (ROOT / 'syllabus.html').read_text()
+print('PASS official assessment weights and archival notices.')
