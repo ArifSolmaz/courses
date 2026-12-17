@@ -163,7 +163,7 @@
         num: 4,
         slug: "w4",
         title: "Elementary Sorting",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO4"],
         scenario: "Median filter removing spikes from a noisy distance sensor.",
         topics: ["Bubble, Selection & Insertion sort", "Comparisons vs. swaps", "In-place & stable sorting", "When Insertion sort shines"],

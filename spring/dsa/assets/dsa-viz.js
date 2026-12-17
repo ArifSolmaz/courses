@@ -965,6 +965,223 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Bar Chart (Week 4 Sorting)
+     -------------------------------------------------------------------------- */
+  function createBarChart(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x != null ? cfg.x : 36;
+    var y0 = cfg.y != null ? cfg.y : 26;
+    var totalW = cfg.width != null ? cfg.width : 580;
+    var maxBarH = cfg.height != null ? cfg.height : 120;
+    var baseY = y0 + maxBarH;
+
+    var frameLayer = svgEl("g", { class: "viz-bar-frame" });
+    var barLayer = svgEl("g", { class: "viz-bar-layer" });
+    var slotLayer = svgEl("g", { class: "viz-bar-slots" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+
+    var baseLine = svgEl("line", {
+      x1: x0,
+      y1: baseY,
+      x2: x0 + totalW,
+      y2: baseY,
+      stroke: "var(--border-strong)",
+      "stroke-width": 1.5
+    });
+    frameLayer.appendChild(baseLine);
+
+    var titleTxt = null;
+    if (cfg.label) {
+      titleTxt = svgEl("text", {
+        x: x0,
+        y: y0 - 10,
+        "font-size": 11,
+        "font-weight": 700,
+        "font-family": "var(--font-mono)",
+        fill: "var(--heading)"
+      }, cfg.label);
+      frameLayer.appendChild(titleTxt);
+    }
+
+    var statTxt = svgEl("text", {
+      x: x0 + totalW,
+      y: y0 - 10,
+      "text-anchor": "end",
+      "font-size": 11,
+      "font-family": "var(--font-mono)",
+      fill: "var(--dim)"
+    }, "");
+    frameLayer.appendChild(statTxt);
+
+    svg.appendChild(frameLayer);
+    svg.appendChild(barLayer);
+    svg.appendChild(slotLayer);
+    svg.appendChild(ptrLayer);
+
+    var barMap = Object.create(null);
+    var ptrMap = Object.create(null);
+    var slotLabels = [];
+
+    return {
+      update: function (items, state) {
+        state = state || {};
+        var n = Math.max(1, items.length);
+        var slotW = Math.min(72, Math.floor(totalW / n));
+        var barW = Math.max(20, slotW - 10);
+        var startX = x0 + Math.floor((totalW - slotW * n) / 2);
+
+        var maxVal = cfg.maxVal != null ? cfg.maxVal : 1;
+        items.forEach(function (it) {
+          var v = typeof it === "object" && it !== null ? Number(it.value) : Number(it);
+          if (Math.abs(v) > maxVal) maxVal = Math.abs(v);
+        });
+        if (state.maxVal != null && state.maxVal > maxVal) maxVal = state.maxVal;
+        if (maxVal <= 0) maxVal = 1;
+
+        if (titleTxt && state.label != null) titleTxt.textContent = state.label;
+        statTxt.textContent = state.statText || "";
+
+        while (slotLabels.length < items.length) {
+          var st = svgEl("text", {
+            x: 0,
+            y: baseY + 14,
+            "text-anchor": "middle",
+            "font-size": 10.5,
+            "font-family": "var(--font-mono)",
+            fill: "var(--dim)"
+          });
+          slotLayer.appendChild(st);
+          slotLabels.push(st);
+        }
+        slotLabels.forEach(function (st, si) {
+          if (si < items.length) {
+            st.style.display = "";
+            st.setAttribute("x", String(startX + si * slotW + slotW / 2));
+            st.textContent = "[" + si + "]";
+          } else {
+            st.style.display = "none";
+          }
+        });
+
+        var seen = Object.create(null);
+        items.forEach(function (it, idx) {
+          var isObj = typeof it === "object" && it !== null;
+          var key = isObj && it.id != null ? String(it.id) : (state.ids && state.ids[idx] != null ? String(state.ids[idx]) : "bar-" + idx);
+          var val = isObj ? Number(it.value) : Number(it);
+          var tag = isObj && it.tag ? String(it.tag) : "";
+          var role = (state.roles && state.roles[idx]) || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          seen[key] = true;
+
+          var h = Math.max(14, Math.round((Math.max(0, val) / maxVal) * (maxBarH - 18)));
+          var tx = startX + idx * slotW + Math.floor((slotW - barW) / 2);
+          var ty = baseY - h;
+
+          var g = barMap[key];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-bar-key": key });
+            g.appendChild(svgEl("rect", {
+              x: 0,
+              y: 0,
+              width: barW,
+              height: h,
+              rx: 4,
+              "stroke-width": 2
+            }));
+            g.appendChild(svgEl("text", {
+              x: barW / 2,
+              y: -5,
+              "text-anchor": "middle",
+              "font-size": 11.5,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            g.appendChild(svgEl("text", {
+              x: barW / 2,
+              y: 13,
+              "text-anchor": "middle",
+              "font-size": 10,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            barLayer.appendChild(g);
+            barMap[key] = g;
+          }
+
+          g.style.transform = "translate(" + tx + "px, " + ty + "px)";
+          g.style.opacity = state.dimIndices && state.dimIndices[idx] ? "0.35" : "1";
+          var rEl = g.children[0];
+          var vEl = g.children[1];
+          var tEl = g.children[2];
+          rEl.setAttribute("width", String(barW));
+          rEl.setAttribute("height", String(h));
+          rEl.setAttribute("fill", rc.fill);
+          rEl.setAttribute("stroke", rc.stroke);
+          rEl.setAttribute("stroke-dasharray", rc.dash);
+          vEl.setAttribute("x", String(barW / 2));
+          vEl.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          vEl.textContent = String(val);
+          tEl.setAttribute("x", String(barW / 2));
+          tEl.setAttribute("fill", rc.text);
+          tEl.textContent = h >= 18 ? tag : "";
+        });
+
+        Object.keys(barMap).forEach(function (k) {
+          if (!seen[k]) {
+            barMap[k].remove();
+            delete barMap[k];
+          }
+        });
+
+        var pointers = state.pointers || {};
+        var stackCountByIdx = Object.create(null);
+        var seenPtr = Object.create(null);
+        var ptrColor = {
+          i: "var(--sem-active)",
+          j: "var(--sem-compare)",
+          min_idx: "var(--sem-pivot)",
+          min: "var(--sem-pivot)",
+          key: "var(--sem-swap)"
+        };
+        Object.keys(pointers).forEach(function (pname) {
+          var pIdx = pointers[pname];
+          if (pIdx == null || pIdx < 0 || pIdx >= items.length) return;
+          seenPtr[pname] = true;
+          var stackPos = stackCountByIdx[pIdx] || 0;
+          stackCountByIdx[pIdx] = stackPos + 1;
+          var pg = ptrMap[pname];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-ptr-g", "data-ptr-key": pname });
+            pg.appendChild(svgEl("text", {
+              x: 0,
+              y: 0,
+              "text-anchor": "middle",
+              "font-size": 10.5,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)",
+              fill: ptrColor[pname] || "var(--sem-active)"
+            }));
+            ptrLayer.appendChild(pg);
+            ptrMap[pname] = pg;
+          }
+          var cx = startX + pIdx * slotW + slotW / 2;
+          var py = baseY + 28 + stackPos * 13;
+          pg.style.transform = "translate(" + cx + "px, " + py + "px)";
+          pg.children[0].setAttribute("fill", ptrColor[pname] || "var(--sem-active)");
+          pg.children[0].textContent = "▲ " + pname + "=" + pIdx;
+        });
+
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtr[k]) {
+            ptrMap[k].remove();
+            delete ptrMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -1200,6 +1417,7 @@
       var lines = spec.getCode(inputVal, currentMode);
       renderCode(lines);
       frames = spec.buildFrames(inputVal, currentMode) || [];
+      stage.innerHTML = "";
       stageApi = spec.initStage(stage, inputVal, currentMode);
       idx = 0;
       draw();
@@ -1322,6 +1540,7 @@
     createBranchDiagram: createBranchDiagram,
     createDotGrid: createDotGrid,
     createGrowthChart: createGrowthChart,
+    createBarChart: createBarChart,
     ROLE_COLORS: ROLE_COLORS
   };
 })(window);

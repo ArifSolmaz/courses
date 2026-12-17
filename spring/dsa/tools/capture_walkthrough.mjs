@@ -235,6 +235,46 @@ async function captureW3Game(page, game, shotsDir, entries) {
   }
 }
 
+async function captureW4Game(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winActions = {
+    1: ["bubble-swap", "bubble-swap", "bubble-swap", "bubble-keep", "bubble-swap", "bubble-keep"],
+    2: [3, 1, 4, 4],
+    3: [
+      "ins-shift", "ins-drop",
+      "ins-shift", "ins-drop",
+      "ins-shift", "ins-shift", "ins-shift", "ins-drop",
+      "ins-shift", "ins-shift", "ins-drop",
+    ],
+  };
+
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    await page.waitForTimeout(120);
+
+    // Trigger genuine 3-mistake loss on each level
+    for (let m = 0; m < 3; m++) {
+      if (lv === 1) await game.locator('[data-action="bubble-keep"]').click();
+      else if (lv === 2) await game.locator('[data-crate-idx="0"]').click();
+      else await game.locator('[data-action="ins-drop"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Sort by Hand", label: `Level ${lv} Loss (0 stars)`, file: `game_l${lv}_loss.png` });
+
+    // Reset and play clean winning run
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    await page.waitForTimeout(100);
+    for (const step of winActions[lv]) {
+      if (lv === 2) await game.locator(`[data-crate-idx="${step}"]`).click();
+      else await game.locator(`[data-action="${step}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_l${lv}_win.png`) });
+    entries.push({ group: "Game: Sort by Hand", label: `Level ${lv} Win`, file: `game_l${lv}_win.png` });
+  }
+}
+
 function buildContactHtml(weekNum, entries) {
   const groups = [];
   const byGroup = new Map();
@@ -334,7 +374,8 @@ async function main() {
       const gKey = await game.getAttribute("data-game");
       if (gKey === "w1-gripper") await captureW1Game(page, game, shotsDir, entries);
       else if (gKey === "w2-deadline") await captureW2Game(page, game, shotsDir, entries);
-    else if (gKey === "w3-duel") await captureW3Game(page, game, shotsDir, entries);
+      else if (gKey === "w3-duel") await captureW3Game(page, game, shotsDir, entries);
+      else if (gKey === "w4-sort-by-hand") await captureW4Game(page, game, shotsDir, entries);
     }
 
     fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");

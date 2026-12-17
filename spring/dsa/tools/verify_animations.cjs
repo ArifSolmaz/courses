@@ -82,23 +82,24 @@ function verifyWeek(weekNum, seed) {
 
   for (const anim of animMod.ANIMATIONS) {
     const modes = anim.modes && anim.modes.length ? anim.modes : [null];
-    for (const mode of modes) {
+    for (const rawMode of modes) {
+      const modeId = rawMode && typeof rawMode === "object" ? rawMode.id : rawMode;
       const inputs = [anim.defaultInput];
       for (let r = 0; r < 20; r++) {
-        const gen = anim.randomInput(mode, rng);
+        const gen = anim.randomInput(modeId, rng);
         inputs.push(gen && typeof gen === "object" && "value" in gen ? gen.value : gen);
       }
 
-      const defaultCode = anim.getCode(anim.defaultInput, mode).join("\n");
-      checkCodeAst(defaultCode, weekNum, `w${weekNum} anim:${anim.id}(${mode || "default"})`);
+      const defaultCode = anim.getCode(anim.defaultInput, modeId).join("\n");
+      checkCodeAst(defaultCode, weekNum, `w${weekNum} anim:${anim.id}(${modeId || "default"})`);
 
       for (let ci = 0; ci < inputs.length; ci++) {
         const inp = inputs[ci];
-        const pyCode = anim.getCode(inp, mode).join("\n");
+        const pyCode = anim.getCode(inp, modeId).join("\n");
         const pySteps = runPyTrace(pyCode, anim.allowException);
-        const jsFrames = anim.buildFrames(inp, mode);
+        const jsFrames = anim.buildFrames(inp, modeId);
 
-        const ctx = `${anim.id} (${mode || "default"}) [seed=${seed}] case #${ci} (${JSON.stringify(inp)})`;
+        const ctx = `${anim.id} (${modeId || "default"}) [seed=${seed}] case #${ci} (${JSON.stringify(inp)})`;
         assert.equal(
           jsFrames.length,
           pySteps.length,
@@ -126,7 +127,7 @@ function verifyWeek(weekNum, seed) {
         }
       }
       console.log(
-        `PASS: ${anim.id} (${mode || "default"}) — ${inputs.length} inputs (seed=${seed}) matched CPython sys.settrace (lines, vars, aliases${anim.allowException ? ", exceptions" : ""}).`
+        `PASS: ${anim.id} (${modeId || "default"}) — ${inputs.length} inputs (seed=${seed}) matched CPython sys.settrace (lines, vars, aliases${anim.allowException ? ", exceptions" : ""}).`
       );
     }
   }

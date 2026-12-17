@@ -78,6 +78,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w3/worksheet.html",
     "w3/cheatsheet.html",
     "w3/assignment.html",
+    "w4/index.html",
+    "w4/worksheet.html",
+    "w4/cheatsheet.html",
+    "w4/assignment.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -399,6 +403,77 @@ async function checkInteractiveW3(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w3-quiz-host .q-card").count(), 10, "Week 3 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW4(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w4/index.html`, { waitUntil: "load" });
+
+  assert.equal(await page.locator("#w4-recap-host .q-card").count(), 5, "Week 4 should render 5 recap questions");
+
+  for (const sel of [
+    '[data-anim="w4-bubble-sort"]',
+    '[data-anim="w4-selection-sort"]',
+    '[data-anim="w4-insertion-sort"]',
+    '[data-anim="w4-sort-race"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  const raceBox = page.locator('[data-anim="w4-sort-race"]');
+  await raceBox.locator(".viz-modes button").nth(1).click();
+  assert.ok((await raceBox.locator(".viz-code").textContent()).includes("12, 24, 18"), "w4-sort-race failed to switch to nearly_sorted preset");
+
+  await verifyMobileSingleViewport(page, '[data-anim="w4-insertion-sort"]', browserName, transport);
+
+  // Game "Sort by Hand": genuine loss + win across Levels 1, 2, 3
+  const game = page.locator('[data-game="w4-sort-by-hand"]');
+  await game.scrollIntoViewIfNeeded();
+  const winActions = {
+    1: ["bubble-swap", "bubble-swap", "bubble-swap", "bubble-keep", "bubble-swap", "bubble-keep"],
+    2: [3, 1, 4, 4],
+    3: [
+      "ins-shift", "ins-drop",
+      "ins-shift", "ins-drop",
+      "ins-shift", "ins-shift", "ins-shift", "ins-drop",
+      "ins-shift", "ins-shift", "ins-drop",
+    ],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      if (lv === 1) await game.locator('[data-action="bubble-keep"]').click();
+      else if (lv === 2) await game.locator('[data-crate-idx="0"]').click();
+      else await game.locator('[data-action="ins-drop"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const step of winActions[lv]) {
+      if (lv === 2) await game.locator(`[data-crate-idx="${step}"]`).click();
+      else await game.locator(`[data-action="${step}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 4 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 45000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w4 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "def is_sorted_non_decreasing(vals):\n    for i in range(len(vals) - 1):\n        if vals[i] > vals[i + 1]:\n            return False\n    return True"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  assert.equal(await page.locator("#w4-quiz-host .q-card").count(), 10, "Week 4 quiz should draw 10 questions");
+}
+
 async function main() {
   const pw = loadPlaywright();
   const srv = await startStaticServer();
@@ -440,9 +515,10 @@ async function main() {
           await checkInteractiveW1(page, baseUrl, name, transport);
           await checkInteractiveW2(page, baseUrl, name, transport);
           await checkInteractiveW3(page, baseUrl, name, transport);
+          await checkInteractiveW4(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1 & W2 (all pages 1280 & 360, all animations, both games win/loss, Pyodide, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W4 (all pages 1280 & 360, all animations, all games win/loss, Pyodide, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

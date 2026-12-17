@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Week 2 Complete** — Awaiting short instructor review before starting Weeks 3–6 and the Midterm pack.
+- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–4 Complete; starting Week 5 (Stacks and Queues).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -42,9 +42,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w3/index.html`: Week 2 visual recap + 5 recall questions (`data/recap.js`); Python box (`list.insert`, `list.pop` + CP1 W6 link); 5 animations (`w3-array-memory`, `w3-shift-ops` insert/delete, `w3-capacity-grow`, `w3-linear-search`, `w3-binary-search` found/not_found — 147 traced runs matching CPython `sys.settrace`); `"Calibration Duel"` 3-level binary-search game; 3 distinct 0-pass exercises (`linear_find_last`, `binary_search_count`, `insert_position`); 24-question bank (`data/quiz.js`).
   - `w3/worksheet.html`, `w3/cheatsheet.html`, `w3/assignment.html`, `w3/starter/{w3_starter.py, test_w3.py, data/thermistor_table_w3.txt}`.
   - Private `w3/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `28`-shot `walkthrough.html`).
+- **Week 4 Complete (`spring/dsa/w4/` & private `w4/`)**:
+  - Added persistent `createBarChart` (and cleared `.viz-stage` inside `rebuild()`) in `dsa-viz.js`; normalized object `{id, label}` modes in `verify_animations.cjs`.
+  - `w4/index.html`: Week 3 visual recap + 5 recall questions (`data/recap.js`); Python box (3-line temp swap & backward `range(start, stop, -1)` + CP1 W4/W6 links); in-place and stable defined before first use; 4 animations (`w4-bubble-sort`, `w4-selection-sort`, `w4-insertion-sort`, `w4-sort-race` `random`/`nearly_sorted`/`reversed` — 126 traced runs matching CPython `sys.settrace`); `"Sort by Hand"` 3-level game with 3-mistake loss; 3 distinct 0-pass exercises (`is_sorted_non_decreasing`, `insertion_sort_descending`, `count_insertion_shifts`); 24-question bank (`data/quiz.js`).
+  - `w4/worksheet.html`, `w4/cheatsheet.html`, `w4/assignment.html`, `w4/starter/{w4_starter.py, test_w4.py, data/distance_spikes_w4.txt}`.
+  - Private `w4/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `25`-shot `walkthrough.html`).
 
 ## In Progress
-- Building **Week 4: Elementary Sorting** (Milestone C).
+- Building **Week 5: Stacks and Queues** (`collections.deque`, `class Stack`, ring buffers, and *"Train Shunting"*).
 
 ## Next
-- Complete Weeks 4–6 one week at a time and the Midterm pack, then stop for Phase 2 review.
+- Complete Week 5, Week 6, and the Midterm pack (review pack, practice exam, parallel Midterm A & B), then push and stop for Phase 2 review.
