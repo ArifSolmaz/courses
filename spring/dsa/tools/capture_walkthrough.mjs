@@ -483,6 +483,35 @@ async function captureW9TraversalRunner(page, game, shotsDir, entries) {
   }
 }
 
+async function captureW10Game(page, game, shotsDir, entries) {
+  await game.scrollIntoViewIfNeeded();
+  const winSwaps = {
+    1: [[6, 2], [2, 0]],
+    2: [[0, 1], [1, 3]],
+    3: [[6, 2], [0, 2], [2, 6]],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-heap-idx="0"]').click();
+      await game.locator('[data-heap-idx="3"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_heap_l${lv}_loss.png`) });
+    entries.push({ group: "Game: Task Scheduler", label: `Level ${lv} Loss (3 mistakes)`, file: `game_heap_l${lv}_loss.png` });
+
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const [a, b] of winSwaps[lv]) {
+      await game.locator(`[data-heap-idx="${a}"]`).click();
+      await game.locator(`[data-heap-idx="${b}"]`).click();
+    }
+    await game.locator('[data-action="heap-confirm"]').click();
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+    await game.screenshot({ path: path.join(shotsDir, `game_heap_l${lv}_win.png`) });
+    entries.push({ group: "Game: Task Scheduler", label: `Level ${lv} Win`, file: `game_heap_l${lv}_win.png` });
+  }
+}
+
 function buildContactHtml(weekNum, entries) {
   const groups = [];
   const byGroup = new Map();
@@ -593,6 +622,7 @@ async function main() {
       else if (gKey === "w8-hash-it") await captureW8Game(page, game, shotsDir, entries);
       else if (gKey === "w9-plant-tree") await captureW9PlantTree(page, game, shotsDir, entries);
       else if (gKey === "w9-traversal-runner") await captureW9TraversalRunner(page, game, shotsDir, entries);
+      else if (gKey === "w10-task-scheduler") await captureW10Game(page, game, shotsDir, entries);
     }
 
     fs.writeFileSync(path.join(wPrivDir, "walkthrough.html"), buildContactHtml(weekNum, entries), "utf8");

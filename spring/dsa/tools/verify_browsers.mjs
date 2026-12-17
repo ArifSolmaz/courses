@@ -102,6 +102,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w9/worksheet.html",
     "w9/cheatsheet.html",
     "w9/assignment.html",
+    "w10/index.html",
+    "w10/worksheet.html",
+    "w10/cheatsheet.html",
+    "w10/assignment.html",
     "midterm-prep/index.html",
     "midterm-prep/practice-exam.html",
     "midterm-prep/practice-solutions.html",
@@ -929,6 +933,67 @@ async function checkInteractiveW9(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w9-quiz-host .q-card").count(), 10, "Week 9 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW10(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(baseUrl + "w10/index.html", { waitUntil: "load" });
+  assert.equal(await page.locator("#w10-recap-host .q-card").count(), 5, "Week 10 recap should have 5 questions");
+
+  for (const sel of [
+    '[data-anim="w10-min-heap"]',
+    '[data-anim="w10-heapsort"]',
+    '[data-anim="w10-heapq-controller"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  await verifyMobileSingleViewport(page, '[data-anim="w10-min-heap"]', browserName, transport);
+
+  // Game: Task Scheduler (Levels 1..3 loss + win)
+  const game = page.locator('[data-game="w10-task-scheduler"]');
+  await game.scrollIntoViewIfNeeded();
+  const winSwaps = {
+    1: [[6, 2], [2, 0]],
+    2: [[0, 1], [1, 3]],
+    3: [[6, 2], [0, 2], [2, 6]],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator('[data-heap-idx="0"]').click();
+      await game.locator('[data-heap-idx="3"]').click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const [a, b] of winSwaps[lv]) {
+      await game.locator(`[data-heap-idx="${a}"]`).click();
+      await game.locator(`[data-heap-idx="${b}"]`).click();
+    }
+    await game.locator('[data-action="heap-confirm"]').click();
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 10 ex3 (import heapq offline check!): untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex3 = page.locator('[data-py-exercise][data-ex-id="ex3"]');
+  await ex3.scrollIntoViewIfNeeded();
+  await ex3.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex3"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 30000 });
+  assert.equal(await ex3.locator(".py-checks li.pass").count(), 0, `${browserName}: w10 untouched starter ex3 passed`);
+
+  await ex3.locator(".py-editor").fill(
+    "import heapq\n\ndef k_smallest_readings(readings, k):\n    if k <= 0:\n        return []\n    work = readings.copy()\n    heapq.heapify(work)\n    out = []\n    while len(out) < k and len(work) > 0:\n        out.append(heapq.heappop(work))\n    return out"
+  );
+  await ex3.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex3"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 15000 });
+  assert.equal(await ex3.locator(".py-checks li.pass").count(), 3, `${browserName}: w10 solved ex3 (heapq) failed`);
+
+  assert.equal(await page.locator("#w10-quiz-host .q-card").count(), 10, "Week 10 quiz should draw 10 questions");
+}
+
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "midterm-prep/index.html", { waitUntil: "networkidle" });
@@ -991,10 +1056,11 @@ async function main() {
           await checkInteractiveW7(page, baseUrl, name, transport);
           await checkInteractiveW8(page, baseUrl, name, transport);
           await checkInteractiveW9(page, baseUrl, name, transport);
+          await checkInteractiveW10(page, baseUrl, name, transport);
           await checkInteractiveMidterm(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W9 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W10 + midterm-prep (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque + heapq, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

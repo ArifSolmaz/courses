@@ -2410,6 +2410,230 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Heap Dual View (Week 10 Heaps & Priority Queues)
+     Syncs complete binary tree (top) + flat Python array h[0..n-1] (bottom)
+     moving together, plus optional sorted `out` array for ascending heapsort.
+     -------------------------------------------------------------------------- */
+  function createHeapDualView(svg, opts) {
+    var cfg = opts || {};
+    var width = cfg.width != null ? cfg.width : 600;
+    var treeTopY = cfg.treeTopY != null ? cfg.treeTopY : 40;
+    var dy = cfg.dy != null ? cfg.dy : 44;
+    var marginX = cfg.marginX != null ? cfg.marginX : 34;
+    var listY = cfg.listY != null ? cfg.listY : 190;
+    var outY = cfg.outY != null ? cfg.outY : 242;
+
+    var chromeLayer = svgEl("g", {});
+    var bannerText = svgEl("text", { x: 14, y: 17, "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-active)" }, "");
+    var listTitle = svgEl("text", { x: 14, y: listY - 8, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "List view h[0..n-1]");
+    var sizeBadgeG = svgEl("g", { class: "viz-cell-g", "data-heap-meta": "size", transform: "translate(" + (width - 96) + ", 6)" });
+    sizeBadgeG.appendChild(svgEl("rect", { x: 0, y: 0, width: 82, height: 19, rx: 5, fill: "var(--surface)", stroke: "var(--border-strong)" }));
+    sizeBadgeG.appendChild(svgEl("text", { x: 41, y: 13, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "size = 0"));
+    chromeLayer.appendChild(bannerText);
+    chromeLayer.appendChild(listTitle);
+    chromeLayer.appendChild(sizeBadgeG);
+
+    var edgeLayer = svgEl("g", { class: "viz-heap-edges" });
+    var treeLayer = svgEl("g", { class: "viz-heap-tree" });
+    var listLayer = svgEl("g", { class: "viz-heap-list" });
+    var ptrLayer = svgEl("g", { class: "viz-heap-ptrs" });
+    var outLayer = svgEl("g", { class: "viz-heap-out" });
+
+    svg.appendChild(chromeLayer);
+    svg.appendChild(edgeLayer);
+    svg.appendChild(treeLayer);
+    svg.appendChild(listLayer);
+    svg.appendChild(ptrLayer);
+    svg.appendChild(outLayer);
+
+    var edgeMap = Object.create(null);
+    var treeMap = Object.create(null);
+    var cellMap = Object.create(null);
+    var ptrMap = Object.create(null);
+    var outTitle = svgEl("text", { x: 14, y: outY - 7, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-done)" }, "");
+    outLayer.appendChild(outTitle);
+    var outCellMap = Object.create(null);
+
+    function formatItem(v) {
+      if (Array.isArray(v)) return "(" + v.join(",") + ")";
+      return String(v);
+    }
+
+    return {
+      update: function (state) {
+        state = state || {};
+        svg._onNodeClick = state.onNodeClick || null;
+        var items = state.items || [];
+        var roles = state.roles || {};
+        var pointers = state.pointers || [];
+        var n = items.length;
+        bannerText.textContent = state.banner || "";
+        sizeBadgeG.children[1].textContent = "len = " + n;
+
+        var usableW = width - 2 * marginX;
+        var treePos = [];
+        for (var i = 0; i < n; i++) {
+          var depth = Math.floor(Math.log2(i + 1));
+          var rowCount = Math.pow(2, depth);
+          var posInRow = i - (rowCount - 1);
+          var tx = Math.round(marginX + (posInRow + 0.5) * (usableW / rowCount));
+          var ty = Math.round(treeTopY + depth * dy);
+          treePos.push({ x: tx, y: ty });
+        }
+
+        // 1. Tree edges (child i -> parent (i-1)//2)
+        var seenEdges = Object.create(null);
+        for (var ei = 1; ei < n; ei++) {
+          var pi = Math.floor((ei - 1) / 2);
+          var ek = pi + "-" + ei;
+          seenEdges[ek] = true;
+          var ln = edgeMap[ek];
+          if (!ln) {
+            ln = svgEl("line", { "stroke-width": 1.8, "data-heap-edge": ek });
+            edgeLayer.appendChild(ln);
+            edgeMap[ek] = ln;
+          }
+          var er = roles[ei] || "neutral";
+          var pr = roles[pi] || "neutral";
+          var edgeRc = (er === "swap" && pr === "swap") ? ROLE_COLORS.swap : (er === "compare" && pr === "compare" ? ROLE_COLORS.compare : ROLE_COLORS.neutral);
+          ln.setAttribute("x1", String(treePos[pi].x));
+          ln.setAttribute("y1", String(treePos[pi].y + 13));
+          ln.setAttribute("x2", String(treePos[ei].x));
+          ln.setAttribute("y2", String(treePos[ei].y - 13));
+          ln.setAttribute("stroke", edgeRc === ROLE_COLORS.neutral ? "var(--border-strong)" : edgeRc.stroke);
+        }
+        Object.keys(edgeMap).forEach(function (k) {
+          if (!seenEdges[k]) { edgeMap[k].remove(); delete edgeMap[k]; }
+        });
+
+        // 2. Tree nodes & flat array cells synced
+        var maxCellStep = n > 0 ? Math.min(72, Math.floor((width - 28) / Math.max(n, 1))) : 60;
+        var cellW = Math.max(36, maxCellStep - 6);
+        var cellX0 = 14 + Math.max(0, Math.floor(((width - 28) - n * maxCellStep) / 2));
+        var nodeRx = n > 7 ? 20 : (typeof items[0] !== "number" ? 30 : 22);
+
+        var seenNodes = Object.create(null);
+        for (var k = 0; k < n; k++) {
+          var key = String(k);
+          seenNodes[key] = true;
+          var lbl = formatItem(items[k]);
+          var role = roles[k] || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+
+          var tg = treeMap[key];
+          if (!tg) {
+            tg = svgEl("g", { class: "viz-cell-g", "data-heap-idx": key });
+            tg.appendChild(svgEl("rect", { x: -nodeRx, y: -13, width: nodeRx * 2, height: 26, rx: 7, "stroke-width": 1.8 }));
+            tg.appendChild(svgEl("text", { x: 0, y: 3.5, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            tg.appendChild(svgEl("text", { x: 0, y: 22, "text-anchor": "middle", "font-size": 8, "font-family": "var(--font-mono)" }));
+            tg._idx = k;
+            tg.addEventListener("click", function () { if (svg._onNodeClick) svg._onNodeClick(this._idx); });
+            treeLayer.appendChild(tg);
+            treeMap[key] = tg;
+          }
+          tg._idx = k;
+          tg.style.cursor = svg._onNodeClick ? "pointer" : "";
+          tg.style.transform = "translate(" + treePos[k].x + "px, " + treePos[k].y + "px)";
+          tg.children[0].setAttribute("x", String(-nodeRx));
+          tg.children[0].setAttribute("width", String(nodeRx * 2));
+          tg.children[0].setAttribute("fill", rc.fill);
+          tg.children[0].setAttribute("stroke", rc.stroke);
+          tg.children[0].setAttribute("stroke-dasharray", rc.dash);
+          tg.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          tg.children[1].textContent = lbl;
+          tg.children[2].setAttribute("fill", "var(--muted)");
+          tg.children[2].textContent = "[" + k + "]";
+
+          var cg = cellMap[key];
+          if (!cg) {
+            cg = svgEl("g", { class: "viz-cell-g", "data-heap-cell": key });
+            cg.appendChild(svgEl("rect", { x: 0, y: 0, width: cellW, height: 28, rx: 5, "stroke-width": 1.6 }));
+            cg.appendChild(svgEl("text", { x: cellW / 2, y: 18, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            cg.appendChild(svgEl("text", { x: cellW / 2, y: 40, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)" }));
+            cg._idx = k;
+            cg.addEventListener("click", function () { if (svg._onNodeClick) svg._onNodeClick(this._idx); });
+            listLayer.appendChild(cg);
+            cellMap[key] = cg;
+          }
+          cg._idx = k;
+          cg.style.cursor = svg._onNodeClick ? "pointer" : "";
+          var cx = cellX0 + k * maxCellStep;
+          cg.style.transform = "translate(" + cx + "px, " + listY + "px)";
+          cg.children[0].setAttribute("width", String(cellW));
+          cg.children[0].setAttribute("fill", rc.fill);
+          cg.children[0].setAttribute("stroke", rc.stroke);
+          cg.children[0].setAttribute("stroke-dasharray", rc.dash);
+          cg.children[1].setAttribute("x", String(cellW / 2));
+          cg.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          cg.children[1].textContent = lbl;
+          cg.children[2].setAttribute("x", String(cellW / 2));
+          cg.children[2].setAttribute("fill", "var(--muted)");
+          cg.children[2].textContent = String(k);
+        }
+        Object.keys(treeMap).forEach(function (k) {
+          if (!seenNodes[k]) { treeMap[k].remove(); delete treeMap[k]; }
+        });
+        Object.keys(cellMap).forEach(function (k) {
+          if (!seenNodes[k]) { cellMap[k].remove(); delete cellMap[k]; }
+        });
+
+        // 3. Pointers above tree nodes
+        var seenPtrs = Object.create(null);
+        var stackAtIdx = Object.create(null);
+        pointers.forEach(function (pt) {
+          if (pt.idx == null || pt.idx < 0 || pt.idx >= n) return;
+          seenPtrs[pt.name] = true;
+          var pg = ptrMap[pt.name];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-cell-g", "data-heap-ptr": pt.name });
+            pg.appendChild(svgEl("text", { x: 0, y: 0, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            ptrLayer.appendChild(pg);
+            ptrMap[pt.name] = pg;
+          }
+          var st = stackAtIdx[pt.idx] || 0;
+          stackAtIdx[pt.idx] = st + 1;
+          pg.style.transform = "translate(" + treePos[pt.idx].x + "px, " + (treePos[pt.idx].y - 17 - st * 11) + "px)";
+          pg.children[0].setAttribute("fill", pt.color || "var(--sem-active)");
+          pg.children[0].textContent = pt.name + " ▼";
+        });
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtrs[k]) { ptrMap[k].remove(); delete ptrMap[k]; }
+        });
+
+        // 4. Optional output strip (ascending heapsort)
+        var outArr = state.out;
+        var seenOut = Object.create(null);
+        if (Array.isArray(outArr)) {
+          outTitle.textContent = "Sorted out = [" + outArr.join(", ") + "]";
+          var outStep = outArr.length > 0 ? Math.min(54, Math.floor((width - 28) / outArr.length)) : 48;
+          outArr.forEach(function (ov, oi) {
+            var ok = String(oi);
+            seenOut[ok] = true;
+            var og = outCellMap[ok];
+            if (!og) {
+              og = svgEl("g", { class: "viz-cell-g" });
+              og.appendChild(svgEl("rect", { x: 0, y: 0, width: Math.max(30, outStep - 6), height: 22, rx: 4, fill: ROLE_COLORS.done.fill, stroke: ROLE_COLORS.done.stroke, "stroke-width": 1.5 }));
+              og.appendChild(svgEl("text", { x: Math.max(30, outStep - 6) / 2, y: 15, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: ROLE_COLORS.done.text }));
+              outLayer.appendChild(og);
+              outCellMap[ok] = og;
+            }
+            var ow = Math.max(30, outStep - 6);
+            og.style.transform = "translate(" + (14 + oi * outStep) + "px, " + outY + "px)";
+            og.children[0].setAttribute("width", String(ow));
+            og.children[1].setAttribute("x", String(ow / 2));
+            og.children[1].textContent = String(ov);
+          });
+        } else {
+          outTitle.textContent = "";
+        }
+        Object.keys(outCellMap).forEach(function (k) {
+          if (!seenOut[k]) { outCellMap[k].remove(); delete outCellMap[k]; }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Persistent Hash Table View (Week 8 Chaining, Linear Probing, & Rehash)
      Supports mode="chaining" (bucket indices + linked chain nodes) and
      mode="probing" (indexed slots + probe pointers + load factor bar).
@@ -2980,6 +3204,7 @@
     createTreeView: createTreeView,
     planBinaryTreeLayout: planBinaryTreeLayout,
     createBinaryTreeView: createBinaryTreeView,
+    createHeapDualView: createHeapDualView,
     createHashTableView: createHashTableView,
     ROLE_COLORS: ROLE_COLORS
   };

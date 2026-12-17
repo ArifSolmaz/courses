@@ -242,7 +242,7 @@
         num: 10,
         slug: "w10",
         title: "Heaps and Priority Queues",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO3", "CLO6", "CLO7"],
         scenario: "Alarm and task prioritization inside a real-time machine controller.",
         topics: ["Priority-queue model", "Binary min-heap in a list", "Parent/child index math; sift up/down", "Heapsort (extract-min) & heapq"],

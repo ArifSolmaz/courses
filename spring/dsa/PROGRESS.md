@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 9 Complete; building Week 10 (Heaps and Priority Queues).
+- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 10 Complete; building Week 11 (Graphs and Path Finding).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -85,9 +85,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w9/index.html`: Week 8 visual recap + 5 recall questions (`data/recap.js`); Python box (`TreeNode`, recursive tree helpers, `collections.deque` + CP1 W9 link); 3 animations / 11 modes (`w9-traversals` `preorder`/`inorder`/`postorder`/`levelorder`, `w9-bst-ops` `search`/`insert`/`delete_leaf`/`delete_one_child`/`delete_two_children`, `w9-bst-shape` `balanced`/`degenerate_stick` — 231 traced runs matching CPython `sys.settrace` including lines, vars, aliases, `call_stack`, and `left`/`right` edges); two 3-level games (`"Plant the Tree"` and `"Traversal Runner"` with win/loss states); 3 distinct 0-pass exercises (`tree_height`, `bst_min_max`, `bst_range_collect`); 24-question bank (`data/quiz.js`).
   - `w9/worksheet.html`, `w9/cheatsheet.html`, `w9/assignment.html`, `w9/starter/{w9_starter.py, test_w9.py, data/robot_joints_w9.txt}`.
   - Private `w9/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 9`, `34`-shot `walkthrough.html`).
+- **Week 10 Complete (`spring/dsa/w10/` & private `w10/`)**:
+  - Added persistent `createHeapDualView` (synced complete binary tree + flat array `h[0..n-1]`, pointer badges, clickable nodes/cells, and ascending `out` strip) to `dsa-viz.js`.
+  - `w10/index.html`: Week 9 visual recap + 5 recall questions (`data/recap.js`); Python box (`Tuple` priority records + `import heapq` [`heappush`, `heappop`, `heapify`] + CP1 W7 link); 3 animations / 4 modes (`w10-min-heap` `insert_sift_up`/`extract_sift_down`, `w10-heapsort` ascending via `extract_min`, `w10-heapq-controller` — 84 traced runs matching CPython `sys.settrace`); `"Task Scheduler"` 3-level game (win/loss + smaller-child sift-down enforcement); 3 distinct 0-pass exercises (`parent_and_children`, `is_min_heap`, `k_smallest_readings` with offline `heapq` check); 24-question bank (`data/quiz.js`).
+  - `w10/worksheet.html`, `w10/cheatsheet.html`, `w10/assignment.html`, `w10/starter/{w10_starter.py, test_w10.py, data/controller_alarms_w10.txt}`.
+  - Private `w10/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 10`, `21`-shot `walkthrough.html`).
 
 ## In Progress
-- Building **Week 10 (Heaps and Priority Queues)**.
+- Building **Week 11 (Graphs and Path Finding)**.
 
 ## Next
-- Complete and verify Weeks 10–11 one at a time, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.
+- Complete and verify Week 11, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.
