@@ -189,7 +189,7 @@
         num: 6,
         slug: "w6",
         title: "Linked Lists",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO3"],
         scenario: "Editable waypoint list for a mobile robot path.",
         topics: ["Nodes & references", "Insert/delete at head, middle, tail", "Singly vs. doubly linked", "Array vs. linked-list trade-offs"],

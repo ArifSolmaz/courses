@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–5 Complete; starting Week 6 (Linked Lists).
+- **Phase 2 (Weeks 2–6 + Midterm Pack)** — Weeks 1–6 Complete; building the Midterm Pack (Weeks 1–6 review pack, practice exam, parallel Midterm A & B).
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -54,8 +54,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w5/worksheet.html`, `w5/cheatsheet.html`, `w5/assignment.html`, `w5/starter/{w5_starter.py, test_w5.py, data/cnc_commands_w5.txt}`.
   - Private `w5/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `22`-shot `walkthrough.html`).
 
+- **Week 6 Complete (`spring/dsa/w6/` & private `w6/`)**:
+  - Added persistent `createLinkedListView` to `dsa-viz.js` (node boxes, singly/doubly pointer arrows, `⊥ None` terminator, pointer badges, hatched `✕ Lost` orphan state).
+  - `w6/index.html`: Week 5 visual recap + 5 recall questions (`data/recap.js`); Python box (`None`, `is None` / `is not None`, `next_node=None` + CP1 W9/W10 links); 4 animations / 9 modes (`w6-singly-rewire` `traverse`/`insert_head`/`insert_after`/`mistake_lost_tail`, `w6-singly-delete` `delete_middle`/`delete_head`/`delete_tail`, `w6-doubly-linked`, `w6-list-vs-ll` — 189 traced runs matching CPython `sys.settrace` including `DNode` cycles); `"Rewire It"` 3-level game with orphan `✕ Lost` visual feedback & 3-mistake loss; 3 distinct 0-pass exercises (`list_length_and_sum`, `insert_at_tail`, `delete_first_value`); 24-question bank (`data/quiz.js`).
+  - `w6/worksheet.html`, `w6/cheatsheet.html`, `w6/assignment.html`, `w6/starter/{w6_starter.py, test_w6.py, data/waypoints_w6.txt}`.
+  - Private `w6/`: full instructor pack (`75/75` hidden tests, batch grader verified `100/100` vs `0/100`, `28`-shot `walkthrough.html`).
+
 ## In Progress
-- Building **Week 6: Linked Lists** (`None` / `is None`, default arguments, singly/doubly pointer rewiring, and *"Rewire It"*).
+- Building the **Midterm Pack (Weeks 1–6)**: public `midterm-prep/` + private `midterm/` (Midterm A & B + keys + `verify_midterm.py`).
 
 ## Next
-- Complete Week 6 and the Midterm pack (review pack, practice exam, parallel Midterm A & B), then push and stop for Phase 2 review.
+- Complete the Midterm pack, run the full post-edit verification suite across W1–W6 and Midterm, update `PROGRESS.md`, commit & push `origin spring-dsa`, and stop for Phase 2 review.

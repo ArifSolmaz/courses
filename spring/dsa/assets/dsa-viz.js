@@ -1501,6 +1501,257 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Linked List View (Week 6 Singly & Doubly Linked + Orphan Loss)
+     -------------------------------------------------------------------------- */
+  function createLinkedListView(svg, opts) {
+    var cfg = opts || {};
+    var x0 = cfg.x != null ? cfg.x : 44;
+    var rowY = cfg.y != null ? cfg.y : 102;
+    var nodeW = cfg.nodeW != null ? cfg.nodeW : 76;
+    var nodeH = cfg.nodeH != null ? cfg.nodeH : 40;
+    var spacingX = cfg.spacingX != null ? cfg.spacingX : 114;
+
+    var defs = svg.querySelector("defs") || svgEl("defs", {});
+    if (!defs.parentNode) svg.appendChild(defs);
+    if (!defs.querySelector("#viz-err-hatch")) {
+      var pat = svgEl("pattern", { id: "viz-err-hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+      pat.appendChild(svgEl("rect", { width: 8, height: 8, fill: "var(--sem-error-bg)" }));
+      pat.appendChild(svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 8, stroke: "var(--sem-error)", "stroke-width": 2 }));
+      defs.appendChild(pat);
+    }
+    function ensureMarker(id, fill) {
+      if (defs.querySelector("#" + id)) return;
+      var mk = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: fill }));
+      defs.appendChild(mk);
+    }
+    ensureMarker("viz-ll-arr-active", "var(--sem-active)");
+    ensureMarker("viz-ll-arr-move", "var(--sem-swap)");
+    ensureMarker("viz-ll-arr-prev", "var(--sem-pivot)");
+    ensureMarker("viz-ll-arr-dim", "var(--dim)");
+
+    var edgeLayer = svgEl("g", { class: "viz-ll-edges" });
+    var nodeLayer = svgEl("g", { class: "viz-ll-nodes" });
+    var nullLayer = svgEl("g", { class: "viz-ll-nulls" });
+    var ptrLayer = svgEl("g", { class: "viz-ptr-layer" });
+
+    var emptyNull = svgEl("g", { class: "viz-anim-g" });
+    emptyNull.appendChild(svgEl("rect", { x: 0, y: 0, width: 46, height: 26, rx: 5, fill: "var(--bg-soft)", stroke: "var(--border-strong)", "stroke-dasharray": "3 2" }));
+    emptyNull.appendChild(svgEl("text", { x: 23, y: 17, "text-anchor": "middle", "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--dim)" }, "⊥ None"));
+    nullLayer.appendChild(emptyNull);
+
+    svg.appendChild(edgeLayer);
+    svg.appendChild(nodeLayer);
+    svg.appendChild(nullLayer);
+    svg.appendChild(ptrLayer);
+
+    var nodeMap = Object.create(null);
+    var edgeMap = Object.create(null);
+    var ptrMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        var nodes = state.nodes || [];
+        var doubly = Boolean(state.doubly);
+        var pointers = state.pointers || {};
+        var posById = Object.create(null);
+        var seenNodes = Object.create(null);
+
+        var mainIdx = 0;
+        var nullAnchor = null;
+        nodes.forEach(function (nd) {
+          var nx = nd.x != null ? nd.x : (x0 + mainIdx * spacingX);
+          var ny = nd.y != null ? nd.y : rowY;
+          if (nd.x == null) mainIdx += 1;
+          posById[nd.id] = { x: nx, y: ny, nd: nd };
+          if (!nd.lost && nd.nextId === null && nd.pointToNone) {
+            nullAnchor = { x: nx + spacingX, y: ny };
+          }
+        });
+
+        var maxMainX = nullAnchor ? nullAnchor.x : (nodes.length ? (x0 + Math.max(0, mainIdx) * spacingX) : x0);
+        var nullY = nullAnchor ? nullAnchor.y : rowY;
+        emptyNull.style.transform = "translate(" + maxMainX + "px, " + (nullY + (nodeH - 26) / 2) + "px)";
+
+        nodes.forEach(function (nd) {
+          var pos = posById[nd.id];
+          seenNodes[nd.id] = true;
+          var role = nd.lost ? "error" : (nd.role || "neutral");
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+
+          var g = nodeMap[nd.id];
+          if (!g) {
+            g = svgEl("g", { class: "viz-cell-g", "data-ll-node": nd.id });
+            g.appendChild(svgEl("rect", { x: 0, y: 0, width: nodeW, height: nodeH, rx: 6, "stroke-width": 2 }));
+            g.appendChild(svgEl("line", { x1: nodeW * 0.62, y1: 0, x2: nodeW * 0.62, y2: nodeH, "stroke-width": 1.2 }));
+            g.appendChild(svgEl("text", { x: nodeW * 0.31, y: nodeH / 2 + 5, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: nodeW * 0.81, y: nodeH / 2 + 4, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            g.appendChild(svgEl("text", { x: nodeW / 2, y: nodeH + 14, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-error)" }));
+            nodeLayer.appendChild(g);
+            nodeMap[nd.id] = g;
+          }
+
+          g.style.transform = "translate(" + pos.x + "px, " + pos.y + "px)";
+          var box = g.children[0];
+          var div = g.children[1];
+          var valT = g.children[2];
+          var ptrT = g.children[3];
+          var lostT = g.children[4];
+          box.setAttribute("fill", nd.lost ? "url(#viz-err-hatch)" : rc.fill);
+          box.setAttribute("stroke", rc.stroke);
+          box.setAttribute("stroke-dasharray", rc.dash);
+          div.setAttribute("stroke", rc.stroke);
+          valT.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          valT.textContent = String(nd.val);
+          ptrT.setAttribute("fill", nd.nextId == null ? "var(--dim)" : rc.text);
+          ptrT.textContent = nd.nextId == null ? "⊥" : "•";
+          lostT.textContent = nd.lost ? "✕ Lost" : "";
+        });
+
+        Object.keys(nodeMap).forEach(function (k) {
+          if (!seenNodes[k]) {
+            nodeMap[k].remove();
+            delete nodeMap[k];
+          }
+        });
+
+        // Draw pointer edges (next & optional prev)
+        var seenEdges = Object.create(null);
+        function drawEdge(edgeKey, p1, p2, markerId, colorCss, dashed, curveY) {
+          seenEdges[edgeKey] = true;
+          var eg = edgeMap[edgeKey];
+          if (!eg) {
+            eg = svgEl("path", { fill: "none", "stroke-width": 2 });
+            edgeLayer.appendChild(eg);
+            edgeMap[edgeKey] = eg;
+          }
+          var d;
+          if (curveY) {
+            var mx = (p1.x + p2.x) / 2;
+            d = "M " + p1.x + " " + p1.y + " Q " + mx + " " + ((p1.y + p2.y) / 2 + curveY) + " " + p2.x + " " + p2.y;
+          } else {
+            d = "M " + p1.x + " " + p1.y + " L " + p2.x + " " + p2.y;
+          }
+          eg.setAttribute("d", d);
+          eg.setAttribute("stroke", colorCss);
+          eg.setAttribute("stroke-dasharray", dashed ? "4 3" : "none");
+          eg.setAttribute("marker-end", "url(#" + markerId + ")");
+        }
+
+        nodes.forEach(function (nd) {
+          var src = posById[nd.id];
+          if (nd.nextId != null && posById[nd.nextId]) {
+            var dst = posById[nd.nextId];
+            var isHighlight = state.highlightEdge === ("next:" + nd.id);
+            var sameRow = Math.abs(src.y - dst.y) < 10;
+            var yOff = doubly ? nodeH * 0.34 : nodeH / 2;
+            var p1 = { x: src.x + nodeW, y: src.y + yOff };
+            var p2 = dst.x >= src.x
+              ? { x: dst.x - 3, y: dst.y + yOff }
+              : { x: dst.x + nodeW + 3, y: dst.y + yOff };
+            var curve = (!sameRow || dst.x < src.x) ? -22 : 0;
+            drawEdge(
+              "next:" + nd.id,
+              p1,
+              p2,
+              isHighlight ? "viz-ll-arr-move" : "viz-ll-arr-active",
+              isHighlight ? "var(--sem-swap)" : "var(--sem-active)",
+              false,
+              curve
+            );
+          } else if (nd.nextId === null && nd.pointToNone) {
+            drawEdge(
+              "none:" + nd.id,
+              { x: src.x + nodeW, y: src.y + nodeH / 2 },
+              { x: maxMainX - 3, y: nullY + nodeH / 2 },
+              "viz-ll-arr-dim",
+              "var(--dim)",
+              true,
+              0
+            );
+          }
+          if (doubly && nd.prevId != null && posById[nd.prevId]) {
+            var pdst = posById[nd.prevId];
+            var pHigh = state.highlightEdge === ("prev:" + nd.id);
+            var yPrev = nodeH * 0.72;
+            drawEdge(
+              "prev:" + nd.id,
+              { x: src.x, y: src.y + yPrev },
+              { x: pdst.x + nodeW + 3, y: pdst.y + yPrev },
+              pHigh ? "viz-ll-arr-move" : "viz-ll-arr-prev",
+              pHigh ? "var(--sem-swap)" : "var(--sem-pivot)",
+              false,
+              Math.abs(src.y - pdst.y) < 10 ? 18 : 24
+            );
+          }
+        });
+
+        Object.keys(edgeMap).forEach(function (k) {
+          if (!seenEdges[k]) {
+            edgeMap[k].remove();
+            delete edgeMap[k];
+          }
+        });
+
+        // Named pointer badges above nodes (or beside None if target === null)
+        var stackByNode = Object.create(null);
+        var nullPtrCount = 0;
+        var seenPtr = Object.create(null);
+        var ptrColor = {
+          head: "var(--sem-active)",
+          cur: "var(--sem-compare)",
+          prev: "var(--sem-pivot)",
+          new_node: "var(--sem-swap)",
+          tail: "var(--sem-done)"
+        };
+
+        Object.keys(pointers).forEach(function (pname) {
+          var targetId = pointers[pname];
+          if (targetId === undefined) return;
+          seenPtr[pname] = true;
+          var pg = ptrMap[pname];
+          if (!pg) {
+            pg = svgEl("g", { class: "viz-ptr-g", "data-ll-ptr": pname });
+            pg.appendChild(svgEl("text", {
+              x: 0,
+              y: 0,
+              "text-anchor": "middle",
+              "font-size": 10.5,
+              "font-weight": 700,
+              "font-family": "var(--font-mono)"
+            }));
+            ptrLayer.appendChild(pg);
+            ptrMap[pname] = pg;
+          }
+          var px, py;
+          if (targetId !== null && posById[targetId]) {
+            var nPos = posById[targetId];
+            var stPos = stackByNode[targetId] || 0;
+            stackByNode[targetId] = stPos + 1;
+            px = nPos.x + nodeW / 2;
+            py = nPos.y - 9 - stPos * 13;
+          } else {
+            px = maxMainX + 23;
+            py = rowY - 8 - nullPtrCount * 13;
+            nullPtrCount += 1;
+          }
+          pg.style.transform = "translate(" + px + "px, " + py + "px)";
+          pg.children[0].setAttribute("fill", ptrColor[pname] || "var(--sem-active)");
+          pg.children[0].textContent = pname + (targetId === null ? "=None" : " ▼");
+        });
+
+        Object.keys(ptrMap).forEach(function (k) {
+          if (!seenPtr[k]) {
+            ptrMap[k].remove();
+            delete ptrMap[k];
+          }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Main Mount Controller
      -------------------------------------------------------------------------- */
   function mount(host, spec) {
@@ -1862,6 +2113,7 @@
     createBarChart: createBarChart,
     createStackView: createStackView,
     createRingBufferView: createRingBufferView,
+    createLinkedListView: createLinkedListView,
     ROLE_COLORS: ROLE_COLORS
   };
 })(window);

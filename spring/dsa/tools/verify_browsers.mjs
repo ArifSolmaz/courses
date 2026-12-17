@@ -86,6 +86,10 @@ async function checkPages(page, baseUrl, browserName, transport) {
     "w5/worksheet.html",
     "w5/cheatsheet.html",
     "w5/assignment.html",
+    "w6/index.html",
+    "w6/worksheet.html",
+    "w6/cheatsheet.html",
+    "w6/assignment.html",
   ];
   for (const rel of pages) {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -554,6 +558,70 @@ async function checkInteractiveW5(page, baseUrl, browserName, transport) {
   assert.equal(await page.locator("#w5-quiz-host .q-card").count(), 10, "Week 5 quiz should draw 10 questions");
 }
 
+async function checkInteractiveW6(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}w6/index.html`, { waitUntil: "load" });
+
+  assert.equal(await page.locator("#w6-recap-host .q-card").count(), 5, "Week 6 should render 5 recap questions");
+
+  for (const sel of [
+    '[data-anim="w6-singly-rewire"]',
+    '[data-anim="w6-singly-delete"]',
+    '[data-anim="w6-doubly-linked"]',
+    '[data-anim="w6-list-vs-ll"]',
+  ]) {
+    await verifyAnimCommon(page, sel);
+  }
+  const rwBox = page.locator('[data-anim="w6-singly-rewire"]');
+  await rwBox.locator(".viz-modes button").nth(3).click();
+  assert.ok((await rwBox.locator(".viz-code").textContent()).includes("cur.next = new_node"), "w6-singly-rewire failed to switch to mistake_lost_tail");
+
+  await verifyMobileSingleViewport(page, '[data-anim="w6-singly-rewire"]', browserName, transport);
+
+  // Game "Rewire It": genuine orphan loss + win across Levels 1, 2, 3
+  const game = page.locator('[data-game="w6-rewire-it"]');
+  await game.scrollIntoViewIfNeeded();
+  const wrongFirst = { 1: "l1-head", 2: "l2-cur", 3: "l3-null" };
+  const winActions = {
+    1: ["l1-save", "l1-head"],
+    2: ["l2-save", "l2-cur"],
+    3: ["l3-delhead", "l3-delmid"],
+  };
+  for (let lv = 1; lv <= 3; lv++) {
+    await game.locator(".game-levels button").nth(lv - 1).click();
+    for (let m = 0; m < 3; m++) {
+      await game.locator(`[data-action="${wrongFirst[lv]}"]`).click();
+    }
+    await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
+    await game.getByRole("button", { name: "↺ Reset Level" }).click();
+    for (const step of winActions[lv]) {
+      await game.locator(`[data-action="${step}"]`).click();
+    }
+    await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
+  }
+
+  // Pyodide Week 6 ex1: untouched starter -> 0 passes; solved -> 3/3 passes
+  const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
+  await ex1.scrollIntoViewIfNeeded();
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li").length === 3;
+  }, { timeout: 45000 });
+  assert.equal(await ex1.locator(".py-checks li.pass").count(), 0, `${browserName}: w6 untouched starter ex1 passed`);
+
+  await ex1.locator(".py-editor").fill(
+    "class Node:\n    def __init__(self, val, next_node=None):\n        self.val = val\n        self.next = next_node\n\ndef list_length_and_sum(head):\n    cnt = 0\n    total = 0\n    cur = head\n    while cur is not None:\n        cnt = cnt + 1\n        total = total + cur.val\n        cur = cur.next\n    return [cnt, total]"
+  );
+  await ex1.locator(".py-run").click();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('[data-py-exercise][data-ex-id="ex1"]');
+    return b && b.querySelectorAll(".py-checks li.pass").length === 3;
+  }, { timeout: 15000 });
+
+  assert.equal(await page.locator("#w6-quiz-host .q-card").count(), 10, "Week 6 quiz should draw 10 questions");
+}
+
 async function main() {
   const pw = loadPlaywright();
   const srv = await startStaticServer();
@@ -597,9 +665,10 @@ async function main() {
           await checkInteractiveW3(page, baseUrl, name, transport);
           await checkInteractiveW4(page, baseUrl, name, transport);
           await checkInteractiveW5(page, baseUrl, name, transport);
+          await checkInteractiveW6(page, baseUrl, name, transport);
 
           assert.equal(errors.length, 0, `${name} (${transport}) errors: ${errors.join(" | ")}`);
-          console.log(`PASS ALL [${name} | ${transport}://] — W1–W5 (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
+          console.log(`PASS ALL [${name} | ${transport}://] — W1–W6 (all pages 1280 & 360, all animations, all games win/loss, Pyodide + deque, quizzes, 0 errors).`);
           await context.close();
         } finally {
           await browser.close();

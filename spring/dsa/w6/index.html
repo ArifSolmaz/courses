@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 6: Linked Lists — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-game.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="anim-w6.js"></script>
+  <script defer src="game-w6.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="data/quiz.js"></script>
+</head>
+<body data-root="../" data-page="w6">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Week 6 &middot; CLO1, CLO2, CLO3</p>
+      <h1>Linked Lists</h1>
+      <p class="lede">Mechatronics scenario: an autonomous mobile robot maintains an editable list of navigation waypoints. When an obstacle blocks an aisle, the planner splices two detour waypoints into the middle of the route and deletes completed stops — without shifting hundreds of neighbors in RAM.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Scenario: Editable robot waypoint chain</span>
+        <span class="chip">Week 5 visual recap + 5 recall checks</span>
+        <span class="chip">4 animations (9 modes, incl. mistake loss)</span>
+        <span class="chip">Game: Rewire It</span>
+        <span class="chip">None, is None &amp; default parameters</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Printable Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">1-Page Cheat Sheet</a>
+        <a class="btn" href="assignment.html">Weekly Assignment</a>
+      </div>
+    </section>
+
+    <!-- WEEK 5 RECAP -->
+    <section id="sec-recap" class="card" aria-labelledby="h-recap">
+      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 5 Visual Recap &amp; 5 Quick Recall Checks</h2>
+      <p>Last week we mastered LIFO stacks, FIFO <code>collections.deque</code>, and circular ring buffers with fixed capacity. Today we remove the contiguous array completely and connect objects directly via references.</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen summary of Week 5 Stack, deque FIFO, and Ring Buffer" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Stack (LIFO)</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">push/pop/peek O(1)</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Brackets, RPN, shunting</text>
+
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-pivot)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">Queue (deque FIFO)</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">popleft() in O(1)</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Avoids O(n) list.pop(0)</text>
+
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Ring Buffer ([0]*cap)</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Wrap (idx + 1) % cap</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Overwrite vs Refuse full</text>
+      </svg>
+      <div id="w6-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Trace node-and-arrow diagrams for <strong>singly</strong> and <strong>doubly</strong> linked lists, rewiring one pointer assignment at a time without orphaning nodes.</li>
+        <li>Implement traversal, head/tail insertion, and value deletion in Python using <code>None</code>, <code>is None</code>, and default parameters.</li>
+        <li>Diagnose the classic lost-tail bug caused by overwriting <code>cur.next</code> before saving it.</li>
+        <li>Compare Python lists against linked lists across indexing, front/middle/tail insertion/deletion, and memory overhead.</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (New Additions to Weeks 1–5)</span>
+      <ul>
+        <li><strong><code>None</code> &amp; <code>is None</code> / <code>is not None</code>:</strong> Week 1 noted that functions without <code>return</code> hand back <code>None</code>; today <code>None</code> marks the <em>end of a linked chain</em> (or an empty <code>head = None</code>). Test with <code>is None</code> / <code>is not None</code> (identity check), and NEVER dereference <code>cur.val</code> or <code>cur.next</code> when <code>cur is None</code> (raises <code>AttributeError</code>).</li>
+        <li><strong>Default parameter values:</strong> <code>def __init__(self, val, next_node=None):</code> allows calling <code>Node(40)</code> cleanly without typing <code>Node(40, None)</code> every time.</li>
+        <li><strong>Returning updated head:</strong> if a function removes or inserts at the front, rebinding parameter <code>head = ...</code> inside the function only changes the local name — you must <code>return head</code> back to the caller!</li>
+      </ul>
+      <pre data-py-example data-title="Try It · Node References, None Guard &amp; Default Arguments" data-expected-output="Chain values: 10 25 40
+Empty head safely skipped">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+head = Node(10, Node(25, Node(40)))
+cur = head
+vals = []
+while cur is not None:
+    vals.append(cur.val)
+    cur = cur.next
+print("Chain values:", vals[0], vals[1], vals[2])
+
+empty = None
+if empty is None:
+    print("Empty head safely skipped")</pre>
+      <p style="margin-bottom:0"><strong>Need a refresher on functions, references, or default args?</strong>
+        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions &amp; Parameters</a> &middot;
+        <a href="../../../fall/cp1/web/Week_10.html">CP1 W10: References &amp; Scope</a>
+      </p>
+    </div>
+
+    <!-- UNIT 1: SINGLY LINKED LISTS, INSERTION & LOST TAIL TRAP -->
+    <section id="sec-singly" aria-labelledby="h-singly">
+      <h2 id="h-singly"><span class="step-tag">1</span>Singly Linked Nodes, Insertion &amp; the Lost-Tail Mistake</h2>
+      <p><strong>Mechatronics situation:</strong> Each waypoint <code>Node</code> holds its zone ID <code>self.val</code> plus one reference <code>self.next</code> pointing anywhere in RAM to the next waypoint (or <code>None</code> at the finish). Adding a waypoint at the head or right after a pointer <code>cur</code> rewires only <strong>1 or 2 arrows in O(1)</strong> — zero element shifting!</p>
+      <p><strong>Watch the trap:</strong> Switch through all 4 modes below, especially <strong>✕ Mistake: Lost Tail!</strong> Writing <code>cur.next = new_node</code> <em>before</em> saving <code>new_node.next = cur.next</code> cuts off every downstream waypoint forever!</p>
+
+      <div data-anim="w6-singly-rewire"></div>
+
+      <pre data-py-example data-title="Try It · Traversing &amp; Safely Splicing After cur" data-expected-output="Original sum: 75
+After splice after 25: 10 25 99 40">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+def sum_chain(head):
+    total = 0
+    cur = head
+    while cur is not None:
+        total = total + cur.val
+        cur = cur.next
+    return total
+
+head = Node(10, Node(25, Node(40)))
+print("Original sum:", sum_chain(head))
+cur = head.next
+new_node = Node(99)
+new_node.next = cur.next
+cur.next = new_node
+print("After splice after 25:", head.val, head.next.val, head.next.next.val, head.next.next.next.val)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand-Trace Check 1</span>
+        <p style="margin-bottom:0">Trace inserting <code>Node(5)</code> at the front of <code>head = Node(10, Node(20))</code>: (1) <code>new_node.next = head</code> wires <code>5 -&gt; 10 -&gt; 20</code>; (2) <code>head = new_node</code> moves <code>head</code> onto <code>5</code>. Check the reverse order: moving <code>head = new_node</code> first loses <code>10 -&gt; 20</code> permanently!</p>
+      </div>
+    </section>
+
+    <!-- UNIT 2: DELETION (HEAD, MIDDLE, TAIL) -->
+    <section id="sec-delete" aria-labelledby="h-delete">
+      <h2 id="h-delete"><span class="step-tag">2</span>Deleting at Head, Middle, and Tail</h2>
+      <p><strong>Mechatronics situation:</strong> The robot clears completed waypoints from the front (<code>head = head.next</code>, O(1)) or removes a cancelled intermediate stop by bypassing it from its predecessor: <code>prev.next = prev.next.next</code>.</p>
+      <p>Notice the tail limitation in a singly linked list: even if you save a <code>tail</code> reference, removing the last node requires setting the <em>second-to-last</em> node's <code>.next = None</code>. Reaching that predecessor requires walking from <code>head</code> in <strong>O(n)</strong>!</p>
+
+      <div data-anim="w6-singly-delete"></div>
+
+      <pre data-py-example data-title="Try It · Deleting First Node Matching target (Returning New head)" data-expected-output="After deleting 20: 10 30 40">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+def delete_value(head, target):
+    if head is None:
+        return None
+    if head.val == target:
+        return head.next
+    prev = head
+    while prev.next is not None and prev.next.val != target:
+        prev = prev.next
+    if prev.next is not None:
+        prev.next = prev.next.next
+    return head
+
+route = Node(10, Node(20, Node(30, Node(40))))
+route = delete_value(route, 20)
+print("After deleting 20:", route.val, route.next.val, route.next.next.val)</pre>
+
+      <div class="callout">
+        <span class="callout-label">Hand-Trace Check 2</span>
+        <p style="margin-bottom:0">Why did <code>delete_value</code> check <code>if head.val == target: return head.next</code> separately before the loop? Because the head node has no predecessor node <code>prev</code>, and we must return the new <code>head</code> back to the caller!</p>
+      </div>
+    </section>
+
+    <!-- UNIT 3: DOUBLY LINKED LIST -->
+    <section id="sec-doubly" aria-labelledby="h-doubly">
+      <h2 id="h-doubly"><span class="step-tag">3</span>Doubly Linked Lists — Forward &amp; Backward Links</h2>
+      <p><strong>Mechatronics situation:</strong> If a mobile robot reverses along its waypoint path or deletes the tail node frequently in O(1), each <code>DNode</code> adds a <code>self.prev</code> pointer alongside <code>self.next</code>. Now <code>tail.prev</code> reaches the predecessor immediately in O(1) — at the cost of extra memory per node and wiring <strong>4 pointers</strong> cleanly when splicing in the middle.</p>
+
+      <div data-anim="w6-doubly-linked"></div>
+
+      <div class="callout">
+        <span class="callout-label">Hand-Trace Check 3 · 4-Pointer Splice Checklist</span>
+        <p style="margin-bottom:0">Splicing <code>b</code> between <code>a</code> and <code>c</code>: (1) <code>b.prev = a</code>, (2) <code>b.next = c</code>, (3) <code>c.prev = b</code>, (4) <code>a.next = b</code>. Verify forward walk (<code>a -&gt; b -&gt; c</code>) AND backward walk (<code>c -&gt; b -&gt; a</code>) both agree!</p>
+      </div>
+    </section>
+
+    <!-- UNIT 4: PYTHON LIST VS LINKED LIST TRADE-OFFS -->
+    <section id="sec-tradeoffs" aria-labelledby="h-tradeoffs">
+      <h2 id="h-tradeoffs"><span class="step-tag">4</span>Choosing Right: Python List vs. Linked List</h2>
+      <p>No single structure wins everywhere. Compare direct index lookup vs. front insertion side by side in the animation below.</p>
+
+      <div data-anim="w6-list-vs-ll"></div>
+
+      <div class="table-wrap" style="margin-top:0.85rem">
+        <table>
+          <thead><tr><th>Operation</th><th>Python <code>list</code> (Array)</th><th>Singly Linked (<code>head</code> only)</th><th>Singly (<code>head</code> + <code>tail</code>)</th><th>Doubly (<code>head</code> + <code>tail</code>)</th></tr></thead>
+          <tbody>
+            <tr><td>Read slot <code>[i]</code></td><td><strong>O(1)</strong></td><td>O(n)</td><td>O(n)</td><td>O(n)</td></tr>
+            <tr><td>Insert / delete at head</td><td>O(n) shifts</td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td></tr>
+            <tr><td>Append at tail</td><td>O(1) amort.</td><td>O(n)</td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td></tr>
+            <tr><td>Delete tail</td><td><strong>O(1)</strong></td><td>O(n)</td><td>O(n) (no <code>.prev</code>!)</td><td><strong>O(1)</strong></td></tr>
+            <tr><td>Insert after known node <code>cur</code></td><td>O(n) shifts</td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- UNIT 5: GAME -->
+    <section id="sec-game" aria-labelledby="h-game">
+      <h2 id="h-game"><span class="step-tag">5</span>Interactive Game — "Rewire It"</h2>
+      <p>Click pointer assignments in the exact safe order to insert and delete robot waypoints without leaving any node orphaned (hatched <code>✕ Lost</code>). Three wrong assignments lose the level.</p>
+      <div data-game="w6-rewire-it"></div>
+    </section>
+
+    <!-- UNIT 6: CODING EXERCISES -->
+    <section id="sec-exercises" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="step-tag">6</span>In-Page Python Coding Exercises</h2>
+      <p>Use <code>class Node</code> (already included in the test harness as well — write clean helper functions taking <code>head</code>, using Week 1–6 Python only).</p>
+
+      <div data-py-exercise data-week="6" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Traverse Length and Value Sum">
+        <div class="ex-prompt"><p>Write <code>list_length_and_sum(head)</code> returning <code>[count, total]</code> for the chain starting at <code>head</code> (returning <code>[0, 0]</code> when <code>head is None</code>).</p></div>
+        <script type="text/plain" class="ex-starter">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+def list_length_and_sum(head):
+    # Return [node_count, total_val] from head to None
+    return [-1, -1]</script>
+        <script type="text/plain" class="ex-tests">h = Node(10, Node(20, Node(35)))
+if list_length_and_sum(h) == [3, 65]:
+    print("PASS: counts 3 nodes and sums to 65")
+else:
+    print("FAIL: expected [3, 65] for [10 -> 20 -> 35]")
+
+if list_length_and_sum(None) == [0, 0]:
+    print("PASS: empty head=None returns [0, 0]")
+else:
+    print("FAIL: expected [0, 0] for empty list None")
+
+if list_length_and_sum(Node(-5)) == [1, -5]:
+    print("PASS: single node handles negative value cleanly")
+else:
+    print("FAIL: expected [1, -5] for single node -5")</script>
+        <div class="ex-hint"><p>Keep <code>cur = head</code>, <code>cnt = 0</code>, <code>total = 0</code> and loop <code>while cur is not None:</code>.</p></div>
+      </div>
+
+      <div data-py-exercise data-week="6" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Append Node at Tail (Handling Empty Head)">
+        <div class="ex-prompt"><p>Write <code>insert_at_tail(head, val)</code> creating a new <code>Node(val)</code> at the very end of the chain and returning the resulting <code>head</code> (if <code>head is None</code>, return the new single node).</p></div>
+        <script type="text/plain" class="ex-starter">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+def insert_at_tail(head, val):
+    # Create Node(val), attach after tail (or as head if None), return head
+    return None</script>
+        <script type="text/plain" class="ex-tests">def to_py_list(h):
+    out = []
+    c = h
+    while c is not None:
+        out.append(c.val)
+        c = c.next
+    return out
+
+h0 = insert_at_tail(None, 15)
+if to_py_list(h0) == [15]:
+    print("PASS: appending to None returns [15]")
+else:
+    print("FAIL: appending 15 to None failed")
+
+h1 = insert_at_tail(h0, 30)
+h1 = insert_at_tail(h1, 45)
+if to_py_list(h1) == [15, 30, 45]:
+    print("PASS: appends 30 and 45 to tail cleanly")
+else:
+    print("FAIL: expected [15, 30, 45] after tail appends")
+
+tail_chk = insert_at_tail(Node(7), 9)
+if tail_chk is not None and tail_chk.next is not None and tail_chk.next.next is None:
+    print("PASS: new tail ends with None")
+else:
+    print("FAIL: new tail's .next must be None")</script>
+        <div class="ex-hint"><p>Check <code>if head is None: return Node(val)</code> first! Otherwise walk <code>while cur.next is not None: cur = cur.next</code> and set <code>cur.next = Node(val)</code>.</p></div>
+      </div>
+
+      <div data-py-exercise data-week="6" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Delete First Occurrence of target">
+        <div class="ex-prompt"><p>Write <code>delete_first_value(head, target)</code> removing the first node where <code>node.val == target</code> (head, middle, tail, or absent) and returning the resulting <code>head</code>.</p></div>
+        <script type="text/plain" class="ex-starter">class Node:
+    def __init__(self, val, next_node=None):
+        self.val = val
+        self.next = next_node
+
+def delete_first_value(head, target):
+    # Remove first node with val == target safely and return head
+    return Node(-999)</script>
+        <script type="text/plain" class="ex-tests">def to_py_list(h):
+    out = []
+    c = h
+    while c is not None:
+        out.append(c.val)
+        c = c.next
+    return out
+
+c1 = Node(10, Node(20, Node(30, Node(20))))
+r1 = delete_first_value(c1, 20)
+if to_py_list(r1) == [10, 30, 20]:
+    print("PASS: deletes only FIRST occurrence of duplicate 20")
+else:
+    print("FAIL: expected [10, 30, 20]")
+
+r2 = delete_first_value(r1, 10)
+r3 = delete_first_value(r2, 20)
+if to_py_list(r3) == [30]:
+    print("PASS: deletes both head and tail cleanly leaving [30]")
+else:
+    print("FAIL: expected [30] after deleting head 10 and tail 20")
+
+if delete_first_value(None, 5) is None and to_py_list(delete_first_value(Node(8), 99)) == [8]:
+    print("PASS: missing target and empty None handled without AttributeError")
+else:
+    print("FAIL: failed on None or missing target")</script>
+        <div class="ex-hint"><p>Handle <code>head is None</code> and <code>head.val == target</code> first; then walk with <code>while prev.next is not None:</code> stopping as soon as <code>prev.next.val == target</code> (using a boolean flag or early <code>return head</code>).</p></div>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Completed all three coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w6:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 7: PRACTICE QUIZ -->
+    <section id="sec-quiz" aria-labelledby="h-quiz">
+      <h2 id="h-quiz"><span class="step-tag">7</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
+      <p>Check each question immediately (targeted hints on misconceptions) or click <strong>Check all answers</strong>.</p>
+      <div id="w6-quiz-host"></div>
+    </section>
+
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of pointer rewiring, orphan bugs, deletion, and doubly linked splices.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of node wiring rules, Big-O table, and common traps.</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A linked trace + Part B variations + robot route waypoint editor.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W6) {
+        window.DSAQuiz.mount(document.getElementById("w6-recap-host"), {
+          week: 6,
+          bank: window.DSA_RECAP_W6,
+          count: 5,
+          title: "Quick Recall · 5 Week 5 Questions",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W6) {
+        window.DSAQuiz.mount(document.getElementById("w6-quiz-host"), {
+          week: 6,
+          bank: window.DSA_QUIZ_W6,
+          count: 10
+        });
+      }
+    });
+  </script>
+</body>
+</html>
