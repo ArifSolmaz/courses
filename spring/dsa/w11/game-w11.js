@@ -360,7 +360,7 @@
           var isS = rr === 0 && cc === 0;
           var isG = rr === R - 1 && cc === C - 1;
           var isHead = headRC[0] === rr && headRC[1] === cc;
-          var role = isHead ? "active" : (pSet[k] ? "done" : (algoPathSet[k] ? "swap" : (cost > 1 ? "compare" : "neutral")));
+          var role = isHead ? "active" : (pSet[k] ? "done" : (algoPathSet[k] ? "move" : (cost > 1 ? "compare" : "neutral")));
           var lbl = isWall ? "#" : (isS ? "S" : (isG ? "G" : (lv.algo === "dijkstra" ? String(cost) : ".")));
           return { wall: isWall, role: role, label: lbl };
         });

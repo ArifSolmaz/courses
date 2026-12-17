@@ -881,7 +881,7 @@
           // Case 3: 2 children!
           frame.succ = node.right;
           frame.hasSucc = true;
-          highlightMap[frame.succ.id] = { role: "swap", sub: "succ" };
+          highlightMap[frame.succ.id] = { role: "move", sub: "succ" };
           var p3 = !predShown ? {
             prompt: "Node " + node.val + " has TWO children (" + node.left.val + " and " + node.right.val + "). Where is its in-order successor?",
             options: ["The leftmost (smallest) node in node.right (" + (function findMin(x) { while (x.left) x = x.left; return x.val; })(node.right) + ")", "The immediate node.left (" + node.left.val + ")"],
@@ -893,12 +893,12 @@
           while (frame.succ.left !== null) {
             pushStep(S + 14, "bst_delete", "Line " + (S + 14) + " checks succ.left is not None -> True.");
             frame.succ = frame.succ.left;
-            highlightMap = {}; highlightMap[node.id] = { role: "error" }; highlightMap[frame.succ.id] = { role: "swap", sub: "succ" };
+            highlightMap = {}; highlightMap[node.id] = { role: "error" }; highlightMap[frame.succ.id] = { role: "move", sub: "succ" };
             pushStep(S + 15, "bst_delete", "Line " + (S + 15) + " steps succ = succ.left (" + frame.succ.val + ").");
           }
           pushStep(S + 14, "bst_delete", "Line " + (S + 14) + " finds smallest right-subtree successor succ = " + frame.succ.val + ".");
           node.val = frame.succ.val;
-          highlightMap = {}; highlightMap[node.id] = { role: "done", sub: "copied!" }; highlightMap[frame.succ.id] = { role: "swap", sub: "dup" };
+          highlightMap = {}; highlightMap[node.id] = { role: "done", sub: "copied!" }; highlightMap[frame.succ.id] = { role: "move", sub: "dup" };
           pushStep(S + 16, "bst_delete", "Line " + (S + 16) + " copies node.val = " + node.val + " (now duplicate " + frame.succ.val + " in right subtree awaits removal).");
           node.right = delRec(node.right, frame.succ.val, S + 17, "bst_delete");
         }
@@ -1138,7 +1138,7 @@
     {
       id: "w9-bst-ops",
       title: "2. BST Operations — Search, Insert & All Three Deletion Cases",
-      roles: ["neutral", "active", "compare", "swap", "done", "error", "move", "pivot"],
+      roles: ["neutral", "active", "compare", "move", "done", "error", "pivot"],
       modes: [
         { id: "search", label: "Search" },
         { id: "insert", label: "Insert Leaf" },

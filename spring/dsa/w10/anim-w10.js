@@ -157,15 +157,15 @@
             explain: "Swapping with the SMALLER child ensures the new parent is <= BOTH children!"
           } : null;
           if (pObj) predShown = true;
-          snapDown(16, "Line 16 checks best != i (" + bestVal + " != " + iVal + ") -> " + (needSwap ? "True (sift down!)" : "False (heap valid!)") + ".", needSwap ? { [iVal]: "swap", [bestVal]: "swap" } : { [iVal]: "done" }, [], pObj);
+          snapDown(16, "Line 16 checks best != i (" + bestVal + " != " + iVal + ") -> " + (needSwap ? "True (sift down!)" : "False (heap valid!)") + ".", needSwap ? { [iVal]: "move", [bestVal]: "move" } : { [iVal]: "done" }, [], pObj);
           if (needSwap) {
             tmpVal = h[iVal];
-            snapDown(17, "Line 17 saves tmp = h[" + iVal + "] = " + tmpVal + ".", { [iVal]: "swap", [bestVal]: "swap" });
+            snapDown(17, "Line 17 saves tmp = h[" + iVal + "] = " + tmpVal + ".", { [iVal]: "move", [bestVal]: "move" });
             h[iVal] = h[bestVal];
-            snapDown(18, "Line 18 moves smaller child up: h[" + iVal + "] = " + h[iVal] + ".", { [iVal]: "swap", [bestVal]: "swap" });
+            snapDown(18, "Line 18 moves smaller child up: h[" + iVal + "] = " + h[iVal] + ".", { [iVal]: "move", [bestVal]: "move" });
             h[bestVal] = tmpVal;
             swaps += 1;
-            snapDown(19, "Line 19 moves h[" + bestVal + "] = " + tmpVal + " down.", { [iVal]: "done", [bestVal]: "swap" });
+            snapDown(19, "Line 19 moves h[" + bestVal + "] = " + tmpVal + " down.", { [iVal]: "done", [bestVal]: "move" });
             iVal = bestVal;
             snapDown(20, "Line 20 advances i = " + iVal + " to continue sifting down.", { [iVal]: "active" }, [{ name: "i", idx: iVal }]);
           } else {
@@ -222,12 +222,12 @@
         if (pred) upPredShown = true;
         snapUp(6, "Line 6 sees i > 0 and h[" + iUp + "] (" + hUp[iUp] + ") < h[" + pUp + "] (" + hUp[pUp] + ") -> True (swap up!).", { [iUp]: "compare", [pUp]: "compare" }, [{ name: "i", idx: iUp }, { name: "p", idx: pUp, color: "var(--sem-compare)" }], pred);
         tmpUp = hUp[iUp];
-        snapUp(7, "Line 7 saves tmp = h[" + iUp + "] = " + tmpUp + ".", { [iUp]: "swap", [pUp]: "swap" });
+        snapUp(7, "Line 7 saves tmp = h[" + iUp + "] = " + tmpUp + ".", { [iUp]: "move", [pUp]: "move" });
         hUp[iUp] = hUp[pUp];
-        snapUp(8, "Line 8 shifts parent down: h[" + iUp + "] = " + hUp[iUp] + ".", { [iUp]: "swap", [pUp]: "swap" });
+        snapUp(8, "Line 8 shifts parent down: h[" + iUp + "] = " + hUp[iUp] + ".", { [iUp]: "move", [pUp]: "move" });
         hUp[pUp] = tmpUp;
         swaps += 1;
-        snapUp(9, "Line 9 promotes tmp up: h[" + pUp + "] = " + tmpUp + ".", { [pUp]: "swap", [iUp]: "done" });
+        snapUp(9, "Line 9 promotes tmp up: h[" + pUp + "] = " + tmpUp + ".", { [pUp]: "move", [iUp]: "done" });
         iUp = pUp;
         snapUp(10, "Line 10 updates i = p = " + iUp + ".", { [iUp]: "active" }, [{ name: "i", idx: iUp }]);
         pUp = Math.floor((iUp - 1) / 2);
@@ -342,7 +342,7 @@
         h[iVal] = h[pVal];
         snap(9, "Line 9 sets h[" + iVal + "] = " + h[iVal] + ".");
         h[pVal] = tmpVal;
-        snap(10, "Line 10 puts " + tmpVal + " at parent index " + pVal + ".", { [pVal]: "swap" });
+        snap(10, "Line 10 puts " + tmpVal + " at parent index " + pVal + ".", { [pVal]: "move" });
         iVal = pVal;
         snap(11, "Line 11 steps i = " + iVal + ".");
       }
@@ -391,7 +391,7 @@
           if (sw) {
             tmpVal = h[iVal]; snap(29, "Line 29 saves tmp = " + tmpVal + ".");
             h[iVal] = h[bestVal]; snap(30, "Line 30 lifts smaller child to h[" + iVal + "].");
-            h[bestVal] = tmpVal; snap(31, "Line 31 lowers " + tmpVal + " to h[" + bestVal + "].", { [bestVal]: "swap" });
+            h[bestVal] = tmpVal; snap(31, "Line 31 lowers " + tmpVal + " to h[" + bestVal + "].", { [bestVal]: "move" });
             iVal = bestVal; snap(32, "Line 32 steps i = " + iVal + ".");
           } else {
             doneFlag = true;
@@ -563,7 +563,7 @@
     {
       id: "w10-min-heap",
       title: "1. Binary Min-Heap Tree + List Moving Together (Sift-Up & Sift-Down)",
-      roles: ["neutral", "active", "compare", "swap", "done", "move"],
+      roles: ["neutral", "active", "compare", "move", "done"],
       modes: [
         { id: "insert_sift_up", label: "Insert & Sift-Up" },
         { id: "extract_sift_down", label: "Extract-Min & Sift-Down" }
@@ -598,7 +598,7 @@
     {
       id: "w10-heapsort",
       title: "2. Heapsort (Build Min-Heap, Then extract_min n Times Into New Ascending List)",
-      roles: ["neutral", "active", "compare", "swap", "done", "move"],
+      roles: ["neutral", "active", "compare", "move", "done"],
       defaultInputText: "35, 12, 48, 20, 8",
       defaultInput: [35, 12, 48, 20, 8],
       defaultValue: [35, 12, 48, 20, 8],

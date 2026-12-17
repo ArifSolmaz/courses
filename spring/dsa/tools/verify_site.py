@@ -192,6 +192,29 @@ def main():
                 assert ratio >= 4.5, f"{name} {k}={hex_c} contrast {ratio:.2f} < 4.5"
     print("PASS: semantic contrast >= 4.5:1 on both light and dark themes; swap != error.")
 
+    # 3b. Strict role-table enforcement across dsa-viz.js, anim-*.js, game-*.js
+    viz_src = (DSA_ROOT / "assets/dsa-viz.js").read_text()
+    m_rc = re.search(r"var ROLE_COLORS\s*=\s*\{(.*?)\n  \};", viz_src, re.DOTALL)
+    m_rm = re.search(r"var ROLE_META\s*=\s*\{(.*?)\n  \};", viz_src, re.DOTALL)
+    assert m_rc and m_rm, "Could not parse ROLE_COLORS / ROLE_META in dsa-viz.js"
+    valid_roles = set(re.findall(r"^\s*([a-zA-Z0-9_]+)\s*:", m_rc.group(1), re.MULTILINE))
+    meta_roles = set(re.findall(r"^\s*([a-zA-Z0-9_]+)\s*:", m_rm.group(1), re.MULTILINE))
+    assert valid_roles == meta_roles, f"ROLE_COLORS vs ROLE_META mismatch: {valid_roles ^ meta_roles}"
+    aria_roles = {"img", "alert", "status", "region"}
+    role_files = [DSA_ROOT / "assets/dsa-viz.js"] + sorted(DSA_ROOT.glob("w*/anim-*.js")) + sorted(DSA_ROOT.glob("w*/game-*.js"))
+    for rf in role_files:
+        rtxt = rf.read_text()
+        rel_rf = rf.relative_to(DSA_ROOT)
+        for m in re.finditer(r"ROLE_(?:COLORS|META)\.([A-Za-z0-9_]+)", rtxt):
+            assert m.group(1) in valid_roles, f"Unknown ROLE table key {m.group(1)!r} in {rel_rf}"
+        for m in re.finditer(r"\broles\s*:\s*\[([^\]]+)\]", rtxt):
+            for s in re.findall(r'"([^"]+)"', m.group(1)):
+                assert s in valid_roles, f"Unknown legend role {s!r} in {rel_rf}"
+        for m in re.finditer(r'(?:role|subRole|arrowRole|edgeRole|roles\[[^\]]+\])\s*(?:=|:|\?)\s*"([a-zA-Z0-9_-]+)"', rtxt):
+            if m.group(1) not in aria_roles:
+                assert m.group(1) in valid_roles, f"Unknown role string {m.group(1)!r} in {rel_rf}"
+    print(f"PASS: all animation/game views use only role-table keys ({sorted(valid_roles)}).")
+
     # 4. Per-week Python allow-list AST gate & wording checks
     weeks = [args.week] if args.week is not None else discover_weeks()
     for w in weeks:

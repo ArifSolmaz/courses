@@ -102,8 +102,15 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - Private `final/`: parallel closed-book Final Version A & B exams (`final_A.html`, `final_B.html`), full worked keys with partial-credit rubrics and Question-to-Week/CLO mappings (`final_A_key.html`, `final_B_key.html`), `verify_final.py` (all calculations, traces, outputs, and code completions verified in CPython; zero overlap checked), and 8-shot `walkthrough.html`.
   - Extended `verify_browsers.mjs` to test `final-prep/{index,practice-exam,practice-solutions}.html` and `#final-review-host` across Chromium and WebKit (`file://` and `http://`).
 
+- **Role-Table Bug Fix & Phase 4 Whole-Course Audit Complete**:
+  - Fixed `ROLE_COLORS.swap` `TypeError` in `dsa-viz.js` (`createHeapDualView` edge coloring) and added `ROLE_COLORS.neutral` guard in `createGraphView`; replaced all non-table `"swap"` roles with `"move"` across `w9/anim-w9.js`, `w10/anim-w10.js`, `w11/anim-w11.js`, and `w11/game-w11.js`.
+  - Added static role-table enforcement to `verify_site.py` parsing `ROLE_COLORS` and `ROLE_META` in `dsa-viz.js` and rejecting any unknown role string across all `anim-*.js` and `game-*.js` files.
+  - Hardened `verify_browsers.mjs` to step EVERY mode of EVERY animation from Step `1/N` to `N/N` and back, test `Reset`, `Random input`, `Predict` unlock, `Play/Pause`, and `checkCourseLevelPages` (`index.html`, `syllabus.html`, `glossary.html`, `big-o.html`, `python-refresher.html`, dark mode toggle), plus W11 `localStorage` persistence and quiz grading (`PASS ALL` across Chromium & WebKit on `file://` and `http://` with 0 errors).
+  - Created and verified private `tools/publish_solution.py` (`--dry-run`, publish to temp copy + run visible tests + assert zero private-marker leaks + `--unpublish` across Weeks 1, 4, 11).
+  - Verified whole course: `verify_site.py`, `verify_python_snippets.py --all`, `verify_animations.cjs --all` (79 modes × 21 = 1,659 traces), `batch_grade.py` W1–W11 (`100/100` vs `0/100`), `verify_midterm.py`, `verify_final.py`, and refreshed all 11 weekly walkthrough contact sheets (`w1`..`w11`).
+
 ## In Progress
-- Phase 3 complete (`Week 11` + `Final Exam Pack`).
+- None (all 11 weeks, Midterm Pack, Final Pack, and Phase 4 whole-course audit complete).
 
 ## Next
-- Instructor review of Phase 3 on Draft PR #76, followed by Phase 4 whole-course audit and assignment-solution publish script (`publish_solution.py`).
+- Instructor review and merge of Draft PR #76 (`spring-dsa` -> `main`), plus manual updates to root `index.html`, `spring/index.html`, and downstream `dsa-14w` references listed in the Merge Note.

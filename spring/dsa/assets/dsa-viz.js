@@ -2495,7 +2495,7 @@
           }
           var er = roles[ei] || "neutral";
           var pr = roles[pi] || "neutral";
-          var edgeRc = (er === "swap" && pr === "swap") ? ROLE_COLORS.swap : (er === "compare" && pr === "compare" ? ROLE_COLORS.compare : ROLE_COLORS.neutral);
+          var edgeRc = (er === "move" && pr === "move") ? ROLE_COLORS.move : (er === "compare" && pr === "compare" ? ROLE_COLORS.compare : ROLE_COLORS.neutral);
           ln.setAttribute("x1", String(treePos[pi].x));
           ln.setAttribute("y1", String(treePos[pi].y + 13));
           ln.setAttribute("x2", String(treePos[ei].x));
@@ -2798,7 +2798,7 @@
               rowArr.forEach(function (val, ci) {
                 var isHl = mat.hl && mat.hl[0] === ri && mat.hl[1] === ci;
                 var mRole = isHl ? "active" : (val > 0 ? "done" : "neutral");
-                var mRc = ROLE_COLORS[mRole];
+                var mRc = ROLE_COLORS[mRole] || ROLE_COLORS.neutral;
                 panelLayer.appendChild(svgEl("rect", { x: px + 24 + ci * cw, y: ry, width: cw - 3, height: cw - 3, rx: 4, fill: mRc.fill, stroke: mRc.stroke, "stroke-width": isHl ? 2 : 1.2 }));
                 panelLayer.appendChild(svgEl("text", { x: px + 24 + ci * cw + (cw - 3) / 2, y: ry + 16, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: mRole === "neutral" ? "var(--heading)" : mRc.text }, String(val)));
               });

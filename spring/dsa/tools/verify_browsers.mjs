@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 const REPO_ROOT = path.resolve(".");
 const DSA_ROOT = path.join(REPO_ROOT, "spring/dsa");
 const SHOT_DIR = process.env.DSA_SHOT_DIR || path.join(os.tmpdir(), "dsa-screenshots");
+let activeErrors = [];
 
 function loadPlaywright() {
   const candidates = [
@@ -133,24 +134,187 @@ async function checkPages(page, baseUrl, browserName, transport) {
   }
 }
 
+async function checkCourseLevelPages(page, baseUrl, browserName, transport) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}index.html`, { waitUntil: "load" });
+  const homeInfo = await page.evaluate(() => ({
+    hasComingSoon: document.body.innerText.includes("Coming soon"),
+    weekCards: document.querySelectorAll("#week-cards .card").length,
+    revBtns: document.querySelectorAll('a[href*="prep"]').length,
+  }));
+  assert.equal(homeInfo.hasComingSoon, false, `${browserName} (${transport}): index.html still shows 'Coming soon'`);
+  assert.ok(homeInfo.weekCards >= 13, `${browserName} (${transport}): expected >=13 cards on index.html`);
+  assert.ok(homeInfo.revBtns >= 4, `${browserName} (${transport}): expected Midterm and Final prep buttons`);
+
+  const themeBtn = page.locator("[data-theme-toggle]");
+  await themeBtn.click();
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark", "Dark theme toggle failed");
+  await themeBtn.click();
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "light", "Light theme toggle failed");
+
+  await page.goto(`${baseUrl}syllabus.html`, { waitUntil: "load" });
+  assert.equal(await page.locator("#clo-rows tr").count(), 7, `${browserName}: syllabus should render 7 CLOs`);
+  assert.ok((await page.locator("#sched-rows tr").count()) >= 13, `${browserName}: syllabus schedule incomplete`);
+
+  await page.goto(`${baseUrl}glossary.html`, { waitUntil: "load" });
+  assert.equal(await page.locator("#glossary-grid article").count(), 14, `${browserName}: glossary should render 14 items`);
+
+  await page.goto(`${baseUrl}big-o.html`, { waitUntil: "load" });
+  assert.equal(await page.locator("#bigo-ds-rows tr").count(), 11, `${browserName}: big-o structures table mismatch`);
+  assert.equal(await page.locator("#bigo-alg-rows tr").count(), 11, `${browserName}: big-o algorithms table mismatch`);
+
+  await page.goto(`${baseUrl}python-refresher.html`, { waitUntil: "load" });
+  assert.equal(await page.locator("#refresher-rows tr").count(), 11, `${browserName}: python-refresher table mismatch`);
+}
+
 async function verifyAnimCommon(page, boxSelector) {
   const box = page.locator(boxSelector);
-  await box.locator('select[aria-label="Playback speed"]').selectOption("0.5");
-  const durSlow = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
-  await box.locator('select[aria-label="Playback speed"]').selectOption("2");
-  const durFast = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
-  assert.notEqual(durSlow, durFast, `${boxSelector} speed did not change --viz-dur`);
+  const modeCount = await box.locator(".viz-modes button").count();
+  const numModes = modeCount > 0 ? modeCount : 1;
 
-  const predBtn = box.locator('button[aria-label="Toggle predict mode"]');
-  await predBtn.click();
-  const sameNode = await box.evaluate((el) => {
-    const target = el.querySelector(".viz-var-g, .viz-cell-g, .viz-dot-g, .viz-anim-g");
-    el.querySelector('button[aria-label="Step forward"]').click();
-    return el.contains(target);
-  });
-  assert.ok(sameNode, `${boxSelector} replaced SVG nodes instead of keeping elements alive`);
-  await predBtn.click();
+  for (let m = 0; m < numModes; m++) {
+    if (modeCount > 0) {
+      await box.locator(".viz-modes button").nth(m).click();
+    }
+    await box.locator('select[aria-label="Playback speed"]').selectOption("0.5");
+    const durSlow = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
+    await box.locator('select[aria-label="Playback speed"]').selectOption("2");
+    const durFast = await box.evaluate((el) => getComputedStyle(el).getPropertyValue("--viz-dur").trim());
+    assert.notEqual(durSlow, durFast, `${boxSelector} mode ${m}: speed did not change --viz-dur`);
+    await box.locator('select[aria-label="Playback speed"]').selectOption("1");
+
+    const res = await box.evaluate((el, modeIdx) => {
+      const bPred = el.querySelector('button[aria-label="Toggle predict mode"]');
+      const bReset = el.querySelector('button[aria-label="Reset animation"]');
+      const bFwd = el.querySelector('button[aria-label="Step forward"]');
+      const bBack = el.querySelector('button[aria-label="Step backward"]');
+      const bRand = el.querySelector('button[aria-label="Generate random input"]');
+      const customInp = el.querySelector(".viz-custom input");
+      const applyBtn = el.querySelector(".viz-custom button");
+      const origCustomVal = customInp ? customInp.value : "";
+      const getStep = () => {
+        const s = el.querySelector(".viz-counters .viz-stat")?.textContent || "";
+        const mt = s.match(/Step:\s*(\d+)\s*\/\s*(\d+)/);
+        return mt ? { cur: Number(mt[1]), total: Number(mt[2]) } : null;
+      };
+
+      if (bPred && bPred.getAttribute("aria-pressed") === "true") bPred.click();
+      bReset.click();
+      const s0 = getStep();
+      if (!s0 || s0.cur !== 1 || s0.total < 2) {
+        return { ok: false, why: `bad initial step at mode ${modeIdx}: ${JSON.stringify(s0)}` };
+      }
+
+      const target = el.querySelector(".viz-var-g, .viz-cell-g, .viz-dot-g, .viz-anim-g");
+      let guard = 0;
+      while (!bFwd.disabled && guard < 2000) {
+        const prev = getStep();
+        bFwd.click();
+        guard++;
+        if (guard === 1 && target && !el.contains(target)) {
+          return { ok: false, why: `mode ${modeIdx}: replaced SVG node instead of keeping elements alive` };
+        }
+        const nxt = getStep();
+        if (!nxt || nxt.cur !== prev.cur + 1) {
+          return { ok: false, why: `mode ${modeIdx}: forward click ${guard} did not increment (${prev?.cur} -> ${nxt?.cur})` };
+        }
+      }
+      const sEnd = getStep();
+      if (!sEnd || sEnd.cur !== sEnd.total || guard === 2000) {
+        return { ok: false, why: `mode ${modeIdx}: did not reach final step (${JSON.stringify(sEnd)}, guard=${guard})` };
+      }
+
+      let backGuard = 0;
+      while (!bBack.disabled && backGuard < 2000) {
+        const prev = getStep();
+        bBack.click();
+        backGuard++;
+        const nxt = getStep();
+        if (!nxt || nxt.cur !== prev.cur - 1) {
+          return { ok: false, why: `mode ${modeIdx}: back click ${backGuard} did not decrement (${prev?.cur} -> ${nxt?.cur})` };
+        }
+      }
+      const sBack = getStep();
+      if (!sBack || sBack.cur !== 1 || backGuard === 2000) {
+        return { ok: false, why: `mode ${modeIdx}: did not return to step 1 (${JSON.stringify(sBack)})` };
+      }
+
+      // Reset mid-run
+      bFwd.click();
+      if (!bFwd.disabled) bFwd.click();
+      bReset.click();
+      const sAfterReset = getStep();
+      if (!sAfterReset || sAfterReset.cur !== 1) {
+        return { ok: false, why: `mode ${modeIdx}: Reset did not return to step 1 (${JSON.stringify(sAfterReset)})` };
+      }
+
+      // Random input + full forward/back + Reset
+      bRand.click();
+      const sr0 = getStep();
+      if (!sr0 || sr0.cur !== 1 || sr0.total < 2) {
+        return { ok: false, why: `mode ${modeIdx}: Random failed (${JSON.stringify(sr0)})` };
+      }
+      let rFwd = 0;
+      while (!bFwd.disabled && rFwd < 2000) { bFwd.click(); rFwd++; }
+      const srEnd = getStep();
+      if (!srEnd || srEnd.cur !== srEnd.total) {
+        return { ok: false, why: `mode ${modeIdx}: Random did not reach end (${JSON.stringify(srEnd)})` };
+      }
+      let rBack = 0;
+      while (!bBack.disabled && rBack < 2000) { bBack.click(); rBack++; }
+      if (customInp && applyBtn) {
+        customInp.value = origCustomVal;
+        applyBtn.click();
+      } else {
+        bReset.click();
+      }
+
+      // Predict check on mode 0
+      if (modeIdx === 0 && bPred) {
+        if (bPred.getAttribute("aria-pressed") !== "true") bPred.click();
+        const pBox = el.querySelector(".viz-predict");
+        let pGuard = 0;
+        while ((!pBox || pBox.hidden) && !bFwd.disabled && pGuard < 2000) {
+          bFwd.click();
+          pGuard++;
+        }
+        if (pBox && !pBox.hidden) {
+          const opts = pBox.querySelectorAll(".viz-predict-opts button");
+          for (const opt of opts) {
+            opt.click();
+            const fbTxt = pBox.querySelector(".viz-predict-fb")?.textContent || "";
+            if (fbTxt.startsWith("✓")) break;
+          }
+          const fbTxt = pBox.querySelector(".viz-predict-fb")?.textContent || "";
+          if (!fbTxt.startsWith("✓")) {
+            return { ok: false, why: `mode ${modeIdx}: Predict prompt never accepted correct answer` };
+          }
+        }
+        if (bPred.getAttribute("aria-pressed") === "true") bPred.click();
+        bReset.click();
+      }
+      return { ok: true, frames: sEnd.total, randomFrames: srEnd.total };
+    }, m);
+
+    assert.ok(res.ok, `${boxSelector} mode ${m}: ${res.why}`);
+    assert.equal(activeErrors.length, 0, `${boxSelector} mode ${m} threw runtime errors: ${activeErrors.join(" | ")}`);
+  }
+
+  // Play / Pause check + restore mode 0 cleanly
+  if (modeCount > 0) await box.locator(".viz-modes button").nth(0).click();
+  const playBtn = box.locator('button[aria-label="Play or pause animation"]');
+  await playBtn.click();
+  assert.equal(await playBtn.getAttribute("aria-pressed"), "true", `${boxSelector}: Play did not set aria-pressed=true`);
+  await page.waitForTimeout(40);
+  await playBtn.click();
+  assert.equal(await playBtn.getAttribute("aria-pressed"), "false", `${boxSelector}: Pause did not clear aria-pressed=false`);
   await box.locator('button[aria-label="Reset animation"]').click();
+  // Restore default Predict: ON state so downstream checks expecting initial default agree
+  const predBtn = box.locator('button[aria-label="Toggle predict mode"]');
+  if ((await predBtn.getAttribute("aria-pressed")) !== "true") {
+    await predBtn.click();
+  }
+  assert.equal(activeErrors.length, 0, `${boxSelector} Play/Pause threw errors: ${activeErrors.join(" | ")}`);
 }
 
 async function verifyMobileSingleViewport(page, boxSelector, browserName, transport) {
@@ -1059,6 +1223,23 @@ async function checkInteractiveW11(page, baseUrl, browserName, transport) {
   assert.equal(await ex2.locator(".py-checks li.pass").count(), 3, `${browserName}: w11 solved ex2 (deque BFS) failed`);
 
   assert.equal(await page.locator("#w11-quiz-host .q-card").count(), 10, "Week 11 quiz should draw 10 questions");
+
+  // Exercise section completion localStorage persistence + quiz Check / Check all
+  const doneBtn = page.locator('[data-section-done="w11:u1"]');
+  await doneBtn.scrollIntoViewIfNeeded();
+  await doneBtn.click();
+  assert.equal(await doneBtn.getAttribute("aria-pressed"), "true", `${browserName}: w11 section done did not toggle`);
+  await page.reload({ waitUntil: "load" });
+  const persisted = await page.locator('[data-section-done="w11:u1"]').getAttribute("aria-pressed");
+  assert.equal(persisted, "true", `${browserName}: w11 section done did not persist across reload`);
+
+  const w11Radio = page.locator('#w11-quiz-host .q-card:has(input[type="radio"])').first();
+  await w11Radio.locator('input[type="radio"]').first().check();
+  await w11Radio.getByRole("button", { name: "Check", exact: true }).click();
+  assert.ok((await w11Radio.locator(".q-fb").innerText()).length > 0, `${browserName}: w11 quiz Check failed`);
+  await page.locator("#w11-quiz-host").getByRole("button", { name: "Check all answers", exact: true }).click();
+  const w11Score = await page.locator("#w11-quiz-host .chip-accent").innerText();
+  assert.ok(/Score: \d+ \/ 10/.test(w11Score), `${browserName}: expected W11 score out of 10, got ${w11Score}`);
 }
 
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {
@@ -1123,6 +1304,7 @@ async function main() {
           const context = await browser.newContext();
           const page = await context.newPage();
           const errors = [];
+          activeErrors = errors;
           page.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
           page.on("console", (msg) => {
             if (msg.type() === "error") errors.push("CONSOLE: " + msg.text());
@@ -1133,6 +1315,7 @@ async function main() {
             : `${srv.origin}/spring/dsa/`;
 
           await checkPages(page, baseUrl, name, transport);
+          await checkCourseLevelPages(page, baseUrl, name, transport);
           await checkInteractiveW1(page, baseUrl, name, transport);
           await checkInteractiveW2(page, baseUrl, name, transport);
           await checkInteractiveW3(page, baseUrl, name, transport);

@@ -265,7 +265,7 @@
             var isCur = rV === rr && cV === cc;
             var isCand = nrV === rr && ncV === cc;
             var inQ = q.some(function (x) { return x[0] === rr && x[1] === cc; });
-            var role = isCur ? "active" : (isCand && !isWall ? "compare" : (inQ ? "swap" : (inDist ? "done" : "neutral")));
+            var role = isCur ? "active" : (isCand && !isWall ? "compare" : (inQ ? "move" : (inDist ? "done" : "neutral")));
             var lbl = isWall ? "#" : (inDist ? String(dist[k]) : (rr === 0 && cc === 0 ? "S" : (rr === 2 && cc === 3 ? "G" : ".")));
             return { wall: isWall, role: role, label: lbl };
           });
@@ -357,7 +357,7 @@
           frontierText: "q = deque([" + qArr.join(", ") + "]) | visited = {" + Array.from(vis).join(", ") + "}",
           badge: "BFS FIFO",
           nodes: BASE_COORDS.map(function (c) {
-            var role = curV === c.id ? "active" : (nxtV === c.id ? "compare" : (qArr.indexOf(c.id) !== -1 ? "swap" : (vis.has(c.id) ? "done" : "neutral")));
+            var role = curV === c.id ? "active" : (nxtV === c.id ? "compare" : (qArr.indexOf(c.id) !== -1 ? "move" : (vis.has(c.id) ? "done" : "neutral")));
             var pTxt = par[String(c.id)] !== undefined ? ("p=" + par[String(c.id)]) : "";
             return { id: c.id, x: c.x, y: c.y, label: c.id, sublabel: pTxt, role: role };
           }),
@@ -555,7 +555,7 @@
           frontierText: "stack = [" + st.join(", ") + "] | order = [" + ordI.join(", ") + "]",
           badge: "DFS LIFO",
           nodes: BASE_COORDS.map(function (c) {
-            var role = curI === c.id ? "active" : (nxtI === c.id ? "compare" : (st.indexOf(c.id) !== -1 ? "swap" : (visI.has(c.id) ? "done" : "neutral")));
+            var role = curI === c.id ? "active" : (nxtI === c.id ? "compare" : (st.indexOf(c.id) !== -1 ? "move" : (visI.has(c.id) ? "done" : "neutral")));
             return { id: c.id, x: c.x, y: c.y, label: c.id, sublabel: visI.has(c.id) ? ("#" + (ordI.indexOf(c.id) + 1)) : "", role: role };
           }),
           edges: edges.map(function (e) {
@@ -810,7 +810,7 @@
     {
       id: "w11-bfs",
       title: "2. Breadth-First Search (BFS) — Shortest Unweighted Path & Grid Frontier",
-      roles: ["neutral", "active", "compare", "swap", "done"],
+      roles: ["neutral", "active", "compare", "move", "done"],
       modes: [
         { id: "graph_shortest", label: "Station Graph BFS" },
         { id: "grid_maze", label: "Warehouse Grid Maze" }
@@ -859,7 +859,7 @@
     {
       id: "w11-dfs",
       title: "3. Depth-First Search (DFS) — Dive, Cycle Guard & Backtracking",
-      roles: ["neutral", "active", "compare", "swap", "done"],
+      roles: ["neutral", "active", "compare", "move", "done"],
       modes: [
         { id: "iterative_stack", label: "Iterative Stack" },
         { id: "recursive_call", label: "Recursive Call Stack" }
