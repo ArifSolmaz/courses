@@ -255,7 +255,7 @@
         num: 11,
         slug: "w11",
         title: "Graphs and Path Finding",
-        status: "upcoming",
+        status: "ready",
         clos: ["CLO1", "CLO2", "CLO6", "CLO7"],
         scenario: "AGV navigation in a warehouse grid and maze-solving robot.",
         topics: ["Directed, undirected & weighted graphs", "Adjacency list vs. matrix", "BFS shortest path & DFS", "Dijkstra with heapq; grids as graphs"],

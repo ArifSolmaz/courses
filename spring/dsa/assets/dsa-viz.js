@@ -2634,6 +2634,263 @@
   }
 
   /* --------------------------------------------------------------------------
+     Persistent Graph View (Week 11 Graphs, BFS, DFS, Dijkstra, Adj List/Matrix)
+     -------------------------------------------------------------------------- */
+  function createGraphView(svg, opts) {
+    var cfg = opts || {};
+    var width = cfg.width != null ? cfg.width : 600;
+    var r = cfg.radius != null ? cfg.radius : 18;
+
+    var defs = svg.querySelector("defs") || svgEl("defs", {});
+    if (!defs.parentNode) svg.appendChild(defs);
+    if (!defs.querySelector("#viz-graph-arr")) {
+      var mk = svgEl("marker", { id: "viz-graph-arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" });
+      mk.appendChild(svgEl("path", { d: "M 0 1.5 L 9 5 L 0 8.5 z", fill: "var(--sem-active)" }));
+      defs.appendChild(mk);
+    }
+
+    var bannerText = svgEl("text", { x: 14, y: 17, "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-active)" }, "");
+    var frontierText = svgEl("text", { x: 14, y: 33, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "");
+    var badgeG = svgEl("g", { class: "viz-cell-g", "data-graph-badge": "top", transform: "translate(" + (width - 114) + ", 6)" });
+    badgeG.appendChild(svgEl("rect", { x: 0, y: 0, width: 100, height: 19, rx: 5, fill: "var(--surface)", stroke: "var(--border-strong)" }));
+    badgeG.appendChild(svgEl("text", { x: 50, y: 13, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "Graph"));
+
+    var edgeLayer = svgEl("g", { class: "viz-graph-edges" });
+    var nodeLayer = svgEl("g", { class: "viz-graph-nodes" });
+    var panelLayer = svgEl("g", { class: "viz-graph-panel" });
+
+    svg.appendChild(bannerText);
+    svg.appendChild(frontierText);
+    svg.appendChild(badgeG);
+    svg.appendChild(edgeLayer);
+    svg.appendChild(nodeLayer);
+    svg.appendChild(panelLayer);
+
+    var edgeMap = Object.create(null);
+    var nodeMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        bannerText.textContent = state.banner || "";
+        frontierText.textContent = state.frontierText || "";
+        badgeG.children[1].textContent = state.badge || ("Nodes: " + (state.nodes ? state.nodes.length : 0));
+
+        var nodes = state.nodes || [];
+        var edges = state.edges || [];
+        var byId = Object.create(null);
+        nodes.forEach(function (n) { byId[n.id] = n; });
+
+        var seenEdges = Object.create(null);
+        edges.forEach(function (e, idx) {
+          var a = byId[e.from];
+          var b = byId[e.to];
+          if (!a || !b) return;
+          var key = (e.directed ? "D:" : "U:") + e.from + "->" + e.to + "_" + idx;
+          seenEdges[key] = true;
+          var eg = edgeMap[key];
+          if (!eg) {
+            eg = svgEl("g", { "data-graph-edge": key });
+            eg.appendChild(svgEl("path", { fill: "none", "stroke-width": 2 }));
+            eg.appendChild(svgEl("rect", { x: 0, y: 0, width: 18, height: 14, rx: 3, fill: "var(--surface)", stroke: "var(--border)" }));
+            eg.appendChild(svgEl("text", { x: 0, y: 0, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            edgeLayer.appendChild(eg);
+            edgeMap[key] = eg;
+          }
+          var dx = b.x - a.x;
+          var dy = b.y - a.y;
+          var dist = Math.hypot(dx, dy) || 1;
+          var ux = dx / dist;
+          var uy = dy / dist;
+          var sx = a.x + ux * (r + 1);
+          var sy = a.y + uy * (r + 1);
+          var ex = b.x - ux * (r + (e.directed ? 4 : 1));
+          var ey = b.y - uy * (r + (e.directed ? 4 : 1));
+          var curve = e.curve || 0;
+          var mx = (sx + ex) / 2 - uy * curve;
+          var my = (sy + ey) / 2 + ux * curve;
+          var dPath = curve !== 0
+            ? ("M " + sx.toFixed(1) + " " + sy.toFixed(1) + " Q " + mx.toFixed(1) + " " + my.toFixed(1) + " " + ex.toFixed(1) + " " + ey.toFixed(1))
+            : ("M " + sx.toFixed(1) + " " + sy.toFixed(1) + " L " + ex.toFixed(1) + " " + ey.toFixed(1));
+
+          var role = e.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var pEl = eg.children[0];
+          pEl.setAttribute("d", dPath);
+          pEl.setAttribute("stroke", role === "neutral" ? "var(--border-strong)" : rc.stroke);
+          pEl.setAttribute("stroke-width", role === "neutral" ? "1.8" : "2.8");
+          pEl.setAttribute("marker-end", e.directed ? "url(#viz-graph-arr)" : "");
+
+          var wRect = eg.children[1];
+          var wTxt = eg.children[2];
+          if (e.weight != null) {
+            var lx = curve !== 0 ? ((sx + 2 * mx + ex) / 4) : ((sx + ex) / 2);
+            var ly = curve !== 0 ? ((sy + 2 * my + ey) / 4) : ((sy + ey) / 2);
+            wRect.setAttribute("opacity", "1");
+            wRect.setAttribute("x", String(Math.round(lx - 9)));
+            wRect.setAttribute("y", String(Math.round(ly - 7)));
+            wRect.setAttribute("stroke", role === "neutral" ? "var(--border-strong)" : rc.stroke);
+            wTxt.setAttribute("opacity", "1");
+            wTxt.setAttribute("x", String(Math.round(lx)));
+            wTxt.setAttribute("y", String(Math.round(ly + 3)));
+            wTxt.setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+            wTxt.textContent = String(e.weight);
+          } else {
+            wRect.setAttribute("opacity", "0");
+            wTxt.setAttribute("opacity", "0");
+          }
+        });
+        Object.keys(edgeMap).forEach(function (k) {
+          if (!seenEdges[k]) { edgeMap[k].remove(); delete edgeMap[k]; }
+        });
+
+        var seenNodes = Object.create(null);
+        nodes.forEach(function (nd) {
+          var key = String(nd.id);
+          seenNodes[key] = true;
+          var role = nd.role || "neutral";
+          var rc = ROLE_COLORS[role] || ROLE_COLORS.neutral;
+          var ng = nodeMap[key];
+          if (!ng) {
+            ng = svgEl("g", { class: "viz-cell-g", "data-graph-node": key });
+            ng.appendChild(svgEl("circle", { cx: 0, cy: 0, r: r, "stroke-width": 2 }));
+            ng.appendChild(svgEl("text", { x: 0, y: 4, "text-anchor": "middle", "font-size": 11, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            ng.appendChild(svgEl("text", { x: 0, y: r + 12, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)" }));
+            nodeLayer.appendChild(ng);
+            nodeMap[key] = ng;
+          }
+          ng.style.transform = "translate(" + nd.x + "px, " + nd.y + "px)";
+          ng.children[0].setAttribute("fill", rc.fill);
+          ng.children[0].setAttribute("stroke", rc.stroke);
+          ng.children[0].setAttribute("stroke-dasharray", rc.dash);
+          ng.children[1].setAttribute("fill", role === "neutral" ? "var(--heading)" : rc.text);
+          ng.children[1].textContent = String(nd.label != null ? nd.label : nd.id);
+          ng.children[2].setAttribute("fill", nd.subRole ? ((ROLE_COLORS[nd.subRole] && ROLE_COLORS[nd.subRole].text) || "var(--sem-done)") : "var(--sem-active)");
+          ng.children[2].textContent = nd.sublabel ? String(nd.sublabel) : "";
+        });
+        Object.keys(nodeMap).forEach(function (k) {
+          if (!seenNodes[k]) { nodeMap[k].remove(); delete nodeMap[k]; }
+        });
+
+        panelLayer.innerHTML = "";
+        if (state.reprPanel) {
+          var rp = state.reprPanel;
+          var px = rp.x != null ? rp.x : 338;
+          var py = rp.y != null ? rp.y : 42;
+          panelLayer.appendChild(svgEl("text", { x: px, y: py, "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--heading)" }, rp.title || ""));
+          if (Array.isArray(rp.rows)) {
+            rp.rows.forEach(function (row, ri) {
+              var ry = py + 12 + ri * 26;
+              var rRole = row.role || "neutral";
+              var rRc = ROLE_COLORS[rRole] || ROLE_COLORS.neutral;
+              panelLayer.appendChild(svgEl("rect", { x: px, y: ry, width: 244, height: 22, rx: 4, fill: rRc.fill, stroke: rRc.stroke, "stroke-width": 1.3 }));
+              panelLayer.appendChild(svgEl("text", { x: px + 8, y: ry + 14.5, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: rRole === "neutral" ? "var(--heading)" : rRc.text }, row.text));
+            });
+          } else if (rp.matrix) {
+            var mat = rp.matrix;
+            var cw = 28;
+            mat.labels.forEach(function (lb, ci) {
+              panelLayer.appendChild(svgEl("text", { x: px + 36 + ci * cw, y: py + 22, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, String(lb)));
+            });
+            mat.grid.forEach(function (rowArr, ri) {
+              var ry = py + 30 + ri * cw;
+              panelLayer.appendChild(svgEl("text", { x: px + 10, y: ry + 17, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, String(mat.labels[ri])));
+              rowArr.forEach(function (val, ci) {
+                var isHl = mat.hl && mat.hl[0] === ri && mat.hl[1] === ci;
+                var mRole = isHl ? "active" : (val > 0 ? "done" : "neutral");
+                var mRc = ROLE_COLORS[mRole];
+                panelLayer.appendChild(svgEl("rect", { x: px + 24 + ci * cw, y: ry, width: cw - 3, height: cw - 3, rx: 4, fill: mRc.fill, stroke: mRc.stroke, "stroke-width": isHl ? 2 : 1.2 }));
+                panelLayer.appendChild(svgEl("text", { x: px + 24 + ci * cw + (cw - 3) / 2, y: ry + 16, "text-anchor": "middle", "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: mRole === "neutral" ? "var(--heading)" : mRc.text }, String(val)));
+              });
+            });
+          }
+        }
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+     Persistent Grid-as-Graph View (Week 11 Maze BFS/DFS & Warehouse Robot)
+     -------------------------------------------------------------------------- */
+  function createGridView(svg, opts) {
+    var cfg = opts || {};
+    var width = cfg.width != null ? cfg.width : 600;
+    var x0 = cfg.x != null ? cfg.x : 18;
+    var y0 = cfg.y != null ? cfg.y : 42;
+    var cellW = cfg.cellW != null ? cfg.cellW : 44;
+    var cellH = cfg.cellH != null ? cfg.cellH : 36;
+    var gap = cfg.gap != null ? cfg.gap : 4;
+
+    var bannerText = svgEl("text", { x: 14, y: 17, "font-size": 10.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--sem-active)" }, "");
+    var badgeG = svgEl("g", { class: "viz-cell-g", "data-grid-badge": "top", transform: "translate(" + (width - 130) + ", 6)" });
+    badgeG.appendChild(svgEl("rect", { x: 0, y: 0, width: 116, height: 19, rx: 5, fill: "var(--surface)", stroke: "var(--border-strong)" }));
+    badgeG.appendChild(svgEl("text", { x: 58, y: 13, "text-anchor": "middle", "font-size": 9, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "Grid"));
+    var gridLayer = svgEl("g", { class: "viz-grid-cells" });
+    var sideText = svgEl("text", { x: 14, y: 31, "font-size": 9.5, "font-weight": 700, "font-family": "var(--font-mono)", fill: "var(--muted)" }, "");
+
+    svg.appendChild(bannerText);
+    svg.appendChild(sideText);
+    svg.appendChild(badgeG);
+    svg.appendChild(gridLayer);
+
+    var cellMap = Object.create(null);
+
+    return {
+      update: function (state) {
+        state = state || {};
+        svg._onCellClick = state.onCellClick || null;
+        bannerText.textContent = state.banner || "";
+        sideText.textContent = state.subBanner || "";
+        badgeG.children[1].textContent = state.badge || "Grid Map";
+
+        var rows = state.rows || [];
+        var cw = state.cellW || cellW;
+        var ch = state.cellH || cellH;
+        var gx0 = state.x0 != null ? state.x0 : x0;
+        var gy0 = state.y0 != null ? state.y0 : y0;
+        var seen = Object.create(null);
+
+        rows.forEach(function (rowArr, r) {
+          rowArr.forEach(function (cell, c) {
+            var k = r + "," + c;
+            seen[k] = true;
+            var g = cellMap[k];
+            if (!g) {
+              g = svgEl("g", { class: "viz-cell-g", "data-grid-cell": k });
+              g.appendChild(svgEl("rect", { x: 0, y: 0, width: cw, height: ch, rx: 5, "stroke-width": 1.6 }));
+              g.appendChild(svgEl("text", { x: cw / 2, y: ch / 2 + 4, "text-anchor": "middle", "font-size": 10, "font-weight": 700, "font-family": "var(--font-mono)" }));
+              g._rc = [r, c];
+              g.addEventListener("click", function () { if (svg._onCellClick) svg._onCellClick(this._rc[0], this._rc[1]); });
+              gridLayer.appendChild(g);
+              cellMap[k] = g;
+            }
+            g._rc = [r, c];
+            g.style.cursor = svg._onCellClick ? "pointer" : "";
+            g.style.transform = "translate(" + (gx0 + c * (cw + gap)) + "px, " + (gy0 + r * (ch + gap)) + "px)";
+
+            var role = cell.role || "neutral";
+            var isWall = cell.wall === true;
+            var rc = isWall ? { fill: "var(--heading)", stroke: "var(--heading)", text: "var(--surface)", dash: "none" } : (ROLE_COLORS[role] || ROLE_COLORS.neutral);
+            g.children[0].setAttribute("width", String(cw));
+            g.children[0].setAttribute("height", String(ch));
+            g.children[0].setAttribute("fill", rc.fill);
+            g.children[0].setAttribute("stroke", rc.stroke);
+            g.children[0].setAttribute("stroke-dasharray", rc.dash || "none");
+            g.children[1].setAttribute("x", String(cw / 2));
+            g.children[1].setAttribute("y", String(ch / 2 + 4));
+            g.children[1].setAttribute("fill", isWall ? "var(--surface)" : (role === "neutral" ? "var(--heading)" : rc.text));
+            g.children[1].textContent = cell.label != null ? String(cell.label) : (isWall ? "#" : "");
+          });
+        });
+
+        Object.keys(cellMap).forEach(function (k) {
+          if (!seen[k]) { cellMap[k].remove(); delete cellMap[k]; }
+        });
+      }
+    };
+  }
+
+  /* --------------------------------------------------------------------------
      Persistent Hash Table View (Week 8 Chaining, Linear Probing, & Rehash)
      Supports mode="chaining" (bucket indices + linked chain nodes) and
      mode="probing" (indexed slots + probe pointers + load factor bar).
@@ -3205,6 +3462,8 @@
     planBinaryTreeLayout: planBinaryTreeLayout,
     createBinaryTreeView: createBinaryTreeView,
     createHeapDualView: createHeapDualView,
+    createGraphView: createGraphView,
+    createGridView: createGridView,
     createHashTableView: createHashTableView,
     ROLE_COLORS: ROLE_COLORS
   };

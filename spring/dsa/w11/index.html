@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 11 · Graphs and Path Finding — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="anim-w11.js"></script>
+  <script defer src="game-w11.js"></script>
+  <script defer src="data/quiz.js"></script>
+</head>
+<body data-root="../" data-page="week" data-week="11">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Course Home</a> <span>/</span> <span>Week 11</span>
+    </nav>
+
+    <section class="hero">
+      <p class="eyebrow">Week 11 · CLO1, CLO2, CLO6, CLO7 · 3-Hour Session</p>
+      <h1>Graphs and Path Finding</h1>
+      <p class="lede">
+        <strong>Scenario:</strong> An Autonomous Guided Vehicle (AGV) navigates a factory warehouse of docking bays, intersections, and congested aisles; a mobile inspection robot escapes a sensor maze. Trees from Week 9 had strictly one parent per node and zero cycles. Real floor maps have loops, alternative routes, one-way lanes, and varying travel times! Today we pull together <code>dict</code>, <code>set</code>, <code>deque</code>, <code>list</code> stacks, and <code>heapq</code> to represent <strong>graphs</strong> and compute paths with <strong>BFS</strong>, <strong>DFS</strong>, and <strong>Dijkstra's algorithm</strong>.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Hand-Trace Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">Visual Cheat Sheet</a>
+        <a class="btn btn-secondary" href="assignment.html">Week 11 Assignment</a>
+      </div>
+    </section>
+
+    <!-- RECAP -->
+    <section class="card" aria-labelledby="recap-h">
+      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 10 Recap — One Screen &amp; Five Recall Checks</h2>
+      <p>Last week we mapped complete binary min-heaps cleanly into a 0-indexed Python list and scheduled tasks using <code>heapq</code>.</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen visual summary of Week 10 heaps and heapq" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">0-Indexed Heap Math</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">parent = (i - 1) // 2</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">children = 2*i+1, 2*i+2</text>
+
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Sift-Up &amp; Sift-Down</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">O(log n) push &amp; pop_min</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Peek root h[0] in O(1)</text>
+
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-swap)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">heapq &amp; Tuples</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">(prio, node) min-first</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Powers Dijkstra today!</text>
+      </svg>
+      <div id="w11-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Distinguish <strong>directed vs. undirected</strong> and <strong>weighted vs. unweighted</strong> graphs, and choose between an <strong>adjacency list</strong> (O(V + E)) and an <strong>adjacency matrix</strong> (O(V&sup2;)).</li>
+        <li>Implement <strong>Breadth-First Search (BFS)</strong> with <code>collections.deque</code> to find fewest-step shortest paths on graphs and 2D floor grids, and reconstruct the path via <code>parent</code> links.</li>
+        <li>Implement <strong>Depth-First Search (DFS)</strong> both iteratively (with a LIFO <code>list</code> stack) and recursively (via the call stack) with a <code>visited</code> set.</li>
+        <li>Trace and run <strong>Dijkstra's algorithm</strong> with <code>heapq</code> and <code>float("inf")</code> on non-negative weighted graphs, and explain why negative weights break Dijkstra.</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (Combining Structures + float("inf"))</span>
+      <p style="margin-top:0.35rem">Week 11 introduces zero complex syntax — instead we combine four Python tools you already learned, plus one clean constant for unreachable distances:</p>
+      <ul>
+        <li><strong><code>float("inf")</code> (positive infinity):</strong> Represents an unreachable or initially unknown weighted distance before Dijkstra relaxes an edge. Any finite integer is strictly smaller: <code>12 &lt; float("inf")</code> is always <code>True</code>! Never guess arbitrary limits like <code>9999</code> when a route might actually cost <code>12000</code>.</li>
+        <li><strong>Your graph toolkit:</strong> <code>dict</code> (Week 8) stores adjacency lists <code>adj[u]</code> and <code>dist[u]</code>; <code>set</code> (Week 8) tracks <code>visited</code> in O(1) so cycles never loop forever; <code>collections.deque</code> (Week 5) gives O(1) FIFO BFS waves; <code>list</code> stack / recursion (Weeks 5 &amp; 7) drives DFS; <code>heapq</code> + tuples (Week 10) picks the minimum-cost frontier node in Dijkstra!</li>
+      </ul>
+      <pre data-py-example data-title="Try It · Building an Adjacency Dict &amp; Testing float('inf')" data-expected-output="Neighbors of bay 0: [1, 2]
+First path beats inf? True">adj = {0: [], 1: [], 2: [], 3: []}
+edges = [[0, 1], [0, 2], [1, 3]]
+for e in edges:
+    u = e[0]
+    v = e[1]
+    adj[u].append(v)
+    adj[v].append(u)
+
+print("Neighbors of bay 0:", adj[0])
+best = float("inf")
+print("First path beats inf?", 18 < best)</pre>
+      <p style="margin-bottom:0"><strong>Need a quick refresher on nested lists, dicts, or functions?</strong>
+        <a href="../../../fall/cp1/web/Week_06.html">CP1 W6: Lists</a> ·
+        <a href="../../../fall/cp1/web/Week_07.html">CP1 W7: Dictionaries &amp; Sets</a> ·
+        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions</a>
+      </p>
+    </div>
+
+    <!-- UNIT 1 -->
+    <section id="sec-u1">
+      <h2>1. Graphs: Vertices, Edges, List vs. Matrix</h2>
+      <p>
+        <strong>Mechatronics situation:</strong> Your factory floor has <code>V</code> numbered charging/pickup bays (<strong>vertices</strong>, or nodes) connected by <code>E</code> aisles (<strong>edges</strong>). Unlike trees, aisle networks form closed loops (<strong>cycles</strong>), may have one-way corridors (<strong>directed</strong> vs. <strong>undirected</strong>), and may carry aisle travel times (<strong>weighted</strong> vs. <strong>unweighted</strong>).
+      </p>
+      <p>
+        <strong>Two representations:</strong>
+        (1) An <strong>adjacency list</strong> stores for each vertex <code>u</code> a compact list of neighbors <code>adj[u]</code> — taking only <strong>O(V + E)</strong> memory (best for sparse factory floors);
+        (2) An <strong>adjacency matrix</strong> stores a <code>V &times; V</code> table where <code>mat[u][v] == 1</code> (or weight) — testing one edge in <strong>O(1)</strong>, but wasting <strong>O(V&sup2;)</strong> memory and taking <strong>O(V)</strong> just to list neighbors.
+      </p>
+
+      <div data-anim="w11-graph-repr"></div>
+
+      <pre data-py-example data-title="Run It · Undirected Graph as Adjacency List vs. Matrix" data-expected-output="List adj[0]: [1, 2]
+Matrix row 0: [0, 1, 1, 0]">edges = [[0, 1], [0, 2], [1, 3], [2, 3]]
+adj = {0: [], 1: [], 2: [], 3: []}
+mat = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+
+for e in edges:
+    u = e[0]
+    v = e[1]
+    adj[u].append(v)
+    adj[v].append(u)
+    mat[u][v] = 1
+    mat[v][u] = 1
+
+print("List adj[0]:", adj[0])
+print("Matrix row 0:", mat[0])</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 1</span>
+        <p style="margin:0">In a sparse warehouse with <code>V = 200</code> intersections and <code>E = 320</code> aisles, an adjacency matrix stores <code>200 &times; 200 = 40,000</code> entries (98% zeros!), whereas an undirected adjacency list stores only <code>2 &times; 320 = 640</code> neighbor references.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Can you convert edge lists into both an adjacency list and an adjacency matrix?</span>
+        <button class="done-toggle" type="button" data-section-done="w11:u1">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 2 -->
+    <section id="sec-u2">
+      <h2>2. Breadth-First Search (BFS) &amp; Unweighted Shortest Paths</h2>
+      <p>
+        <strong>Mechatronics situation:</strong> Every corridor move between adjacent bays (or 4-way cell move on an unobstructed grid) takes 1 step. Which path reaches docking bay <code>goal</code> from <code>start</code> in the <strong>fewest hops</strong>?
+      </p>
+      <p>
+        <strong>Plain definition:</strong> <strong>Breadth-First Search (BFS)</strong> ripples outward one distance ring at a time using a <strong>FIFO <code>collections.deque</code></strong> (Week 5). Always add each neighbor <code>v</code> to the <code>visited</code> <code>set</code> <strong>right when you enqueue <code>v</code></strong> — never wait until <code>popleft()</code>, or two parents will enqueue the same node twice! Storing <code>parent[v] = u</code> lets us walk backwards from <code>goal</code> to <code>start</code> to reconstruct the exact shortest route.
+      </p>
+
+      <div data-anim="w11-bfs"></div>
+
+      <pre data-py-example data-title="Run It · BFS Shortest Path &amp; Path Reconstruction" data-expected-output="BFS order: [0, 1, 2, 3, 4]
+Shortest path 0 to 4: [0, 2, 4]">from collections import deque
+
+def bfs_path(adj, start, goal):
+    q = deque([start])
+    visited = {start}
+    parent = {start: None}
+    order = []
+    while len(q) > 0:
+        u = q.popleft()
+        order.append(u)
+        for v in adj[u]:
+            if v not in visited:
+                visited.add(v)
+                parent[v] = u
+                q.append(v)
+    path = []
+    if goal in parent:
+        cur = goal
+        while cur is not None:
+            path.append(cur)
+            cur = parent[cur]
+        path = path[::-1]
+    return order, path
+
+graph = {0: [1, 2], 1: [0, 3], 2: [0, 4], 3: [1, 4], 4: [2, 3]}
+order, route = bfs_path(graph, 0, 4)
+print("BFS order:", order)
+print("Shortest path 0 to 4:", route)</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 2</span>
+        <p style="margin:0">In <code>graph</code> above, node <code>0</code> enqueues <code>1</code> and <code>2</code>. Next, <code>1</code> discovers <code>3</code>, and <code>2</code> discovers <code>4</code> (depth 2). When <code>3</code> pops later, neighbor <code>4</code> is ALREADY in <code>visited</code>, so <code>parent[4]</code> stays <code>2</code> — guaranteeing length 2 (<code>[0, 2, 4]</code>)!</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Understand why BFS with deque guarantees minimum hops in O(V + E)?</span>
+        <button class="done-toggle" type="button" data-section-done="w11:u2">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 3 -->
+    <section id="sec-u3">
+      <h2>3. Depth-First Search (DFS): Stack vs. Call Stack</h2>
+      <p>
+        <strong>Mechatronics situation:</strong> Before dispatching an AGV, a safety PLC needs to check connectivity: can station <code>start</code> reach every inspection bay, or is part of the track isolated? We want to explore one tunnel as far as it goes, hit a dead end or visited node, and <strong>backtrack</strong>.
+      </p>
+      <p>
+        <strong>Plain definition:</strong> <strong>Depth-First Search (DFS)</strong> trades the FIFO queue for a <strong>LIFO stack</strong> (either an explicit Python <code>list</code> with <code>append</code>/<code>pop</code>, or the function call stack from Week 7 recursion). Both run in <strong>O(V + E)</strong>, though notice the exact neighbor order differs slightly between pushing all neighbors onto a list stack (last pushed pops first!) vs. recursing immediately on the first neighbor.
+      </p>
+
+      <div data-anim="w11-dfs"></div>
+
+      <pre data-py-example data-title="Run It · Iterative Stack vs. Recursive DFS" data-expected-output="Recursive order: [0, 1, 3, 2, 4]
+Iterative pop order: [0, 2, 4, 1, 3]">def dfs_recursive(adj, u, visited, order):
+    visited.add(u)
+    order.append(u)
+    for v in adj[u]:
+        if v not in visited:
+            dfs_recursive(adj, v, visited, order)
+
+def dfs_iterative(adj, start):
+    stack = [start]
+    visited = set()
+    order = []
+    while len(stack) > 0:
+        u = stack.pop()
+        if u not in visited:
+            visited.add(u)
+            order.append(u)
+            for v in adj[u]:
+                if v not in visited:
+                    stack.append(v)
+    return order
+
+adj = {0: [1, 2], 1: [0, 3], 2: [0, 4], 3: [1], 4: [2]}
+rec_order = []
+dfs_recursive(adj, 0, set(), rec_order)
+print("Recursive order:", rec_order)
+print("Iterative pop order:", dfs_iterative(adj, 0))</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 3</span>
+        <p style="margin:0">Why did <code>dfs_iterative</code> visit <code>2</code> before <code>1</code> while <code>dfs_recursive</code> visited <code>1</code> first? Because <code>adj[0] = [1, 2]</code> pushes <code>1</code> then <code>2</code> onto the LIFO stack, leaving <code>2</code> on top!</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Can you trace both iterative and recursive DFS without missing backtracks?</span>
+        <button class="done-toggle" type="button" data-section-done="w11:u3">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 4 -->
+    <section id="sec-u4">
+      <h2>4. Weighted Paths &amp; Dijkstra's Algorithm With <code>heapq</code></h2>
+      <p>
+        <strong>Mechatronics situation:</strong> On real warehouse floors, aisles have different travel durations (1 s straight run vs. 8 s narrow corner). A 2-hop corridor costing <code>8 + 8 = 16 s</code> is far slower than a 4-hop express loop costing <code>1 + 2 + 1 + 1 = 5 s</code>! Plain BFS ignores weights and picks the 16-second route.
+      </p>
+      <p>
+        <strong>Plain definition:</strong> <strong>Dijkstra's algorithm</strong> initializes <code>dist[start] = 0</code> and every other vertex to <code>float("inf")</code>, then repeatedly pops the unexpanded vertex <code>(d, u)</code> with the <strong>smallest known total cost</strong> from a <code>heapq</code> min-heap (Week 10). Whenever a shorter path <code>cand = d + w</code> to neighbor <code>v</code> beats <code>dist[v]</code>, it <strong>relaxes</strong> the edge (<code>dist[v] = cand</code>, <code>parent[v] = u</code>) and pushes <code>(cand, v)</code>. Outdated entries popped later are skipped via <code>if d &gt; dist[u]</code>.
+        <em>Important limit:</em> weights must be non-negative (<code>w &gt;= 0</code>); a negative edge can undercut an already-settled vertex!
+      </p>
+
+      <div data-anim="w11-dijkstra"></div>
+
+      <pre data-py-example data-title="Run It · Dijkstra Shortest Weighted Path With heapq" data-expected-output="dist[3] = 5
+Cheapest route 0 to 3: [0, 1, 2, 3]">import heapq
+
+def dijkstra(adj, start, goal):
+    dist = {}
+    for node in adj:
+        dist[node] = float("inf")
+    dist[start] = 0
+    parent = {start: None}
+    pq = [(0, start)]
+
+    while len(pq) > 0:
+        d, u = heapq.heappop(pq)
+        if d <= dist[u]:
+            for edge in adj[u]:
+                v = edge[0]
+                w = edge[1]
+                cand = d + w
+                if cand < dist[v]:
+                    dist[v] = cand
+                    parent[v] = u
+                    heapq.heappush(pq, (cand, v))
+
+    path = []
+    if goal in parent:
+        cur = goal
+        while cur is not None:
+            path.append(cur)
+            cur = parent[cur]
+        path = path[::-1]
+    return dist, path
+
+w_adj = {0: [(1, 2), (2, 7)], 1: [(2, 1), (3, 9)], 2: [(3, 2)], 3: []}
+dmap, route = dijkstra(w_adj, 0, 3)
+print("dist[3] =", dmap[3])
+print("Cheapest route 0 to 3:", route)</pre>
+
+      <div class="table-wrap" style="margin-top:0.9rem">
+        <table>
+          <thead><tr><th>Algorithm</th><th>Frontier Structure</th><th>Edge Weights</th><th>Time (Adj List)</th><th>Best Use Case</th></tr></thead>
+          <tbody>
+            <tr><td><strong>BFS</strong></td><td><code>collections.deque</code> (FIFO)</td><td>Unweighted (all = 1)</td><td><strong>O(V + E)</strong></td><td>Minimum-step maze or hop count</td></tr>
+            <tr><td><strong>DFS</strong></td><td><code>list</code> stack / recursion</td><td>Ignored</td><td><strong>O(V + E)</strong></td><td>Reachability, connected components, cycles</td></tr>
+            <tr><td><strong>Dijkstra</strong></td><td><code>heapq</code> min-heap</td><td>Non-negative (<code>w &gt;= 0</code>)</td><td><strong>O((V + E) log V)</strong></td><td>Fastest/lowest-energy weighted AGV route</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Ready to pick BFS, DFS, or Dijkstra cleanly for any graph problem?</span>
+        <button class="done-toggle" type="button" data-section-done="w11:u4">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- SECTION 5: GAME -->
+    <section id="sec-game">
+      <h2>5. Interactive Game · "Warehouse Robot"</h2>
+      <p>Plot your AGV route cell by cell from <code>(0,0)</code> to the goal, optionally place warehouse rack obstacles, pick the matching graph search algorithm, and click <strong>Run &amp; Race Algorithm</strong> to match or beat the optimal cost across three progressive factory levels!</p>
+      <div data-game="w11-warehouse-robot"></div>
+    </section>
+
+    <!-- SECTION 6: CODING PRACTICE -->
+    <section id="sec-practice">
+      <h2>6. In-Page Coding Practice (Core · Stretch · Challenge)</h2>
+
+      <div data-py-exercise data-ex-id="ex1" data-title="Core · Build an Undirected Adjacency List (build_undirected_adj)">
+        <p>Write <code>build_undirected_adj(n, edges)</code> where vertices are <code>0 .. n-1</code> and each pair <code>[u, v]</code> in <code>edges</code> connects both ways. Return a dictionary <code>adj</code> mapping every vertex <code>0 .. n-1</code> to its list of neighbors (include isolated vertices with <code>[]</code>).</p>
+        <script type="text/plain" class="ex-starter">def build_undirected_adj(n, edges):
+    return {}</script>
+        <script type="text/plain" class="ex-tests">g = build_undirected_adj(4, [[0, 1], [1, 2]])
+if len(g) == 4 and 0 in g and 1 in g and 3 in g and set(g[0]) == {1} and set(g[1]) == {0, 2} and g[3] == []:
+    print("PASS: undirected adj with isolated vertex 3")
+else:
+    print("FAIL: got", g)
+
+g2 = build_undirected_adj(3, [])
+if g2 == {0: [], 1: [], 2: []}:
+    print("PASS: handles empty edge list")
+else:
+    print("FAIL: expected {0: [], 1: [], 2: []}, got", g2)
+
+g3 = build_undirected_adj(3, [[0, 1], [0, 2], [1, 2]])
+if 0 in g3 and 1 in g3 and 2 in g3 and len(g3[0]) == 2 and len(g3[1]) == 2 and len(g3[2]) == 2:
+    print("PASS: complete triangle degrees")
+else:
+    print("FAIL: triangle degrees wrong:", g3)</script>
+        <div class="ex-hint"><p>First initialize <code>adj[i] = []</code> for every <code>i in range(n)</code>, then loop over each <code>e</code> in <code>edges</code> appending both directions.</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Fewest-Hop BFS Distance (bfs_shortest_distance)">
+        <p>Write <code>bfs_shortest_distance(adj, start, target)</code> using <code>collections.deque</code> to return the minimum number of edges between <code>start</code> and <code>target</code> (<code>0</code> when <code>start == target</code>), or <code>-1</code> if <code>target</code> cannot be reached.</p>
+        <script type="text/plain" class="ex-starter">from collections import deque
+
+def bfs_shortest_distance(adj, start, target):
+    return -999</script>
+        <script type="text/plain" class="ex-tests">g = {0: [1, 2], 1: [0, 3], 2: [0], 3: [1, 4], 4: [3], 5: []}
+if bfs_shortest_distance(g, 0, 4) == 3:
+    print("PASS: shortest distance 0 -> 4 is 3")
+else:
+    print("FAIL: expected 3, got", bfs_shortest_distance(g, 0, 4))
+
+if bfs_shortest_distance(g, 2, 2) == 0:
+    print("PASS: distance to self is 0")
+else:
+    print("FAIL: expected 0, got", bfs_shortest_distance(g, 2, 2))
+
+if bfs_shortest_distance(g, 0, 5) == -1:
+    print("PASS: unreachable returns -1")
+else:
+    print("FAIL: expected -1, got", bfs_shortest_distance(g, 0, 5))</script>
+        <div class="ex-hint"><p>Store tuples <code>(u, dist_u)</code> in <code>deque([(start, 0)])</code> and check <code>if u == target: return dist_u</code>! Always mark <code>visited.add(v)</code> at enqueue time.</p></div>
+      </div>
+
+      <div data-py-exercise data-ex-id="ex3" data-title="Challenge · Flood-Fill Reachable Floor Cells via DFS (dfs_reachable_count)">
+        <p>Write <code>dfs_reachable_count(grid, start_r, start_c)</code> on a 2D list of ints where <code>1</code> means open floor and <code>0</code> means obstacle wall. Using 4-directional moves (up/down/left/right), return the total number of open floor cells reachable from <code>(start_r, start_c)</code> (return <code>0</code> if the start cell itself is out of bounds or a wall <code>0</code>).</p>
+        <script type="text/plain" class="ex-starter">def dfs_reachable_count(grid, start_r, start_c):
+    return -1</script>
+        <script type="text/plain" class="ex-tests">floor = [
+    [1, 1, 0, 1],
+    [0, 1, 0, 1],
+    [1, 1, 0, 0]
+]
+if dfs_reachable_count(floor, 0, 0) == 5:
+    print("PASS: reaches left 5-cell pocket without crossing wall")
+else:
+    print("FAIL: expected 5, got", dfs_reachable_count(floor, 0, 0))
+
+if dfs_reachable_count(floor, 0, 3) == 2:
+    print("PASS: reaches right 2-cell corridor")
+else:
+    print("FAIL: expected 2, got", dfs_reachable_count(floor, 0, 3))
+
+if dfs_reachable_count(floor, 0, 2) == 0:
+    print("PASS: wall cell returns 0")
+else:
+    print("FAIL: expected 0 on wall, got", dfs_reachable_count(floor, 0, 2))</script>
+        <div class="ex-hint"><p>Check bounds &amp; <code>grid[start_r][start_c] == 1</code> first, then use an explicit stack <code>[(start_r, start_c)]</code> with a <code>visited</code> set of <code>(r, c)</code> tuples, exploring the 4 neighbor offsets.</p></div>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Completed all three graph coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w11:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- SECTION 7: PRACTICE QUIZ -->
+    <section id="sec-quiz">
+      <h2>7. Practice Quiz (10 Drawn From a 24-Question Bank)</h2>
+      <div id="w11-quiz-host"></div>
+    </section>
+
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of adjacency representations, BFS queues, DFS stacks vs recursion, and Dijkstra relaxation.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of graph representations, BFS/DFS/Dijkstra trade-offs, Big-O table, and common traps.</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A BFS/Dijkstra traces + Part B components/grid-Dijkstra + Part C AGV corridor router.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W11) {
+        window.DSAQuiz.mount(document.getElementById("w11-recap-host"), {
+          week: 11,
+          bank: window.DSA_RECAP_W11,
+          count: 5,
+          title: "Week 10 Quick Recall (5 Questions)",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W11) {
+        window.DSAQuiz.mount(document.getElementById("w11-quiz-host"), {
+          week: 11,
+          bank: window.DSA_QUIZ_W11,
+          count: 10
+        });
+      }
+    });
+  </script>
+</body>
+</html>

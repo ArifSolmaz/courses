@@ -90,9 +90,14 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - `w10/index.html`: Week 9 visual recap + 5 recall questions (`data/recap.js`); Python box (`Tuple` priority records + `import heapq` [`heappush`, `heappop`, `heapify`] + CP1 W7 link); 3 animations / 4 modes (`w10-min-heap` `insert_sift_up`/`extract_sift_down`, `w10-heapsort` ascending via `extract_min`, `w10-heapq-controller` — 84 traced runs matching CPython `sys.settrace`); `"Task Scheduler"` 3-level game (win/loss + smaller-child sift-down enforcement); 3 distinct 0-pass exercises (`parent_and_children`, `is_min_heap`, `k_smallest_readings` with offline `heapq` check); 24-question bank (`data/quiz.js`).
   - `w10/worksheet.html`, `w10/cheatsheet.html`, `w10/assignment.html`, `w10/starter/{w10_starter.py, test_w10.py, data/controller_alarms_w10.txt}`.
   - Private `w10/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 10`, `21`-shot `walkthrough.html`).
+- **Week 11 Complete (`spring/dsa/w11/` & private `w11/`)**:
+  - Added `float('inf')` support in `trace_python.py` and persistent `createGraphView` (directed/curved edges, weights, adjacency list/matrix side panel) + `createGridView` to `dsa-viz.js`.
+  - `w11/index.html`: Week 10 visual recap + 5 recall questions (`data/recap.js`); Python box (`float('inf')` + `dict`/`set`/`deque`/`heapq` toolkit + CP1 W6/W7/W9 links); 4 separate animations / 7 modes (`w11-graph-repr` `adj_list`/`adj_matrix`, `w11-bfs` `graph_shortest`/`grid_maze`, `w11-dfs` `iterative_stack`/`recursive_call`, `w11-dijkstra` — 147 traced runs matching CPython `sys.settrace`); `"Warehouse Robot"` 3-level game (`BFS`, `Maze`, `Dijkstra` weighted grid with obstacle drawing, win/loss states); 3 distinct 0-pass exercises (`build_undirected_adj`, `bfs_shortest_distance`, `dfs_reachable_count`); 24-question bank (`data/quiz.js`).
+  - `w11/worksheet.html`, `w11/cheatsheet.html`, `w11/assignment.html`, `w11/starter/{w11_starter.py, test_w11.py, data/warehouse_map_w11.txt}`.
+  - Private `w11/`: full instructor pack (`100/100` vs `0/100` via `batch_grade.py --week 11`, `26`-shot `walkthrough.html`), verified across Chromium & WebKit (`file://` and `http://`).
 
 ## In Progress
-- Building **Week 11 (Graphs and Path Finding)**.
+- Building and verifying the **Final Exam Pack** (`spring/dsa/final-prep/` & private `final/`).
 
 ## Next
-- Complete and verify Week 11, then build and verify the Final Exam pack & Phase 4 whole-course audit before Phase 3 review.
+- Complete Final Exam Pack verification + browser suite + Phase 3 review commit, then await instructor approval before Phase 4 (whole-course audit & assignment-solution publish script).

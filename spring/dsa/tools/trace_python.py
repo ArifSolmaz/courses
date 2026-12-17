@@ -13,6 +13,7 @@ code string shown in the animation's code panel under Python's sys.settrace.
 """
 import io
 import json
+import math
 import sys
 import types
 from collections import deque
@@ -71,6 +72,8 @@ def _serialize_val(v, id_map, keep_alive, seen=None):
         }
         seen.remove(py_id)
         return {"__class__": type(v).__name__, "__id__": oid, "attrs": attrs}
+    if isinstance(v, float) and math.isinf(v):
+        return "inf" if v > 0 else "-inf"
     return v
 
 
