@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 2 Assignment — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+</head>
+<body data-root="../" data-page="w2">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Week 2 Assignment · ~2–3 Hours · Due Before Week 3</p>
+      <h1>Operation Counting, Convergence Steps &amp; 1 ms Feasibility</h1>
+      <p class="lede">Complete Parts A, B, and C inside <code>starter/w2_starter.py</code> and run checks locally with <code>python3 test_w2.py</code> (macOS/Linux) or <code>python test_w2.py</code> (Windows). Use only Week 1–2 Python (standard <code>time</code>/<code>math</code> allowed, no built-in <code>sum</code>/<code>min</code>/<code>max</code>/<code>abs</code>).</p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="index.html">← Back to Week 2</a>
+        <a class="btn" href="starter/w2_starter.py" download>Download w2_starter.py</a>
+        <a class="btn btn-secondary" href="starter/test_w2.py" download>Download test_w2.py</a>
+        <a class="btn btn-ghost" href="starter/data/sensor_batch_w2.txt" download>Download sensor_batch_w2.txt</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">Part A · Personalized Trace &amp; 1 ms Budget by Hand (25 pts)</h2>
+      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code> (for example, <code>202401583</code> gives <code>d1=1, d2=5, d3=8, d4=3</code>). Compute:</p>
+      <ul>
+        <li><code>n = 12 + d1 + d2</code></li>
+        <li><code>start_val = 40 + 8 * d3 + d4</code></li>
+      </ul>
+      <p>Trace both snippets <strong>by hand on paper</strong>:</p>
+      <pre><code># Snippet 1
+ops = 0
+for i in range(n):
+    for j in range(i + 1, n):
+        ops = ops + 1
+for k in range(3 * n):
+    ops = ops + 1
+
+# Snippet 2
+halve_steps = 0
+cur = start_val
+while cur &gt; 1:
+    cur = cur // 2
+    halve_steps = halve_steps + 1</code></pre>
+      <p>Each operation in Snippet 1 takes <code>4 µs</code> and the controller deadline is <code>1000 µs</code> (<code>1 ms</code>). Fill in the five marked variables in <code>w2_starter.py</code>:</p>
+      <ul>
+        <li><code>STUDENT_ID</code>: your ID string</li>
+        <li><code>PART_A_MIXED_OPS</code>: exact final value of <code>ops</code> from <strong>Snippet 1</strong></li>
+        <li><code>PART_A_HALVING_STEPS</code>: exact final value of <code>halve_steps</code> from <strong>Snippet 2</strong></li>
+        <li><code>PART_A_BIG_O</code>: Big-O class of <strong>Snippet 1</strong> as a Python string — choose one of <code>"O(n)"</code>, <code>"O(n**2)"</code>, or <code>"O(log n)"</code></li>
+        <li><code>PART_A_FITS_1MS</code>: <code>True</code> if <code>4 * PART_A_MIXED_OPS &lt;= 1000</code>, else <code>False</code></li>
+      </ul>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part B · Code Variations in Python (45 pts)</h2>
+      <p>Implement these three functions in <code>w2_starter.py</code> (distinct variations from class examples):</p>
+      <ol>
+        <li><code>count_close_pairs(readings, max_gap)</code> — check every distinct index pair <code>0 &lt;= i &lt; j &lt; len(readings)</code>. Count how many pairs have absolute difference <code>&lt;= max_gap</code> (compute difference manually without built-in <code>abs()</code>).</li>
+        <li><code>steps_to_threshold(start_val, divisor, stop_val)</code> — starting with <code>cur = start_val</code> and integer <code>divisor &gt;= 2</code>, count how many <code>cur = cur // divisor</code> steps run while <code>cur &gt; stop_val</code>. Return <code>0</code> if <code>start_val &lt;= stop_val</code>.</li>
+        <li><code>max_sensors_in_budget(op_budget, mode)</code> — if <code>op_budget &lt; 1</code>, return <code>0</code>. Otherwise return the largest integer <code>n &gt;= 0</code> whose operation count is <code>&lt;= op_budget</code>, where:
+          <ul>
+            <li><code>mode == "linear"</code>: cost is <code>5 * n</code></li>
+            <li><code>mode == "quadratic"</code>: cost is <code>n * n</code></li>
+            <li><code>mode == "exponential"</code>: cost is <code>2 ** n</code></li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part C · Mechatronics Application: Controller Bus Batch Sizing (30 pts)</h2>
+      <p>Your embedded motion controller runs with <code>us_per_op</code> microseconds per step and must complete within <code>deadline_us</code>. Implement <code>controller_feasibility_report(sensor_counts, us_per_op, deadline_us)</code> where candidate sensor counts in <code>sensor_counts</code> are tested against two candidate algorithms:</p>
+      <ul>
+        <li>Linear routine: <code>5 * n</code> ops (time <code>5 * n * us_per_op</code>)</li>
+        <li>Quadratic routine: <code>n * n</code> ops (time <code>n * n * us_per_op</code>)</li>
+      </ul>
+      <p>Return <code>[linear_pass_count, quad_pass_count, max_quad_n]</code>, where <code>linear_pass_count</code> counts how many sensor counts in <code>sensor_counts</code> finish within <code>deadline_us</code> under the linear routine, <code>quad_pass_count</code> counts how many pass under the quadratic routine, and <code>max_quad_n</code> is the largest integer <code>n &gt;= 0</code> fitting <code>deadline_us</code> under the quadratic routine (use <code>max_sensors_in_budget(op_budget, "quadratic")</code> with <code>op_budget = deadline_us // us_per_op</code>).</p>
+    </section>
+
+    <div class="callout" style="margin-top:1rem">
+      <span class="callout-label">How to Check &amp; Submit</span>
+      <p>Run <code>python3 test_w2.py</code> (macOS/Linux) or <code>python test_w2.py</code> (Windows) in <code>starter/</code> until every visible check reports <code>[PASS]</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
+    </div>
+  </main>
+</body>
+</html>

@@ -3,932 +3,474 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Week 09: Heap &amp; Priority Queue — DSA</title>
-  <meta name="description" content="DSA Week 09: Complete binary tree and array-index mini-primer, array-backed MinHeap (push, pop, peek, heapify_list), WeldingTaskScheduler with heapq tuple tie-breaking, and empirical scaling.">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem("spring_theme");
-        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
-    })();
-  </script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%236d28d9'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='monospace' font-weight='700' fill='%23ffffff'%3EDSA%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../../assets/spring.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
-  <script defer src="../../assets/spring-ui.js"></script>
-  <script defer src="../../assets/spring-pyodide.js"></script>
-  <script defer src="../../assets/spring-opcount.js"></script>
+  <title>Week 9 · Trees and Binary Search Trees — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+  <script defer src="../assets/dsa-python.js"></script>
+  <script defer src="../assets/dsa-viz.js"></script>
+  <script defer src="../assets/dsa-quiz.js"></script>
+  <script defer src="data/recap.js"></script>
+  <script defer src="anim-w9.js"></script>
+  <script defer src="game-w9.js"></script>
+  <script defer src="data/quiz.js"></script>
 </head>
-<body data-course="dsa">
+<body data-root="../" data-page="week" data-week="9">
   <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="../"><span class="brand-mark" aria-hidden="true">DSA</span><span>DSA <span class="brand-sub">/ Week 09</span></span></a>
-      <nav class="topbar-nav" aria-label="Week navigation">
-        <a class="nav-link" href="../">Home</a>
-        <a class="nav-link" href="../syllabus.html">Syllabus</a>
-        <a class="nav-link" href="../projects/">Projects</a>
-        <a class="nav-link" href="../exam-prep/">Exam prep</a>
-        <a class="nav-link" href="/courses/pyquest/dsa/#world-w9">PyQuest</a>
-        <a class="nav-link" href="?print=1">Print view</a>
-        <button class="nav-btn" type="button" data-print-page>Print</button>
-        <button class="nav-btn" type="button" data-theme-toggle aria-pressed="false">Dark mode</button>
-      </nav>
-    </div>
-  </header>
-
-  <main class="lesson-wrap" id="main">
-    <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Week 09 &middot; Phase 4: Heaps &amp; Trees</p>
-      <h1 id="page-title">Heap &amp; Priority Queue</h1>
-      <p class="lede">Start with a 5-minute complete binary tree primer, build an array-backed <code>MinHeap</code> with $O(\log n)$ push/pop and $O(n)$ bottom-up <code>heapify</code>, wire up a robotic <code>WeldingTaskScheduler</code> using Python's <code>heapq</code>, and verify scaling empirically against list scans.</p>
-      <div class="meta-row">
-        <span class="chip chip-accent">1h lecture &middot; 1h PyQuest (50m CORE + start 15m chk) &middot; 1h studio</span>
-        <span class="chip">Tree-in-array primer</span>
-        <span class="chip">MinHeap &amp; heapify</span>
-        <span class="chip">heapq &amp; tie-breaking</span>
-      </div>
-      <div class="btn-row">
-        <a class="btn" href="https://colab.research.google.com/github/ArifSolmaz/courses/blob/main/spring/dsa/notebooks/Week_09.ipynb" target="_blank" rel="noopener">Open Colab notebook</a>
-        <a class="btn btn-secondary" href="/courses/pyquest/dsa/#world-w9">Practice in PyQuest (Week 9)</a>
-        <a class="btn btn-ghost" href="/courses/pyquest/dsa/#trace-it">Trace MinHeap Swaps</a>
-      </div>
-    </section>
-
-    <div class="print-toolbar no-print">
-      <a class="btn btn-sm" href="?print=1">Open print view</a>
-      <button type="button" class="btn btn-secondary btn-sm" data-print-page>Print now</button>
-      <label><input type="checkbox" data-print-solutions> Include solutions when printing</label>
-    </div>
-
-    <!-- 1. ENGINEERING OPENING PROBLEM -->
-    <div class="callout callout-mech">
-      <span class="callout-label">Engineering Opening Problem</span>
-      <p>An automotive robotic welding cell receives a steady stream of seam jobs. Each job carries an urgency level (<code>1 = SAFETY_FIX</code>, <code>2 = HOT_SEAM</code>, <code>3 = STANDARD</code>). A plain FIFO queue (Week 4) would make a safety repair wait behind 200 standard panels.</p>
-      <p>If the controller keeps jobs in an unsorted Python <code>list</code> and scans for the smallest priority on each dispatch, handling $n$ jobs takes $O(n^2)$ comparisons. If it re-sorts the list on every new arrival, it pays $O(n \log n)$ per arrival. How can we always keep the most urgent job ready at index <code>0</code> ($O(1)$ peek) while keeping inserts and removals $O(\log n)$?</p>
-    </div>
-
-    <!-- 2. WHY THIS MATTERS -->
-    <div class="core-skill-box">
-      <span class="skill-label">Why this matters &mdash; Partial Order Beats Full Sorting for Dynamic Schedules</span>
-      <p>Dynamic schedulers, alarm dispatchers, and top-$k$ sensor monitors rarely need the entire queue sorted at every instant &mdash; they only need <strong>the single smallest (or largest) item right now</strong>. A binary heap maintains just enough structure to keep the minimum at index <code>0</code> inside a compact Python <code>list</code>, turning $O(n^2)$ scheduling bottlenecks into $O(n \log n)$ work.</p>
-    </div>
-
-    <!-- 3. LEARNING OUTCOMES -->
-    <div class="objectives">
-      <span class="box-label">Learning Outcomes (Week 09)</span>
-      <ul>
-        <li>Use core complete binary tree vocabulary (<code>root</code>, <code>parent</code>, <code>left</code>/<code>right</code> child, <code>leaf</code>, <code>level</code>, <code>height</code>) and map every node to a 0-indexed Python list slot.</li>
-        <li>Explain the Priority Queue ADT and compare unsorted lists, sorted lists, and binary min-heaps on <code>push</code>, <code>peek</code>, and <code>pop</code>.</li>
-        <li>Trace <code>push</code> (sift-up), <code>pop</code> (sift-down), and bottom-up <code>heapify</code> ($O(n)$) step by step on paper.</li>
-        <li>Implement an array-backed <code>MinHeap</code> class (<code>push</code>, <code>pop</code>, <code>peek</code>, <code>__len__</code>), standalone <code>heapify_list(items)</code> returning a min-heap <code>list</code>, and <code>build_min_heap(items)</code> verified with <code>assert</code> tests.</li>
-        <li>Build a <code>WeldingTaskScheduler</code> using Python's <code>heapq</code> and explain lexicographic tuple tie-breaking with <code>(priority, seq, job_id)</code>.</li>
-        <li>Compare heap operations empirically against unsorted list scans using instrumented operation counts.</li>
-      </ul>
-    </div>
-
-    <div class="min-route-box">
-      <span class="min-route-label">Minimum Route &mdash; Do This First</span>
-      <p>Start with the <strong>5-minute tree-in-array primer</strong> (Section 1.1) and core <strong><code>MinHeap</code> <code>push</code>/<code>pop</code>/<code>peek</code></strong> (Sections 1.2&ndash;1.3, Example 9.1). Finish the <strong>4 CORE PyQuest missions (~50 min)</strong> in lab, then start <code>dsa-w09-chk</code> (~15 min) in the final 10 min (or finish before next class). <code>WeldingTaskScheduler</code> (<code>heapq</code> tie-breaking) is <strong>Practice</strong>, and bottom-up $O(n)$ <code>heapify_list</code> is <strong>Challenge</strong>.</p>
-      <div class="min-route-tiers">
-        <div class="min-route-tier">
-          <span class="tier-tag tier-core">Core &middot; In-Class</span>
-          <strong>4 missions (~50 min)</strong> &mdash; array-index formulas, <code>MinHeap</code> build + trace, and list scan vs heap extraction.
-        </div>
-        <div class="min-route-tier">
-          <span class="tier-tag tier-practice">Practice &middot; Outside Class</span>
-          <strong>3 missions (~35 min)</strong> &mdash; <code>WeldingTaskScheduler</code>, broken <code>_sift_down</code> fix, and heap guarantees.
-        </div>
-        <div class="min-route-tier">
-          <span class="tier-tag tier-challenge">Challenge &middot; Optional</span>
-          <strong>2 missions (~35 min)</strong> &mdash; priority dispatch race and bottom-up $O(n)$ <code>heapify_list</code>.
-        </div>
-      </div>
-    </div>
-
-    <div class="stuck-box">
-      <span class="stuck-label">If You Are Stuck</span>
-      <ul>
-        <li><strong>Parent/child index math (<code>(i - 1) // 2</code>, <code>2*i + 1</code>) feels tricky?</strong> Draw indices <code>0..6</code> on paper, review <a href="../../../fall/cp1/web/Week_02.html">CP1 Floor Division <code>//</code></a>, and step swaps in <a href="/courses/pyquest/dsa/#trace-it">PyQuest Trace It</a>.</li>
-        <li><strong>Tuple tie-breaking <code>(priority, seq, job_id)</code> unclear?</strong> Review <a href="../../../fall/cp1/web/Week_07.html">CP1 Tuples</a> &amp; <a href="../w4/">DSA Week 04 Queues</a>.</li>
-      </ul>
-    </div>
-
-    <!-- 4. PRIOR KNOWLEDGE + COLLAPSIBLE REFRESHER -->
-    <div class="callout callout-prereq">
-      <span class="callout-label">Prior Knowledge &amp; Need a Refresher?</span>
-      <p><strong>Assumed from CP1, CP2 &amp; Weeks 1&ndash;8:</strong> Python lists and integer floor division (<code>//</code>), tuple comparison and unpacking, writing classes with <code>__len__</code> and <code>raise IndexError</code>, and FIFO queues (Week 4). You do <strong>not</strong> need formal tree pointer classes yet &mdash; the 5-minute mini-primer right below teaches all tree vocabulary needed for array-backed heaps, and Week 10 introduces linked trees.</p>
-      <details class="solution-toggle">
-        <summary>Need a refresher? Quick CP1 &amp; earlier DSA links</summary>
-        <ul>
-          <li><strong>Floor division <code>//</code> &amp; modulo:</strong> <a href="../../../fall/cp1/web/Week_02.html">CP1 Week 02 (Types &amp; Operators)</a></li>
-          <li><strong>Tuples &amp; unpacking:</strong> <a href="../../../fall/cp1/web/Week_07.html">CP1 Week 07 (Dicts &amp; Tuples)</a></li>
-          <li><strong>Dynamic arrays &amp; FIFO queues:</strong> <a href="../w2/">DSA Week 02 (Dynamic Arrays)</a> &middot; <a href="../w4/">DSA Week 04 (Queues &amp; Ring Buffers)</a></li>
-        </ul>
-      </details>
-    </div>
-
-    <nav class="toc" aria-label="Lesson contents">
-      <span class="box-label">On this page</span>
-      <ol>
-        <li><a href="#concepts">01. Tree-in-array mini-primer, MinHeap &amp; heapq</a></li>
-        <li><a href="#trace">02. Trace by hand</a></li>
-        <li><a href="#implementation">03. Implementation &amp; tests with <code>assert</code></a></li>
-        <li><a href="#cost">04. Cost, complexity &amp; empirical scaling</a></li>
-        <li><a href="#engineering">05. Mechatronics example: welding task scheduler</a></li>
-        <li><a href="#pyquest">06. PyQuest practice path &amp; exercises</a></li>
-        <li><a href="#summary">07. Week summary</a></li>
-        <li><a href="#exit-check">08. Exit question, self-check &amp; project studio</a></li>
-      </ol>
+  <main class="container" id="main">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <a href="../index.html">Course Home</a> <span>/</span> <span>Week 9</span>
     </nav>
 
-    <!-- SECTION 01: NEW CONCEPTS + MINI-PRIMER + VISUAL MENTAL MODEL + SMALL PYTHON EXAMPLE -->
-    <section id="concepts" aria-labelledby="h-concepts">
-      <h2 id="h-concepts"><span class="sec-num">01</span>Tree-in-Array Mini-Primer, Binary Min-Heap &amp; <code>heapq</code></h2>
-
-      <h3>1.1 5-Minute Mini-Primer: Complete Binary Tree &amp; Array-Index Arithmetic</h3>
-      <p>Before writing a single line of heap code, let us introduce six simple words for a branching hierarchy called a <strong>binary tree</strong> (we will explore general trees in depth next week in Week 10):</p>
-      <ul>
-        <li><strong>Root:</strong> the single top element (has no parent).</li>
-        <li><strong>Parent &amp; Children:</strong> each element can have up to two elements directly below it &mdash; a <strong>left child</strong> and a <strong>right child</strong>.</li>
-        <li><strong>Leaf:</strong> an element at the bottom with <strong>zero</strong> children. Every element with at least one child is an <strong>internal (non-leaf)</strong> node.</li>
-        <li><strong>Level:</strong> the row number counting down from the root (root is level <code>0</code>, its children are level <code>1</code>, grandchildren are level <code>2</code>).</li>
-        <li><strong>Complete binary tree:</strong> a binary tree where every level is completely full except possibly the bottom level, which fills strictly <strong>left-to-right with zero gaps</strong>.</li>
-        <li><strong>Height ($h$):</strong> the number of steps (edges) from the root down to the deepest leaf. Because each level doubles the number of slots ($1, 2, 4, 8, \dots$), a complete binary tree with $n$ items has height $h = \lfloor \log_2 n \rfloor$.</li>
-      </ul>
-
-      <p>Because a complete binary tree has <strong>zero gaps</strong>, we store all its items in one plain Python <code>list</code> by reading level by level from top to bottom, left to right:</p>
-
-      <div class="callout callout-info">
-        <span class="callout-label">Visual Mental Model &mdash; Synchronized Complete Binary Tree &amp; Flat List</span>
-        <pre><code>Tree view (node[index]):                 Flat Python list (0-indexed):
-
-  level 0:          10 [0]  &lt;-- root     idx:    0   1   2   3   4   5
-                   /      \              val:  [10, 18, 14, 30, 25, 22]
-  level 1:     18 [1]    14 [2]                 ^   ^   ^   ^   ^   ^
-               /   \      /                    root |   |  leaves (no
-  level 2: 30 [3] 25 [4] 22 [5]               internal  |   children)
-                                                 (idx 1, 2)
-
-  Index formulas for slot i:
-    parent(i) = (i - 1) // 2    left(i) = 2*i + 1    right(i) = 2*i + 2
-  Example i = 1 (val 18): parent = 0 (10), left = 3 (30), right = 4 (25)
-  Height h = floor(log2 6) = 2 edges (root -&gt; leaf)</code></pre>
-      </div>
-
-      <div class="key-eq">
-        <div class="key-eq-head">0-Based Complete-Tree Index Formulas</div>
-        <div class="key-eq-body">
-          $$\text{parent}(i) = \left\lfloor \frac{i - 1}{2} \right\rfloor, \qquad \text{left}(i) = 2i + 1, \qquad \text{right}(i) = 2i + 2$$
-          <p>For an array of length $n$, every index $i \ge n // 2$ has $\text{left}(i) \ge n$, so it is automatically a <strong>leaf</strong>. Every index from $0$ to $n // 2 - 1$ is an <strong>internal node</strong>.</p>
-        </div>
-      </div>
-
-      <p>Here is a short 11-line Python snippet connecting those index formulas directly to checking whether a list obeys the min-heap rule:</p>
-      <pre><code>def parent_idx(i): return (i - 1) // 2
-def left_idx(i):   return 2 * i + 1
-def right_idx(i):  return 2 * i + 2
-
-def is_min_heap(arr):
-    for i in range(1, len(arr)):
-        if arr[parent_idx(i)] &gt; arr[i]:
-            return False
-    return True
-
-print(is_min_heap([10, 18, 14, 30, 25, 22]))  # True
-print(is_min_heap([10, 18, 14, 12, 25, 22]))  # False (18 &gt; 12)</code></pre>
-
-      <h3>1.2 The Priority Queue ADT &amp; Binary Min-Heap Invariants</h3>
-      <p>A <strong>Priority Queue</strong> is an abstract data type that always removes the item with the <strong>smallest priority key</strong> first (highest urgency, earliest deadline, or lowest cost), regardless of arrival order. A <strong>binary min-heap</strong> implements a priority queue by maintaining just two invariants:</p>
-      <ol>
-        <li><strong>Shape invariant:</strong> the elements form a complete binary tree packed into indices <code>0 .. len(data) - 1</code> with zero gaps.</li>
-        <li><strong>Heap-order invariant:</strong> every parent is less than or equal to both of its children: <code>data[parent(i)] &lt;= data[i]</code>. Therefore, the <strong>global minimum is always at index <code>0</code></strong>!</li>
-      </ol>
-      <p>Notice what a min-heap does <em>not</em> promise: siblings (like <code>18</code> and <code>14</code> above) are not ordered relative to each other, and the array is <strong>not</strong> sorted. That relaxed rule is what makes updates fast.</p>
-
-      <h3>1.3 Sift-Up, Sift-Down &amp; $O(n)$ Bottom-Up <code>heapify</code></h3>
-      <ul>
-        <li><strong><code>peek()</code> &mdash; $O(1)$:</strong> Return <code>self._data[0]</code> without modifying the list (raises <code>IndexError</code> if empty).</li>
-        <li><strong><code>push(item)</code> &mdash; $O(\log n)$ comparisons/swaps:</strong> Append <code>item</code> at the end of the list (preserving completeness), then <strong>sift up</strong>: while <code>i &gt; 0</code> and <code>data[i] &lt; data[parent(i)]</code>, swap with the parent. Because the tree height is $\lfloor \log_2 n \rfloor$, sift-up climbs at most $\lfloor \log_2 n \rfloor$ levels.</li>
-        <li><strong><code>pop()</code> &mdash; $O(\log n)$:</strong> Save the minimum at index <code>0</code>, move the <em>last</em> element into index <code>0</code> (preserving completeness), then <strong>sift down</strong>: repeatedly swap downward with the <strong>smaller</strong> of the two children until both children are $\ge$ the element (or it becomes a leaf).</li>
-        <li><strong>Bottom-up <code>heapify</code> &mdash; $O(n)$!</strong> Pushing $n$ items one by one takes $O(n \log n)$ in the worst case. When all $n$ items are already in a list, we can start at the last internal node <code>i = n // 2 - 1</code> and call <code>_sift_down(i)</code> down to <code>0</code>. Because half the nodes are leaves (0 swaps), a quarter sit 1 step from the bottom (at most 1 swap), and only 1 root can travel the full height, total work sums to $\le 2n = O(n)$!</li>
-      </ul>
-
-      <div class="callout callout-warn">
-        <span class="callout-label">Critical Sift-Down Rule &mdash; Always Swap With the Smaller Child</span>
-        <p>If both children are smaller than the current node, swapping with the <em>larger</em> child leaves the new parent larger than the untouched smaller child, breaking the heap-order invariant! Always compare left and right children first and swap with whichever child is smaller.</p>
-      </div>
-
-      <h3>1.4 Lexicographic Tuple Tie-Breaking &amp; Python's <code>heapq</code> <span class="tier-tag tier-practice">Practice</span></h3>
-      <p>Real priority queues store records like <code>(priority, seq, job_id)</code> rather than bare numbers. Python compares tuples <strong>lexicographically</strong> (element by element from left to right):</p>
-      <ul>
-        <li>First Python compares <code>priority</code>: <code>(1, 3, "W4") &lt; (2, 0, "W1")</code> because <code>1 &lt; 2</code>.</li>
-        <li>If two jobs have the <em>same</em> priority, Python moves to the second slot, <code>seq</code> (an increasing arrival counter <code>0, 1, 2, ...</code>): <code>(2, 0, "W2") &lt; (2, 1, "W3")</code>, guaranteeing <strong>FIFO order among ties</strong>!</li>
-        <li>Because every job gets a unique <code>seq</code>, Python <strong>never</strong> has to compare the third slot (<code>job_id</code> or a payload dict that might not support <code>&lt;</code> and would raise <code>TypeError</code>).</li>
-      </ul>
-      <p>Python's built-in <code>heapq</code> module provides the exact same array-backed min-heap in C: <code>heapq.heappush(h, x)</code>, <code>heapq.heappop(h)</code>, <code>heapq.heapify(lst)</code> (in-place $O(n)$), <code>heapq.nsmallest(k, data)</code>, and <code>heapq.nlargest(k, data)</code> ($O(n \log k)$). Need a <strong>max-heap</strong>? Negate numeric priorities (push <code>-priority</code>, negate back when popping).</p>
-    </section>
-
-    <!-- SECTION 02: TRACE BY HAND -->
-    <section id="trace" aria-labelledby="h-trace">
-      <h2 id="h-trace"><span class="sec-num">02</span>Trace by Hand</h2>
-      <p>Trace array indices and swaps on paper before writing code. Watch how completeness never breaks because we always add or remove at the tail of the list.</p>
-
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 9.1 &middot; Trace by Hand</span>
-          <h3>Tracing <code>push(8)</code> and <code>pop()</code> on <code>[10, 18, 14, 30, 25, 22]</code></h3>
-        </div>
-        <div class="wex-body">
-          <p>Start with the valid min-heap <code>[10, 18, 14, 30, 25, 22]</code>. Trace (a) <code>push(8)</code>, then (b) <code>pop()</code> on the resulting 7-element heap.</p>
-          <div class="predict-first">
-            <p><strong>Predict first</strong> Write down which array indices swap during <code>push(8)</code>, and which child gets promoted during <code>pop()</code>, before opening the trace table.</p>
-          </div>
-          <details class="wex-steps">
-            <summary>Show step-by-step trace table</summary>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Operation &amp; Step</th>
-                    <th>Check / Comparison</th>
-                    <th>Array State After Step</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code>push(8)</code> &middot; append</td>
-                    <td>Insert at tail index <code>6</code></td>
-                    <td><code>[10, 18, 14, 30, 25, 22, 8]</code></td>
-                  </tr>
-                  <tr>
-                    <td><code>push(8)</code> &middot; sift up 1</td>
-                    <td><code>parent(6) = 2</code> (val <code>14</code>): $8 &lt; 14$ &rarr; swap <code>6, 2</code></td>
-                    <td><code>[10, 18, 8, 30, 25, 22, 14]</code></td>
-                  </tr>
-                  <tr>
-                    <td><code>push(8)</code> &middot; sift up 2</td>
-                    <td><code>parent(2) = 0</code> (val <code>10</code>): $8 &lt; 10$ &rarr; swap <code>2, 0</code> (at root, stop)</td>
-                    <td><code>[8, 18, 10, 30, 25, 22, 14]</code></td>
-                  </tr>
-                  <tr>
-                    <td><code>pop()</code> &middot; replace root</td>
-                    <td>Save min <code>8</code>; move last item <code>14</code> to index <code>0</code></td>
-                    <td><code>[14, 18, 10, 30, 25, 22]</code></td>
-                  </tr>
-                  <tr>
-                    <td><code>pop()</code> &middot; sift down 1</td>
-                    <td>Children of <code>0</code>: idx <code>1</code> (<code>18</code>) &amp; idx <code>2</code> (<code>10</code>); smaller is <code>10</code> &rarr; swap <code>0, 2</code></td>
-                    <td><code>[10, 18, 14, 30, 25, 22]</code></td>
-                  </tr>
-                  <tr>
-                    <td><code>pop()</code> &middot; sift down 2</td>
-                    <td>Children of <code>2</code>: only idx <code>5</code> (<code>22</code>); $14 \le 22$ &rarr; stop, return <code>8</code></td>
-                    <td><code>[10, 18, 14, 30, 25, 22]</code></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </div>
-      </section>
-
-      <section class="worked-example">
-        <div class="wex-head">
-          <span class="wex-badge">Worked Example 9.2 &middot; Trace by Hand</span>
-          <h3>Bottom-up <code>heapify_list</code> on <code>[40, 20, 35, 10, 15, 5]</code> <span class="tier-tag tier-challenge">Challenge</span></h3>
-        </div>
-        <div class="wex-body">
-          <p>Convert <code>[40, 20, 35, 10, 15, 5]</code> ($n = 6$) into a min-heap by running <code>_sift_down(i)</code> from the last internal node <code>i = n // 2 - 1 = 2</code> down to <code>0</code>.</p>
-          <div class="predict-first">
-            <p><strong>Predict first</strong> Predict the array after each of the three starting indices ($i = 2$, $i = 1$, $i = 0$) before opening the steps.</p>
-          </div>
-          <details class="wex-steps">
-            <summary>Show step-by-step trace</summary>
-            <ol>
-              <li><strong>$i = 2$ (val <code>35</code>):</strong> only left child is index <code>5</code> (val <code>5</code>). Since $5 &lt; 35$, swap <code>2</code> &amp; <code>5</code> &rarr; <code>[40, 20, 5, 10, 15, 35]</code>.</li>
-              <li><strong>$i = 1$ (val <code>20</code>):</strong> children are index <code>3</code> (<code>10</code>) and index <code>4</code> (<code>15</code>). Smaller child is <code>10</code> &rarr; swap <code>1</code> &amp; <code>3</code> &rarr; <code>[40, 10, 5, 20, 15, 35]</code>.</li>
-              <li><strong>$i = 0$ (val <code>40</code>):</strong> children are <code>10</code> (idx 1) and <code>5</code> (idx 2). Swap with smaller child <code>5</code> &rarr; <code>[5, 10, 40, 20, 15, 35]</code>. Continue sifting <code>40</code> at index <code>2</code>: left child index <code>5</code> is <code>35 &lt; 40</code> &rarr; swap <code>2</code> &amp; <code>5</code> &rarr; <code>[5, 10, 35, 20, 15, 40]</code>.</li>
-              <li><strong>Verify invariant:</strong> $5 \le 10, 35$; $10 \le 20, 15$; $35 \le 40$. Valid min-heap in just 4 swaps!</li>
-            </ol>
-          </details>
-        </div>
-      </section>
-    </section>
-
-    <!-- SECTION 03: IMPLEMENTATION + TESTS WITH ASSERT -->
-    <section id="implementation" aria-labelledby="h-implementation">
-      <h2 id="h-implementation"><span class="sec-num">03</span>Implementation &amp; Tests with <code>assert</code></h2>
-      <p>Below is our canonical <code>MinHeap</code> class supporting <code>push</code>, <code>pop</code>, <code>peek</code>, and <code>__len__</code>, alongside standalone bottom-up <code>heapify_list(items)</code> (returning a valid min-heap plain <code>list</code>) and helper <code>build_min_heap(items)</code>. Run the lab and inspect every <code>assert</code> check, including empty-heap <code>IndexError</code> guards and duplicates.</p>
-
-      <div class="py-cell" data-py-cell data-title="Lab 9.1: Canonical MinHeap class + heapify_list &amp; build_min_heap + Tests">
-        <pre><code>class MinHeap:
-    """Array-backed binary min-heap using 0-based index arithmetic."""
-
-    def __init__(self):
-        self._data = []
-        self.ops = 0
-
-    def __len__(self):
-        return len(self._data)
-
-    def peek(self):
-        if not self._data:
-            raise IndexError("peek from empty MinHeap")
-        return self._data[0]
-
-    def push(self, item):
-        self._data.append(item)
-        self._sift_up(len(self._data) - 1)
-
-    def pop(self):
-        if not self._data:
-            raise IndexError("pop from empty MinHeap")
-        if len(self._data) == 1:
-            return self._data.pop()
-        root = self._data[0]
-        self._data[0] = self._data.pop()
-        self._sift_down(0)
-        return root
-
-    def _sift_up(self, i):
-        while i &gt; 0:
-            p = (i - 1) // 2
-            self.ops += 1
-            if self._data[i] &lt; self._data[p]:
-                self._data[i], self._data[p] = self._data[p], self._data[i]
-                i = p
-            else:
-                break
-
-    def _sift_down(self, i):
-        n = len(self._data)
-        while True:
-            left = 2 * i + 1
-            right = 2 * i + 2
-            smallest = i
-            if left &lt; n:
-                self.ops += 1
-                if self._data[left] &lt; self._data[smallest]:
-                    smallest = left
-            if right &lt; n:
-                self.ops += 1
-                if self._data[right] &lt; self._data[smallest]:
-                    smallest = right
-            if smallest == i:
-                break
-            self._data[i], self._data[smallest] = self._data[smallest], self._data[i]
-            i = smallest
-
-    def __repr__(self):
-        return f"MinHeap({self._data})"
-
-
-def heapify_list(items):
-    """Build and return a valid min-heap plain list bottom-up in O(n) time."""
-    arr = items[:]
-    n = len(arr)
-
-    def _sift_down(i):
-        while True:
-            left = 2 * i + 1
-            right = 2 * i + 2
-            smallest = i
-            if left &lt; n and arr[left] &lt; arr[smallest]:
-                smallest = left
-            if right &lt; n and arr[right] &lt; arr[smallest]:
-                smallest = right
-            if smallest == i:
-                break
-            arr[i], arr[smallest] = arr[smallest], arr[i]
-            i = smallest
-
-    for i in range(n // 2 - 1, -1, -1):
-        _sift_down(i)
-    return arr
-
-
-def build_min_heap(items):
-    """Build a MinHeap instance from an existing list in O(n) time."""
-    heap = MinHeap()
-    heap._data = heapify_list(items)
-    return heap
-
-
-# --- Tests with assert ---
-empty_h = MinHeap()
-assert len(empty_h) == 0
-try:
-    empty_h.pop()
-    assert False, "expected IndexError on empty pop"
-except IndexError:
-    pass
-
-raw = [40, 20, 35, 10, 15, 5]
-heap_arr = heapify_list(raw)
-assert isinstance(heap_arr, list)
-assert raw == [40, 20, 35, 10, 15, 5]  # caller input not mutated
-assert heap_arr == [5, 10, 35, 20, 15, 40]
-for idx in range(1, len(heap_arr)):
-    assert heap_arr[(idx - 1) // 2] &lt;= heap_arr[idx]
-
-h = build_min_heap(raw)
-assert len(h) == 6 and h.peek() == 5
-h.push(8)
-h.push(10)  # duplicate value
-popped = [h.pop() for _ in range(len(h))]
-assert popped == [5, 8, 10, 10, 15, 20, 35, 40]
-assert len(h) == 0
-print("Lab 9.1 passed! heapify_list:", heap_arr, "| Popped order:", popped)
-</code></pre>
+    <section class="hero">
+      <p class="eyebrow">Week 9 · CLO1, CLO2, CLO5 · 3-Hour Session</p>
+      <h1>Trees and Binary Search Trees</h1>
+      <p class="lede">
+        <strong>Scenario:</strong> A multi-joint robot arm is naturally a branching hierarchy: moving <code>base</code> rotates <code>arm</code>, which moves <code>wrist</code>, which carries both <code>left_finger</code> and <code>right_finger</code>. Meanwhile, our controller also needs fast sorted calibration lookup across threshold values (such as range queries <code>100 &lt;= mV &lt;= 200</code>) where Week 8's unordered hash tables fail. Today we learn <strong>binary trees</strong>, their four classic traversals, and the <strong>Binary Search Tree (BST)</strong>.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="worksheet.html">Hand-Trace Worksheet</a>
+        <a class="btn btn-secondary" href="cheatsheet.html">Visual Cheat Sheet</a>
+        <a class="btn btn-secondary" href="assignment.html">Week 9 Assignment</a>
       </div>
     </section>
 
-    <!-- SECTION 04: COST / COMPLEXITY + OP-COUNT WIDGET -->
-    <section id="cost" aria-labelledby="h-cost">
-      <h2 id="h-cost"><span class="sec-num">04</span>Cost, Complexity &amp; Empirical Scaling</h2>
+    <!-- RECAP -->
+    <section class="card" aria-labelledby="recap-h">
+      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 8 Recap — One Screen &amp; Five Recall Checks</h2>
+      <p>Last week we built O(1) average lookup tables using hashes, chaining, linear probing, and Python <code>dict</code>/<code>set</code>, and noted why unordered hashing struggles on sorted ranges.</p>
+      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen visual summary of Week 8 hash tables" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
+        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
+        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Chaining vs. Probing</text>
+        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Bucket lists vs. flat slots</text>
+        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">No tombstones: stop on None</text>
 
-      <h3>4.1 Priority Queue Trade-Offs (Honest Bounds)</h3>
-      <p>Notice why a binary min-heap dominates dynamic scheduling workloads where pushes and pops interleave. Note that in Python, <code>push</code> performs at most $\lfloor \log_2 n \rfloor$ comparisons/swaps ($O(\log n)$) and appends to a backing <code>list</code> (amortized $O(1)$ growth, rare $O(n)$ resize).</p>
+        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-swap)"/>
+        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">Load Factor α = n / m</text>
+        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Rehash keys on resize</text>
+        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Keeps O(1) avg (O(n) worst)</text>
 
-      <div class="table-wrap">
+        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
+        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Python dict &amp; set</text>
+        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Fast exact key lookup</text>
+        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Unordered: BST brings order!</text>
+      </svg>
+      <div id="w9-recap-host"></div>
+    </section>
+
+    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
+      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
+      <ul style="margin-top:0.6rem">
+        <li>Identify binary-tree parts (root, parent, child, leaf, edge, depth, height, subtree) using a physical robot-link tree.</li>
+        <li>Implement and trace <strong>Pre-Order</strong>, <strong>In-Order</strong>, <strong>Post-Order</strong> (recursive DFS) and <strong>Level-Order</strong> (FIFO <code>deque</code> BFS) traversals.</li>
+        <li>Implement BST <strong>search</strong> and <strong>insert</strong> cleanly, and trace all three cases of <strong>BST deletion</strong> (leaf, 1 child, 2 children via in-order successor) by hand.</li>
+        <li>Contrast a <strong>balanced BST</strong> (O(log n) search) against a <strong>degenerate stick</strong> built from sorted input (O(n) search) and understand why production libraries use self-balancing trees.</li>
+      </ul>
+    </section>
+
+    <div class="callout python-box">
+      <span class="callout-label">Python You Need This Week (Combining Classes, Recursion &amp; deque)</span>
+      <ul>
+        <li><strong>Binary tree node class:</strong> A <code>TreeNode</code> holds a payload <code>self.val</code> plus two object references: <code>self.left</code> and <code>self.right</code> (each defaulting to <code>None</code>), building directly on Week 5 classes and Week 6 references!</li>
+        <li><strong>Recursive tree helpers:</strong> Every recursive tree function checks <code>if node is None:</code> as its base case, then recurses onto <code>node.left</code> and/or <code>node.right</code>.</li>
+        <li><strong>FIFO queue for level-order:</strong> Reuse <code>from collections import deque</code> (Week 5) with <code>q.append(...)</code> and <code>q.popleft()</code> to visit nodes layer by layer.</li>
+      </ul>
+      <pre data-py-example data-title="Try It · Building Our Articulated Robot Link Hierarchy" data-expected-output="Root link: base | wrist children: left_finger right_finger">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+wrist = TreeNode("wrist", TreeNode("left_finger"), TreeNode("right_finger"))
+arm = TreeNode("arm", wrist, None)
+base = TreeNode("base", arm, None)
+print("Root link:", base.val, "| wrist children:", base.left.left.left.val, base.left.left.right.val)</pre>
+      <p style="margin-bottom:0"><strong>Need a refresher on recursive functions?</strong>
+        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions</a>
+      </p>
+    </div>
+
+    <!-- UNIT 1 -->
+    <section id="sec-u1">
+      <h2>1. Tree Vocabulary &amp; Binary Trees (Robot Link Hierarchy)</h2>
+      <p>
+        <strong>Mechatronics situation:</strong> Every physical frame on our robot arm depends on the joint directly supporting it. A straight list loses which finger forks off the wrist; we need each node to branch downward into child links without cycles.
+      </p>
+      <p>
+        <strong>Plain definitions:</strong> A <strong>tree</strong> is a connected acyclic hierarchy starting from one top node called the <strong>root</strong> (with no parent). When node <code>A</code> links directly down via an <strong>edge</strong> to node <code>B</code>, <code>A</code> is the <strong>parent</strong> and <code>B</code> is its <strong>child</strong>; any node together with all of its descendants forms a <strong>subtree</strong>. A node with zero children (<code>left is None and right is None</code>) is a <strong>leaf</strong>. Every node's <strong>depth</strong> counts the number of edges from the root down to it (root depth = 0), while a tree's <strong>height</strong> is the maximum edge count downward from root to its deepest leaf (0 for a 1-node tree, -1 for an empty <code>None</code> tree). In a <strong>binary tree</strong>, each node has at most two children: <code>left</code> and <code>right</code>.
+      </p>
+
+      <div class="card" style="margin:0.85rem 0">
+        <svg viewBox="0 0 640 165" role="img" aria-label="Articulated robot tree showing root, parent, edge, subtree, and leaves" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
+          <rect x="255" y="14" width="130" height="26" rx="6" fill="var(--sem-active-bg)" stroke="var(--sem-active)" stroke-width="1.8"/>
+          <text x="320" y="31" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">base (root, depth 0)</text>
+
+          <line x1="320" y1="40" x2="320" y2="58" stroke="var(--border-strong)" stroke-width="1.8"/>
+          <rect x="255" y="58" width="130" height="24" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6"/>
+          <text x="320" y="74" text-anchor="middle" font-size="11" font-family="var(--font-mono)">arm (depth 1)</text>
+
+          <line x1="320" y1="82" x2="320" y2="98" stroke="var(--border-strong)" stroke-width="1.8"/>
+          <rect x="255" y="98" width="130" height="24" rx="6" fill="var(--sem-swap-bg)" stroke="var(--sem-swap)" stroke-width="1.8"/>
+          <text x="320" y="114" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">wrist (parent, d=2)</text>
+
+          <line x1="290" y1="122" x2="190" y2="136" stroke="var(--sem-done)" stroke-width="1.8"/>
+          <line x1="350" y1="122" x2="450" y2="136" stroke="var(--sem-done)" stroke-width="1.8"/>
+          <rect x="115" y="136" width="150" height="24" rx="6" fill="var(--sem-done-bg)" stroke="var(--sem-done)" stroke-width="1.8"/>
+          <text x="190" y="152" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">left_finger (leaf, d=3)</text>
+          <rect x="375" y="136" width="150" height="24" rx="6" fill="var(--sem-done-bg)" stroke="var(--sem-done)" stroke-width="1.8"/>
+          <text x="450" y="152" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">right_finger (leaf, d=3)</text>
+        </svg>
+        <p class="muted" style="margin:0.45rem 0 0;font-size:0.9rem">Height of this 5-link hierarchy = 3 edges (<code>base</code> &rarr; <code>arm</code> &rarr; <code>wrist</code> &rarr; <code>left_finger</code>).</p>
+      </div>
+    </section>
+
+    <!-- UNIT 2 -->
+    <section id="sec-u2">
+      <h2>2. Four Classic Tree Traversals (DFS &amp; BFS)</h2>
+      <p>
+        Before reading or updating every joint or sensor node, we must choose a systematic order to visit them. Three recursive <strong>depth-first</strong> traversals vary only WHERE <code>order.append(node.val)</code> sits relative to the left and right recursive calls:
+      </p>
+      <ul>
+        <li><strong>Pre-Order (Node &rarr; Left &rarr; Right):</strong> process node first, before diving into children (used to serialize or clone a hierarchy).</li>
+        <li><strong>In-Order (Left &rarr; Node &rarr; Right):</strong> finish left subtree, record node, then right subtree (yields keys in sorted ascending order on any BST!).</li>
+        <li><strong>Post-Order (Left &rarr; Right &rarr; Node):</strong> wait for BOTH subtrees to finish first (ideal for height calculations and freeing child parts bottom-up).</li>
+        <li><strong>Level-Order (Breadth-First):</strong> use a FIFO <code>collections.deque</code> queue so every node at depth <code>d</code> visits before any node at depth <code>d + 1</code>.</li>
+      </ul>
+      <p>Switch between all four traversal modes below (every step matches Python's call stack and object links 1:1):</p>
+      <div data-anim="w9-traversals"></div>
+
+      <pre data-py-example data-title="Run It · All Four Traversals on One 5-Node Binary Tree" data-expected-output="Pre-order:   [40, 20, 10, 30, 60]
+In-order:    [10, 20, 30, 40, 60]
+Post-order:  [10, 30, 20, 60, 40]
+Level-order: [40, 20, 60, 10, 30]">from collections import deque
+
+class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+def preorder(node, out):
+    if node is None:
+        return
+    out.append(node.val)
+    preorder(node.left, out)
+    preorder(node.right, out)
+
+def inorder(node, out):
+    if node is None:
+        return
+    inorder(node.left, out)
+    out.append(node.val)
+    inorder(node.right, out)
+
+def postorder(node, out):
+    if node is None:
+        return
+    postorder(node.left, out)
+    postorder(node.right, out)
+    out.append(node.val)
+
+def levelorder(root):
+    out = []
+    if root is None:
+        return out
+    q = deque()
+    q.append(root)
+    while len(q) > 0:
+        cur = q.popleft()
+        out.append(cur.val)
+        if cur.left is not None:
+            q.append(cur.left)
+        if cur.right is not None:
+            q.append(cur.right)
+    return out
+
+r = TreeNode(40, TreeNode(20, TreeNode(10), TreeNode(30)), TreeNode(60))
+p1 = []
+preorder(r, p1)
+p2 = []
+inorder(r, p2)
+p3 = []
+postorder(r, p3)
+print("Pre-order:  ", p1)
+print("In-order:   ", p2)
+print("Post-order: ", p3)
+print("Level-order:", levelorder(r))</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 1</span>
+        <p style="margin:0">In <code>r</code> above, why does <code>20</code> appear BEFORE <code>30</code> in <code>In-order</code> (`[10, 20, 30, ...]`), yet AFTER <code>30</code> in <code>Post-order</code> (`[10, 30, 20, ...]`)? Because In-order appends <code>node.val</code> right between <code>node.left</code> and <code>node.right</code>, whereas Post-order waits until <code>node.right</code> returns.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Can you trace Pre-order, In-order, Post-order, and Level-order?</span>
+        <button class="done-toggle" type="button" data-section-done="w9:u2">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 3 -->
+    <section id="sec-u3">
+      <h2>3. Binary Search Trees (BST): Search, Insert &amp; Three-Case Delete</h2>
+      <p>
+        <strong>The BST property:</strong> A binary tree becomes a <strong>Binary Search Tree (BST)</strong> when at EVERY node <code>x</code>, <strong>all keys in <code>x</code>'s entire left subtree are strictly less than <code>x.val</code></strong>, and <strong>all keys in <code>x</code>'s entire right subtree are strictly greater than <code>x.val</code></strong>. (Checking only immediate children is a classic trap — ancestor bounds apply all the way down!)
+      </p>
+      <ul>
+        <li><strong>Search &amp; Insert:</strong> Start at <code>root</code>. Compare target against <code>cur.val</code>: go <code>left</code> if smaller, <code>right</code> if larger. Insert creates a new leaf where search hits <code>None</code>.</li>
+        <li><strong>Delete (three cases):</strong>
+          (1) <strong>Leaf (0 children):</strong> return <code>None</code> to parent;
+          (2) <strong>One child:</strong> bypass the node by returning its single non-<code>None</code> child;
+          (3) <strong>Two children:</strong> locate the node's <strong>in-order successor</strong> — the leftmost (smallest) node inside <code>node.right</code> — copy its value into <code>node.val</code>, and recursively delete that duplicate from <code>node.right</code> (which has zero left children, reducing cleanly to Case 1 or 2!).</li>
+      </ul>
+      <div data-anim="w9-bst-ops"></div>
+
+      <pre data-py-example data-title="Run It · Implementing BST Search &amp; Insert (Recursive Return)" data-expected-output="In-order after inserts: [10, 20, 25, 30, 40, 60]
+Search 25: True | Search 99: False">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+def bst_search(node, target):
+    cur = node
+    while cur is not None:
+        if target == cur.val:
+            return True
+        if target < cur.val:
+            cur = cur.left
+        else:
+            cur = cur.right
+    return False
+
+def bst_insert(node, key):
+    if node is None:
+        return TreeNode(key)
+    if key < node.val:
+        node.left = bst_insert(node.left, key)
+    elif key > node.val:
+        node.right = bst_insert(node.right, key)
+    return node
+
+def collect_inorder(node, out):
+    if node is None:
+        return
+    collect_inorder(node.left, out)
+    out.append(node.val)
+    collect_inorder(node.right, out)
+
+root = None
+for k in [40, 20, 60, 10, 30, 25]:
+    root = bst_insert(root, k)
+res = []
+collect_inorder(root, res)
+print("In-order after inserts:", res)
+print("Search 25:", bst_search(root, 25), "| Search 99:", bst_search(root, 99))</pre>
+
+      <div class="callout try-box">
+        <span class="callout-label">Hand Trace Check 2</span>
+        <p style="margin:0">In the BST built above (<code>root = 40</code>), if you delete <code>20</code> (which has left child <code>10</code> and right child <code>30</code> with left child <code>25</code>), which key becomes <code>20</code>'s in-order successor? Walking to the leftmost node of <code>20.right (30)</code> stops at <strong><code>25</code></strong>!</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Comfortable with BST search, insert, and all 3 deletion cases?</span>
+        <button class="done-toggle" type="button" data-section-done="w9:u3">Mark unit done</button>
+      </div>
+    </section>
+
+    <!-- UNIT 4 -->
+    <section id="sec-u4">
+      <h2>4. Tree Shape &amp; Complexity — Balanced vs. Degenerate Stick</h2>
+      <p>
+        Every root-to-leaf BST search, insert, or delete takes <strong>O(h)</strong> time where <code>h</code> is tree height. When keys arrive in balanced order, both sides hold roughly half the remaining nodes so <code>h</code> stays about <strong>log₂ n</strong>, giving <strong>O(log n)</strong> operations!
+      </p>
+      <p>
+        However, if already-sorted calibration readings (such as `[10, 20, 30, 40, 50]`) are inserted into a plain BST, every key attaches to the far right, collapsing the tree into a single linked-list-like <strong>degenerate stick</strong> of height <code>n - 1</code> — degrading search back to <strong>O(n)</strong>! Compare both shapes below:
+      </p>
+      <div data-anim="w9-bst-shape"></div>
+
+      <div class="table-wrap" style="margin-top:0.9rem">
         <table>
-          <thead>
-            <tr>
-              <th>Priority Queue Backing</th>
-              <th><code>push</code></th>
-              <th><code>peek</code> (min)</th>
-              <th><code>pop</code> (remove min)</th>
-              <th>$n$ pushes + $n$ pops</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Case / Structure</th><th>Search</th><th>Insert</th><th>Delete</th><th>Extra Benefit</th></tr></thead>
           <tbody>
-            <tr>
-              <td>Unsorted Python <code>list</code></td>
-              <td>$O(1)$ amortized</td>
-              <td>$O(n)$</td>
-              <td>$O(n)$</td>
-              <td>$O(n^2)$</td>
-            </tr>
-            <tr>
-              <td>Sorted <code>list</code> (min kept at tail)</td>
-              <td>$O(n)$ shifts</td>
-              <td>$O(1)$</td>
-              <td>$O(1)$</td>
-              <td>$O(n^2)$</td>
-            </tr>
-            <tr>
-              <td><strong>Binary <code>MinHeap</code></strong></td>
-              <td><strong>$O(\log n)$</strong> (amort. backing resize)</td>
-              <td><strong>$O(1)$</strong></td>
-              <td><strong>$O(\log n)$</strong></td>
-              <td><strong>$O(n \log n)$</strong></td>
-            </tr>
-            <tr>
-              <td>Bottom-up <code>heapify_list</code></td>
-              <td colspan="3">Builds a valid heap from $n$ items in place</td>
-              <td><strong>$O(n)$</strong></td>
-            </tr>
-            <tr>
-              <td>Arbitrary search (<code>x in heap</code>)</td>
-              <td colspan="3">No left-vs-right ordering &rarr; must scan all slots</td>
-              <td>$O(n)$</td>
-            </tr>
+            <tr><td><strong>Balanced BST</strong> (average / height O(log n))</td><td><strong>O(log n)</strong></td><td><strong>O(log n)</strong></td><td><strong>O(log n)</strong></td><td>Sorted in-order + range scans</td></tr>
+            <tr><td><strong>Degenerate Stick BST</strong> (sorted input)</td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td>Same shape as singly linked list!</td></tr>
+            <tr><td>Hash Table (Week 8)</td><td>O(1) avg</td><td>O(1) avg</td><td>O(1) avg</td><td>No sorted order or range queries</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="muted" style="font-size:0.9rem">
+        <strong>Note on production systems:</strong> Because plain BSTs suffer O(n) worst-case sticks on sorted logs, real-world databases and standard libraries use <em>self-balancing trees</em> (such as AVL trees or Red-Black trees) that rotate subtrees after inserts/deletes to guarantee O(log n) height. We recognize that role without implementing rotations in this course.
+      </p>
 
-      <h3>4.2 Instrumented Operation-Counting Experiment</h3>
-      <p>Run the experiment below and switch to <strong>Log-Log</strong> scale. Compare all three real counted loops: <code>heapify_build</code> scales linearly with $n$, <code>heap_push_pop</code> tracks $n \log n$, and <code>list_min_scan</code> climbs up $n^2$. Remember from Week 1: these counts provide clean <em>empirical evidence</em> across tested sizes supporting our analytical Big-O derivations.</p>
-
-      <div class="opcount-widget" data-opcount
-           data-title="Week 09 Op-Count: MinHeap push+pop O(n log n) vs list scan O(n²) vs heapify O(n)"
-           data-fn="count_ops"
-           data-sizes="16, 32, 64, 128, 256, 512"
-           data-default-refs="1,logn,n,nlogn,n2"
-           data-preview='{"sizes":[16,32,64,128,256,512],"series":{"heap_push_pop":[85,227,566,1437,3389,7847],"list_min_scan":[136,528,2080,8256,32896,131328],"heapify_build":[24,54,105,221,464,949]}}'>
-        <pre><code>import random
-
-
-def count_ops(n):
-    rng = random.Random(7)
-    priorities = list(range(n))
-    rng.shuffle(priorities)
-
-    # 1. Binary MinHeap: n pushes + n pops -&gt; O(n log n)
-    heap = []
-    heap_ops = 0
-    for val in priorities:
-        heap.append(val)
-        i = len(heap) - 1
-        while i &gt; 0:
-            p = (i - 1) // 2
-            heap_ops += 1
-            if heap[i] &lt; heap[p]:
-                heap[i], heap[p] = heap[p], heap[i]
-                i = p
-            else:
-                break
-    while heap:
-        if len(heap) == 1:
-            heap.pop()
-            heap_ops += 1
-            break
-        heap[0] = heap.pop()
-        i = 0
-        m = len(heap)
-        while True:
-            l, r, sm = 2 * i + 1, 2 * i + 2, i
-            if l &lt; m:
-                heap_ops += 1
-                if heap[l] &lt; heap[sm]:
-                    sm = l
-            if r &lt; m:
-                heap_ops += 1
-                if heap[r] &lt; heap[sm]:
-                    sm = r
-            if sm == i:
-                break
-            heap[i], heap[sm] = heap[sm], heap[i]
-            i = sm
-
-    # 2. Unsorted list priority queue: real linear scan for min on each pop -&gt; O(n^2)
-    unsorted = list(priorities)
-    scan_ops = 0
-    while unsorted:
-        best_idx = 0
-        for idx in range(len(unsorted)):
-            scan_ops += 1
-            if unsorted[idx] &lt; unsorted[best_idx]:
-                best_idx = idx
-        unsorted.pop(best_idx)
-
-    # 3. Bottom-up heapify on n items -&gt; O(n)
-    arr = list(priorities)
-    heapify_ops = 0
-    for start in range(n // 2 - 1, -1, -1):
-        i = start
-        while True:
-            l, r, sm = 2 * i + 1, 2 * i + 2, i
-            if l &lt; n:
-                heapify_ops += 1
-                if arr[l] &lt; arr[sm]:
-                    sm = l
-            if r &lt; n:
-                heapify_ops += 1
-                if arr[r] &lt; arr[sm]:
-                    sm = r
-            if sm == i:
-                break
-            arr[i], arr[sm] = arr[sm], arr[i]
-            i = sm
-
-    return {
-        "heap_push_pop": heap_ops,
-        "list_min_scan": scan_ops,
-        "heapify_build": heapify_ops,
-    }
-</code></pre>
+      <div class="section-done-bar">
+        <span>Clear on balanced O(log n) vs. degenerate O(n) sticks?</span>
+        <button class="done-toggle" type="button" data-section-done="w9:u4">Mark unit done</button>
       </div>
     </section>
 
-    <!-- SECTION 05: MECHATRONICS ENGINEERING EXAMPLE -->
-    <section id="engineering" aria-labelledby="h-engineering">
-      <h2 id="h-engineering"><span class="sec-num">05</span>Mechatronics Engineering Example: Robotic Welding Scheduler <span class="tier-tag tier-practice">Practice</span></h2>
+    <!-- SECTION 5: TWO GAMES -->
+    <section id="sec-game">
+      <h2>5. Interactive Games · "Plant the Tree" &amp; "Traversal Runner"</h2>
+      <p>Master both core skills interactively: first build valid BSTs by clicking the exact left/right child slots, then click nodes in exact In-Order, Pre-Order, and Post-Order sequences.</p>
+      <div data-game="w9-plant-tree"></div>
+      <div style="height:1rem"></div>
+      <div data-game="w9-traversal-runner"></div>
+    </section>
 
-      <div class="callout callout-mech">
-        <span class="callout-label">Applied Scenario &mdash; Robotic Welding Cell Priority Dispatch</span>
-        <p>In a multi-station welding cell, safety fixes (<code>priority = 1</code>) must preempt hot seams (<code>2</code>) and standard panels (<code>3</code>). When two jobs share the same priority, the older job must run first (FIFO fairness) so no seam starves. Storing <code>(priority, seq, job_id)</code> inside Python's <code>heapq</code> gives $O(\log n)$ dispatch with deterministic tie-breaking. (See also the active <a href="../projects/robot-scheduler.html">Robot Task Scheduler</a> and <a href="../projects/welding-queue.html">Welding Queue</a> project specifications.)</p>
+    <!-- SECTION 6: CODING PRACTICE -->
+    <section id="sec-practice">
+      <h2>6. In-Page Coding Practice (Core · Stretch · Challenge)</h2>
+
+      <div data-py-exercise data-ex-id="ex1" data-title="Core · Recursive Tree Height (tree_height)">
+        <p>Write <code>tree_height(root)</code> returning the height (edge count from root to deepest leaf) of a binary tree using <code>node.left</code> and <code>node.right</code>: return <code>-1</code> when <code>root is None</code>, so a 1-node tree returns <code>0</code>.</p>
+        <script type="text/plain" class="ex-starter">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+def tree_height(root):
+    return -999</script>
+        <script type="text/plain" class="ex-tests">if tree_height(None) == -1 and tree_height(TreeNode(10)) == 0:
+    print("PASS: empty (-1) and single node (0)")
+else:
+    print("FAIL: expected -1 for None and 0 for leaf")
+
+t1 = TreeNode(40, TreeNode(20, TreeNode(10), None), TreeNode(60))
+if tree_height(t1) == 2:
+    print("PASS: height 2 tree")
+else:
+    print("FAIL: expected height 2, got", tree_height(t1))
+
+stick = TreeNode(1, None, TreeNode(2, None, TreeNode(3, None, TreeNode(4))))
+if tree_height(stick) == 3:
+    print("PASS: degenerate right stick height 3")
+else:
+    print("FAIL: expected stick height 3, got", tree_height(stick))</script>
+        <div class="ex-hint"><p>If <code>root is None: return -1</code>. Otherwise compute <code>lh = tree_height(root.left)</code> and <code>rh = tree_height(root.right)</code> and return <code>1 + lh</code> if <code>lh >= rh</code> else <code>1 + rh</code>.</p></div>
       </div>
 
-      <div class="py-cell" data-py-cell data-title="Lab 9.2: Canonical WeldingTaskScheduler using heapq + Tests with assert">
-        <pre><code>import heapq
+      <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Minimum &amp; Maximum in a Non-Empty BST (bst_min_max)">
+        <p>Write <code>bst_min_max(root)</code> returning a 2-element list <code>[min_val, max_val]</code> (NO tuples!) from a non-empty valid BST by walking leftmost and rightmost links.</p>
+        <script type="text/plain" class="ex-starter">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
 
+def bst_min_max(root):
+    return []</script>
+        <script type="text/plain" class="ex-tests">b1 = TreeNode(40, TreeNode(20, TreeNode(5), TreeNode(30)), TreeNode(60, None, TreeNode(95)))
+if bst_min_max(b1) == [5, 95]:
+    print("PASS: balanced BST [5, 95]")
+else:
+    print("FAIL: expected [5, 95], got", bst_min_max(b1))
 
-class WeldingTaskScheduler:
-    """Priority queue dispatching weld jobs by (priority, arrival_seq, job_id)."""
+b2 = TreeNode(50)
+if bst_min_max(b2) == [50, 50]:
+    print("PASS: single-node BST [50, 50]")
+else:
+    print("FAIL: expected [50, 50], got", bst_min_max(b2))
 
-    def __init__(self):
-        self._heap = []
-        self._seq = 0
+b3 = TreeNode(30, TreeNode(18, TreeNode(7), None), None)
+if bst_min_max(b3) == [7, 30]:
+    print("PASS: left-skewed BST [7, 30]")
+else:
+    print("FAIL: expected [7, 30], got", bst_min_max(b3))</script>
+        <div class="ex-hint"><p>Start <code>lo = root</code> and step <code>while lo.left is not None: lo = lo.left</code>; start <code>hi = root</code> and step <code>while hi.right is not None: hi = hi.right</code>; return <code>[lo.val, hi.val]</code>.</p></div>
+      </div>
 
-    def add_job(self, priority, job_id):
-        # seq guarantees FIFO ordering when two jobs share the same priority
-        heapq.heappush(self._heap, (priority, self._seq, job_id))
-        self._seq += 1
+      <div data-py-exercise data-ex-id="ex3" data-title="Challenge · Pruned BST Range Collector (bst_range_collect)">
+        <p>Write <code>bst_range_collect(node, lo, hi, out)</code> that appends all BST keys satisfying <code>lo &lt;= val &lt;= hi</code> into <code>out</code> in <strong>ascending order</strong>, pruning branches that cannot contain keys in range.</p>
+        <script type="text/plain" class="ex-starter">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
 
-    def peek_job(self):
-        if not self._heap:
-            return None
-        return self._heap[0][2]
+def bst_range_collect(node, lo, hi, out):
+    out.append(-999)
+    return None</script>
+        <script type="text/plain" class="ex-tests">root = TreeNode(40, TreeNode(20, TreeNode(10), TreeNode(30)), TreeNode(60, TreeNode(50), TreeNode(70)))
+o1 = []
+bst_range_collect(root, 20, 55, o1)
+if o1 == [20, 30, 40, 50]:
+    print("PASS: range [20..55] -> [20, 30, 40, 50]")
+else:
+    print("FAIL: expected [20, 30, 40, 50], got", o1)
 
-    def next_job(self):
-        if not self._heap:
-            return None
-        _, _, job_id = heapq.heappop(self._heap)
-        return job_id
+o2 = []
+bst_range_collect(root, 75, 90, o2)
+if o2 == []:
+    print("PASS: empty range returns []")
+else:
+    print("FAIL: expected [], got", o2)
 
-    def __len__(self):
-        return len(self._heap)
+o3 = []
+bst_range_collect(None, 0, 100, o3)
+if o3 == []:
+    print("PASS: None root safe")
+else:
+    print("FAIL: expected [], got", o3)</script>
+        <div class="ex-hint"><p>Use pruned In-Order recursion: if <code>node.val > lo</code>, recurse left; if <code>lo <= node.val and node.val <= hi</code>, append <code>node.val</code>; if <code>node.val < hi</code>, recurse right.</p></div>
+      </div>
 
-
-# --- Tests with assert ---
-sched = WeldingTaskScheduler()
-assert len(sched) == 0
-assert sched.peek_job() is None
-assert sched.next_job() is None
-
-sched.add_job(3, "W-101_PANEL")
-sched.add_job(2, "W-102_FRAME")
-sched.add_job(2, "W-103_MOUNT")   # tie with W-102 -&gt; must dispatch AFTER W-102
-sched.add_job(1, "W-104_SAFETY")
-
-assert len(sched) == 4
-assert sched.peek_job() == "W-104_SAFETY"
-
-order = []
-while len(sched) &gt; 0:
-    order.append(sched.next_job())
-
-assert order == ["W-104_SAFETY", "W-102_FRAME", "W-103_MOUNT", "W-101_PANEL"]
-assert sched.next_job() is None
-print("Lab 9.2 passed! Dispatch order:", order)
-</code></pre>
+      <div class="section-done-bar">
+        <span>Completed all three coding exercises?</span>
+        <button class="done-toggle" type="button" data-section-done="w9:exercises">Mark section done</button>
       </div>
     </section>
 
-    <!-- SECTION 06: PYQUEST PRACTICE PATH + EXERCISES + COMMON MISTAKES -->
-    <section id="pyquest" aria-labelledby="h-pyquest">
-      <h2 id="h-pyquest"><span class="sec-num">06</span>PyQuest Practice Path &amp; Exercises</h2>
-      <p>Complete <strong>CORE</strong> during the 1-hour in-class lab (50 minutes total) and start the ~15-minute Weekly Checkpoint in the final 10 minutes (finish before next class if needed), then reinforce edge cases and stretch benchmarks outside class with <strong>PRACTICE</strong> and <strong>CHALLENGE</strong>.</p>
-
-      <div class="info-grid">
-        <div class="info-card">
-          <span class="label">CORE &middot; In-Class (4 items &middot; 50 min)</span>
-          <div class="value">Finish in lab</div>
-          <ul>
-            <li><code>dsa-w09-predict-heap-indices</code>: Warm-Up: Binary Heap Array-Index Formulas (10 min)</li>
-            <li><code>dsa-w09-build-minheap</code>: Build It: Array-Backed <code>MinHeap</code> (<code>push</code>, <code>pop</code>, <code>peek</code>) (15 min)</li>
-            <li><code>dsa-w09-trace-heap</code>: Watch It: Tracing Sift-Up &amp; Sift-Down in <code>MinHeap</code> (10 min)</li>
-            <li><code>dsa-w09-measure-list-vs-heap</code>: Measure It: Unsorted List Scan vs Min-Heap Priority Extraction (15 min)</li>
-          </ul>
-          <a class="link-pill" href="/courses/pyquest/dsa/#world-w9">Open Week 9 CORE &rarr;</a>
-        </div>
-
-        <div class="info-card">
-          <span class="label">PRACTICE &middot; Outside Class (3 items &middot; 35 min)</span>
-          <div class="value">Edge cases &amp; scheduler</div>
-          <ul>
-            <li><code>dsa-w09-prac-welding-scheduler</code>: Build It: <code>WeldingTaskScheduler</code> with FIFO Tie-Breaking (15 min)</li>
-            <li><code>dsa-w09-prac-trace-siftdown</code>: Watch &amp; Fix: Broken <code>MinHeap._sift_down()</code> (10 min)</li>
-            <li><code>dsa-w09-prac-concept-heap-ops</code>: What a Binary Heap Guarantees (and Does Not Guarantee) (10 min)</li>
-          </ul>
-          <a class="link-pill" href="/courses/pyquest/dsa/#trace-it">Open Trace It &rarr;</a>
-        </div>
-
-        <div class="info-card">
-          <span class="label">CHALLENGE &middot; Optional Stretch (2 items &middot; 35 min)</span>
-          <div class="value">Beat the baseline</div>
-          <ul>
-            <li><code>dsa-w09-chal-beat-topk</code>: Beat the Reference: Priority Dispatch Stream vs Repeated Sort (15 min)</li>
-            <li><code>dsa-w09-chal-build-heap</code>: Bottom-Up $O(n)$ <code>heapify_list(items)</code> (20 min)</li>
-          </ul>
-          <a class="link-pill" href="/courses/pyquest/dsa/#complexity-lab">Open Complexity Lab &rarr;</a>
-        </div>
-      </div>
-
-      <p><strong>Weekly Checkpoint:</strong> <code>dsa-w09-chk</code> &mdash; Week 9 Checkpoint &middot; Binary Heaps &amp; Priority Queues (~15 min; start in the final 10 min of lab or finish before next class).</p>
-
-      <h3>Written &amp; Coding Exercises</h3>
-      <p>Filter by difficulty while studying. All exercises appear automatically in print view.</p>
-
-      <section class="exercise-bank" aria-label="Week 09 exercises">
-        <div class="level-filter" role="group" aria-label="Filter exercises by difficulty">
-          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" class="filter-btn" data-filter="basic" aria-pressed="false">Basic</button>
-          <button type="button" class="filter-btn" data-filter="standard" aria-pressed="false">Standard</button>
-          <button type="button" class="filter-btn" data-filter="challenge" aria-pressed="false">Challenge</button>
-          <span class="exercise-count"></span>
-        </div>
-
-        <article class="exercise" data-level="basic">
-          <div class="exercise-head">
-            <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 1: Verify the min-heap invariant on an array</h3>
-          </div>
-          <p>Write a function <code>is_min_heap(arr)</code> that checks in $O(n)$ time whether every parent satisfies <code>arr[(i - 1) // 2] &lt;= arr[i]</code> for all $i = 1 \dots n - 1$. Test on <code>[3, 8, 5, 12, 9]</code> (<code>True</code>) and <code>[3, 8, 5, 6, 9]</code> (<code>False</code>).</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <pre><code>def is_min_heap(arr):
-    for i in range(1, len(arr)):
-        if arr[(i - 1) // 2] &gt; arr[i]:
-            return False
-    return True</code></pre>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="basic">
-          <div class="exercise-head">
-            <span class="level-badge level-basic">Basic</span>
-            <h3 class="exercise-title">Exercise 2: Parent, child &amp; leaf indices</h3>
-          </div>
-          <p>In a 0-indexed binary heap of $20$ items, what are the parent, left-child, and right-child indices of slot $i = 6$? Is index $i = 10$ a leaf or an internal node?</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <p>For $i = 6$: <code>parent = (6 - 1) // 2 = 2</code>, <code>left = 13</code>, <code>right = 14</code>. For $i = 10$: <code>left = 21 &gt;= 20</code>, so index $10$ (and every index $\ge n // 2 = 10$) is a leaf.</p>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="standard">
-          <div class="exercise-head">
-            <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 3: Top-$k$ hottest motor bearings in $O(n \log k)$</h3>
-          </div>
-          <p>Given $n = 100{,}000$ bearing temperature readings, explain how a <strong>min-heap of size at most $k = 5$</strong> finds the $5$ highest temperatures in one $O(n \log k)$ pass without sorting all $100{,}000$ readings.</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <p>Keep a min-heap holding the $k = 5$ largest readings seen so far. For each new reading <code>t</code>: if <code>len(heap) &lt; k</code>, push <code>t</code>; else if <code>t &gt; heap[0]</code> (beats the smallest of the current top 5), replace the root with <code>heapq.heapreplace(heap, t)</code>. Each item takes at most $O(\log k)$ work &rarr; $O(n \log k)$ time and $O(k)$ RAM.</p>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="standard">
-          <div class="exercise-head">
-            <span class="level-badge level-standard">Standard</span>
-            <h3 class="exercise-title">Exercise 4: Implement <code>heapsort(items)</code> using <code>MinHeap</code></h3>
-          </div>
-          <p>Using <code>build_min_heap(items)</code>, build a <code>MinHeap</code> and pop all $n$ items into a sorted list. State the time complexity of the build phase and the pop phase.</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <p><code>h = build_min_heap(items); return [h.pop() for _ in range(len(h))]</code>. Building takes $O(n)$ via bottom-up <code>heapify_list</code>; popping $n$ items takes $O(n \log n)$; total time is $O(n \log n)$.</p>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="challenge">
-          <div class="exercise-head">
-            <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 5: Streaming median rangefinder filter with two heaps</h3>
-          </div>
-          <p>To reject impulse spikes from an ultrasonic sensor, maintain the running median in $O(\log n)$ per sample using a max-heap for the smaller half and a min-heap for the larger half. State the balancing invariant between the two heaps.</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <p>Keep <code>len(lower_max) == len(upper_min)</code> or <code>len(lower_max) == len(upper_min) + 1</code>, with every value in <code>lower_max</code> $\le$ every value in <code>upper_min</code>. After each push, move one root across if sizes differ by $2$. The median is then read in $O(1)$ from the roots.</p>
-          </details>
-        </article>
-
-        <article class="exercise" data-level="challenge">
-          <div class="exercise-head">
-            <span class="level-badge level-challenge">Challenge</span>
-            <h3 class="exercise-title">Exercise 6: Why can't a min-heap search for an arbitrary key in $O(\log n)$?</h3>
-          </div>
-          <p>Unlike binary search on a sorted array (Week 6), checking whether an arbitrary value <code>x</code> exists in a min-heap takes $O(n)$ in the worst case. Explain why.</p>
-          <details class="solution-toggle">
-            <summary>Show solution</summary>
-            <p>A min-heap only guarantees <code>parent &lt;= child</code>, with <strong>no ordering between the left and right branches</strong>. When <code>x &gt; root</code>, <code>x</code> could live down either branch, so you cannot discard half the array and may inspect all $n$ elements ($O(n)$).</p>
-          </details>
-        </article>
-      </section>
-
-      <!-- 16. COMMON MISTAKES -->
-      <div class="callout callout-warn">
-        <span class="callout-label">Common Mistakes to Avoid</span>
-        <ul>
-          <li><strong>Swapping with the larger child in <code>_sift_down</code>:</strong> Always find the <em>smaller</em> of <code>left</code> and <code>right</code> before swapping; otherwise the promoted parent violates the heap invariant against its sibling.</li>
-          <li><strong>Forgetting the arrival sequence counter <code>seq</code> in tuples:</strong> Pushing <code>(priority, payload)</code> causes unstable tie order or crashes with <code>TypeError</code> when two payloads with equal priority are compared.</li>
-          <li><strong>Assuming a min-heap is fully sorted:</strong> Only index <code>0</code> is guaranteed to be the global minimum; searching for an arbitrary key still takes $O(n)$.</li>
-          <li><strong>Confusing bottom-up <code>heapify</code> ($O(n)$) with $n$ calls to <code>push</code> ($O(n \log n)$):</strong> Sifting down from <code>n // 2 - 1</code> to <code>0</code> skips all leaves and saves work near the bottom of the tree.</li>
-        </ul>
-      </div>
+    <!-- SECTION 7: PRACTICE QUIZ -->
+    <section id="sec-quiz">
+      <h2>7. Practice Quiz (10 Drawn From a 24-Question Bank)</h2>
+      <div id="w9-quiz-host"></div>
     </section>
 
-    <!-- SECTION 07: WEEK SUMMARY -->
-    <section id="summary" aria-labelledby="h-summary">
-      <h2 id="h-summary"><span class="sec-num">07</span>Week Summary</h2>
-      <div class="objectives">
-        <span class="box-label">5 Key Takeaways</span>
-        <ul>
-          <li>A complete binary tree packs cleanly into a 0-indexed Python list using <code>parent = (i - 1) // 2</code>, <code>left = 2*i + 1</code>, and <code>right = 2*i + 2</code>, with height $h = \lfloor \log_2 n \rfloor$.</li>
-          <li>A binary <code>MinHeap</code> keeps the global minimum at index <code>0</code> ($O(1)$ peek) while <code>push</code> (sift-up) and <code>pop</code> (sift-down) run in $O(\log n)$.</li>
-          <li>Bottom-up <code>heapify_list</code> converts an existing list of $n$ items into a valid min-heap in $O(n)$ time because most nodes sit near the leaves.</li>
-          <li>Python's <code>heapq</code> implements the exact same min-heap; store <code>(priority, seq, job_id)</code> tuples for deterministic FIFO tie-breaking and negate numbers for a max-heap.</li>
-          <li>Next week in Week 10, we generalize beyond complete array-packed trees to linked binary tree hierarchies and all four tree traversals.</li>
-        </ul>
+    <section aria-labelledby="h-next">
+      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Hand-Trace Worksheet</h3>
+          <p>Printable A4 tracing of all 4 traversals, 3 BST delete cases, tree shape height, and level-order deque.</p>
+          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+        </article>
+        <article class="card">
+          <h3>Visual Cheat Sheet</h3>
+          <p>One-page printable summary of BST invariants, 3 deletion cases, O(log n) vs. O(n) sticks, and common bugs.</p>
+          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+        </article>
+        <article class="card">
+          <h3>Weekly Assignment</h3>
+          <p>Personalized Part A traversals &amp; root deletion + Part B tree validators/kth + Part C robot link tree BFS.</p>
+          <a class="btn" href="assignment.html">Open Assignment</a>
+        </article>
       </div>
-    </section>
-
-    <!-- SECTION 08: EXIT QUESTION + SELF-CHECK + HONEST PROJECT BOX -->
-    <section id="exit-check" aria-labelledby="h-exit-check">
-      <h2 id="h-exit-check"><span class="sec-num">08</span>Exit Question &amp; Self-Check</h2>
-
-      <div class="callout callout-tip">
-        <span class="callout-label">Exit Question (No Python Syntax Required)</span>
-        <p>A teammate building a welding job scheduler says: <em>&ldquo;Why bother with a binary heap? I can just keep all incoming jobs in a Python list and call <code>sorted()</code> every time a new urgent job arrives.&rdquo;</em></p>
-        <p>In 2&ndash;3 plain sentences, explain why a binary min-heap scales far better when new jobs arrive and dispatch continuously &mdash; and name one query where a heap is <em>not</em> the right structure.</p>
-        <details class="solution-toggle">
-          <summary>Show rubric &amp; sample answer</summary>
-          <p><strong>Sample answer:</strong> Re-sorting a list of $n$ jobs on every arrival does $O(n \log n)$ work per arrival (or $O(n)$ shifts if inserting into a sorted list), leading to $O(n^2)$ or $O(n^2 \log n)$ total work across $n$ jobs. A binary min-heap only restores the single root-to-leaf path on each push or pop, costing $O(\log n)$ per update ($O(n \log n)$ total) while still peeking at the most urgent job in $O(1)$. However, a heap is a poor fit if you frequently need to search for an arbitrary job ID or list all jobs inside a priority range, because a heap is not fully sorted ($O(n)$ arbitrary search).</p>
-        </details>
-      </div>
-
-      <section class="self-check" data-self-check aria-labelledby="sc-w9-heading">
-        <div class="sc-head">
-          <h3 id="sc-w9-heading">Week 09 Self-Check</h3>
-          <p>Answer each question and click Check (or Check all) to reveal the worked explanation.</p>
-        </div>
-
-        <div class="sc-item" data-type="numeric" data-answer="11" data-tol="0">
-          <p class="sc-prompt"><span class="sc-num">Q1.</span> In a 0-indexed binary heap stored in a Python list, what is the index of the <strong>left child</strong> of node at index $i = 5$?</p>
-          <div class="sc-solution">
-            <p><code>left(i) = 2 * i + 1 = 2 * 5 + 1 = 11</code>.</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="numeric" data-answer="4" data-tol="0">
-          <p class="sc-prompt"><span class="sc-num">Q2.</span> In a 0-indexed binary heap, what is the <strong>parent index</strong> of the node at index $i = 10$?</p>
-          <div class="sc-solution">
-            <p><code>parent(i) = (i - 1) // 2 = (10 - 1) // 2 = 9 // 2 = 4</code>.</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="mcq" data-answer="b">
-          <p class="sc-prompt"><span class="sc-num">Q3.</span> What are the time complexities of <code>peek()</code>, <code>push()</code>, and <code>pop()</code> on a binary min-heap of $n$ elements?</p>
-          <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w9_q3" value="a"> $O(\log n)$, $O(1)$, $O(\log n)$</label>
-            <label class="sc-choice"><input type="radio" name="w9_q3" value="b"> $O(1)$, $O(\log n)$, $O(\log n)$</label>
-            <label class="sc-choice"><input type="radio" name="w9_q3" value="c"> $O(1)$, $O(n)$, $O(1)$</label>
-          </div>
-          <div class="sc-solution">
-            <p>The minimum sits at index <code>0</code> ($O(1)$ peek), while <code>push</code> sifts up and <code>pop</code> sifts down along height $\lfloor \log_2 n \rfloor$ ($O(\log n)$ comparisons/swaps).</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="text" data-answer="O(n)|n">
-          <p class="sc-prompt"><span class="sc-num">Q4.</span> What is the time complexity of converting an arbitrary list of $n$ numbers into a valid min-heap using bottom-up <code>heapify_list</code>?</p>
-          <div class="sc-solution">
-            <p>Bottom-up heapify sifts down from index <code>n // 2 - 1</code> to <code>0</code>; because most nodes sit near the leaves, total work is $O(n)$.</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="mcq" data-answer="a">
-          <p class="sc-prompt"><span class="sc-num">Q5.</span> In <code>WeldingTaskScheduler</code>, why do we push <code>(priority, seq, job_id)</code> instead of <code>(priority, job_id)</code>?</p>
-          <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w9_q5" value="a"> To preserve FIFO arrival order among equal-priority jobs and avoid comparing arbitrary job payloads.</label>
-            <label class="sc-choice"><input type="radio" name="w9_q5" value="b"> Because Python's <code>heapq</code> only accepts 3-element tuples.</label>
-            <label class="sc-choice"><input type="radio" name="w9_q5" value="c"> To make <code>heappop</code> run in $O(1)$ instead of $O(\log n)$.</label>
-          </div>
-          <div class="sc-solution">
-            <p>Lexicographic tuple comparison checks <code>priority</code> first and <code>seq</code> second, breaking equal-priority ties in arrival order and preventing <code>TypeError</code> on non-comparable payloads.</p>
-          </div>
-        </div>
-
-        <div class="sc-item" data-type="mcq" data-answer="c">
-          <p class="sc-prompt"><span class="sc-num">Q6.</span> Which list satisfies the binary min-heap property?</p>
-          <div class="sc-choices">
-            <label class="sc-choice"><input type="radio" name="w9_q6" value="a"> <code>[5, 12, 8, 10, 15]</code></label>
-            <label class="sc-choice"><input type="radio" name="w9_q6" value="b"> <code>[9, 4, 12, 15, 20]</code></label>
-            <label class="sc-choice"><input type="radio" name="w9_q6" value="c"> <code>[5, 10, 8, 12, 15]</code></label>
-          </div>
-          <div class="sc-solution">
-            <p>In <code>[5, 10, 8, 12, 15]</code>: $5 \le 10, 8$ and $10 \le 12, 15$. In (a), parent index 1 (<code>12</code>) exceeds its left child index 3 (<code>10</code>).</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="project-step-box" aria-labelledby="project-step-heading">
-        <div class="project-step-head">
-          <span class="project-step-tag">Project Milestone 3 &middot; Week 09</span>
-          <span class="project-step-due">Milestone 3 Starts (w09_improve2 &mdash; Due Week 11)</span>
-        </div>
-        <h3 id="project-step-heading">Start Improvement 2: Priority Queue / Heap Design</h3>
-        <p>Milestone 3 (<code>w09_improve2</code>) spans Weeks 9&ndash;11 and is submitted in PyQuest in <strong>Week 11</strong>. Use this week's studio to start your heap upgrade:</p>
-        <ul>
-          <li>If your project dispatches urgent tasks or tracks top-$k$ spikes, replace $O(n)$ linear scans with your <code>MinHeap</code> class or <code>heapq</code>.</li>
-          <li>Add deterministic FIFO tie-breaking with an arrival counter and write <code>assert</code> tests comparing your heap output against your Week 4 naive list baseline.</li>
-        </ul>
-        <div class="project-step-actions">
-          <a class="btn btn-sm" href="../projects/">Open project specifications</a>
-          <a class="btn btn-secondary btn-sm" href="/courses/pyquest/dsa/#projects">Open Project Lab in PyQuest</a>
-        </div>
-        <p class="project-step-note">Milestone 3 is due in Week 11 on your private dataset in PyQuest; expect random 3&ndash;4 minute studio progress checks along the way.</p>
-      </section>
-
-      <nav class="week-nav" aria-label="Lesson navigation">
-        <a href="../w8/">&larr; Week 08: Hash Tables</a>
-        <a href="../">Course home</a>
-        <a href="../w10/">Week 10: Trees &amp; Traversals &rarr;</a>
-      </nav>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <span>DSA &middot; Week 09 &middot; Dr. Arif Solmaz &middot; Istanbul Health and Technology University (ISTUN)</span>
-    <span><a href="../">DSA home</a> &middot; <a href="../../">Spring courses</a> &middot; <a href="../../../">All courses</a></span>
-  </footer>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.DSAQuiz && window.DSA_RECAP_W9) {
+        window.DSAQuiz.mount(document.getElementById("w9-recap-host"), {
+          week: 9,
+          bank: window.DSA_RECAP_W9,
+          count: 5,
+          title: "Week 8 Quick Recall (5 Questions)",
+          hideRedraw: true,
+          saveScore: false
+        });
+      }
+      if (window.DSAQuiz && window.DSA_QUIZ_W9) {
+        window.DSAQuiz.mount(document.getElementById("w9-quiz-host"), {
+          week: 9,
+          bank: window.DSA_QUIZ_W9,
+          count: 10
+        });
+      }
+    });
+  </script>
 </body>
 </html>

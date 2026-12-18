@@ -258,7 +258,7 @@ def capstone_page(body):
 <nav class="week-nav">
   <a href="../w14/">&larr; Week 14</a>
   <a href="../index.html">Course home</a>
-  <a href="https://arifsolmaz.github.io/courses/spring/dsa/web/DSA_Course_Dashboard.html">Next course: DSA &rarr;</a>
+  <a href="https://arifsolmaz.github.io/courses/spring/dsa-14w/web/DSA_Course_Dashboard.html">Next course: DSA &rarr;</a>
 </nav>
 """,
         FOOT.format(site=SITE, base=base),

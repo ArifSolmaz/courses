@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 5 Assignment — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+</head>
+<body data-root="../" data-page="w5">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Week 5 Assignment · ~2–3 Hours · Due Before Week 6</p>
+      <h1>Stack RPN, CNC Command Ring &amp; Moving-Average Telemetry</h1>
+      <p class="lede">Complete Parts A, B, and C inside <code>starter/w5_starter.py</code> and test locally with <code>python3 test_w5.py</code> (macOS/Linux) or <code>python test_w5.py</code> (Windows). Use Week 1–5 Python only (<code>class</code>, <code>[0] * cap</code>, <code>%</code>, <code>collections.deque</code>; no <code>in</code> operator, string loops, slicing, or <code>break</code>).</p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="index.html">← Back to Week 5</a>
+        <a class="btn" href="starter/w5_starter.py" download>Download w5_starter.py</a>
+        <a class="btn btn-secondary" href="starter/test_w5.py" download>Download test_w5.py</a>
+        <a class="btn btn-ghost" href="starter/data/cnc_commands_w5.txt" download>Download cnc_commands_w5.txt</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">Part A · Personalized Stack &amp; Ring Buffer Trace (25 pts)</h2>
+      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code>:</p>
+      <ol>
+        <li><strong>Stack trace:</strong> Start with an empty stack <code>s</code> and run: <code>s.push(10 + d1)</code>, <code>s.push(20 + d2)</code>, <code>s.push(30 + d3)</code>, <code>p1 = s.pop()</code>, <code>s.push(40 + d4)</code>, <code>p2 = s.pop()</code>, <code>p3 = s.pop()</code>. Record <code>PART_A_POP_SEQUENCE = [p1, p2, p3]</code> and <code>PART_A_STACK_LEFT</code> (list remaining in <code>s</code>).</li>
+        <li><strong>Overwrite Ring Buffer (<code>cap = 5</code>):</strong> Start with <code>buf = [0, 0, 0, 0, 0], head = 0, tail = 0, count = 0</code>. Build stream <code>stream = [d1 + 1, d2 + 2, d3 + 3, d4 + 4, d1 + 10, d2 + 20]</code>, and if <code>d4 &gt;= 5</code>, append one extra item <code>d3 + 30</code> (so <code>6</code> pushes if <code>d4 &lt; 5</code>, <code>7</code> pushes if <code>d4 &gt;= 5</code>). Record <code>PART_A_RING_BUF</code> (final 5-slot backing list) and <code>PART_A_RING_HEAD</code>.</li>
+      </ol>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part B · Code Variations in Python (45 pts)</h2>
+      <ol>
+        <li><code>evaluate_rpn(tokens)</code> — given a list of postfix strings (integers plus operators <code>"+"</code>, <code>"-"</code>, <code>"*"</code>), evaluate using a stack and return the integer result (return <code>None</code> if <code>tokens</code> is empty). Remember operand order for subtraction: if stack has <code>a</code> below <code>b</code>, <code>"-"</code> computes <code>a - b</code>!</li>
+        <li><code>class CommandRingQueue</code> — fixed-capacity FIFO ring buffer using <strong>refuse-when-full</strong> policy:
+          <ul>
+            <li><code>__init__(self, cap)</code>: initializes <code>self.buf = [0] * cap</code>, <code>self.cap</code>, <code>self.head = 0</code>, <code>self.tail = 0</code>, <code>self.count = 0</code>.</li>
+            <li><code>enqueue(self, cmd)</code>: if full, return <code>False</code> without overwriting; otherwise store, wrap <code>tail</code>, increment <code>count</code>, return <code>True</code>.</li>
+            <li><code>dequeue(self)</code>: if <code>count == 0</code>, <code>raise IndexError("empty command queue")</code>; otherwise save <code>buf[head]</code>, wrap <code>head</code>, decrement <code>count</code>, return command.</li>
+            <li><code>size(self)</code>: return <code>self.count</code>.</li>
+          </ul>
+        </li>
+        <li><code>drain_until_stop(cmd_deque)</code> — given a <code>collections.deque</code>, repeatedly <code>popleft()</code> items into an executed list until <code>cmd_deque</code> becomes empty OR <code>"STOP"</code> is popped. Discard <code>"STOP"</code> (do not add it to the returned list) and leave any commands after <code>"STOP"</code> untouched inside <code>cmd_deque</code>.</li>
+      </ol>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part C · Mechatronics Application: Telemetry Ring Filter (30 pts)</h2>
+      <p>Implement <code>smooth_distance_stream(samples, cap)</code> using an <strong>overwrite</strong> ring buffer of capacity <code>cap</code>:</p>
+      <ul>
+        <li>If <code>cap &lt; 1</code>, return <code>[]</code>.</li>
+        <li>Feed each reading in <code>samples</code> into your overwrite ring buffer, overwriting the oldest reading once full.</li>
+        <li>After EACH push, append the active moving average <code>sum_active / active_count</code> (as a float) to the returned output list, making sure initial startup steps average only the samples pushed so far (not unused zeros).</li>
+      </ul>
+    </section>
+
+    <div class="callout" style="margin-top:1rem">
+      <span class="callout-label">How to Check &amp; Submit</span>
+      <p>Run <code>python3 test_w5.py</code> (macOS/Linux) or <code>python test_w5.py</code> (Windows) until every check prints <code>[PASS]</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
+    </div>
+  </main>
+</body>
+</html>

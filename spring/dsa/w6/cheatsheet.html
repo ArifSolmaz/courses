@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 6 Visual Cheat Sheet — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+</head>
+<body data-root="../" data-page="w6">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero" style="padding:1rem 1.25rem">
+      <div class="viz-head">
+        <div>
+          <p class="eyebrow" style="margin:0">Week 6 · One-Page Visual Cheat Sheet</p>
+          <h1 style="margin:0.2rem 0 0">Singly &amp; Doubly Linked Lists</h1>
+        </div>
+        <div class="btn-row no-print" style="margin:0">
+          <a class="btn btn-secondary" href="index.html">← Back to Week 6</a>
+          <button class="btn" type="button" data-print-page>Print 1-Page Sheet</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <article class="card">
+        <h3 style="margin-top:0">1. Python <code>list</code> vs. Linked List Big-O</h3>
+        <div class="table-wrap" style="margin:0">
+          <table>
+            <thead><tr><th>Operation</th><th>Python <code>list</code></th><th>Singly (<code>head</code>)</th><th>Doubly (<code>head+tail</code>)</th></tr></thead>
+            <tbody>
+              <tr><td>Index read <code>[i]</code></td><td><strong>O(1)</strong></td><td>O(n)</td><td>O(n)</td></tr>
+              <tr><td>Insert / pop head</td><td>O(n) shifts</td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td></tr>
+              <tr><td>Append tail</td><td>O(1) amort.</td><td>O(n) (O(1) w/ tail)</td><td><strong>O(1)</strong></td></tr>
+              <tr><td>Delete tail</td><td><strong>O(1)</strong></td><td>O(n) even w/ tail</td><td><strong>O(1)</strong> (<code>tail.prev</code>)</td></tr>
+              <tr><td>Splice after known node</td><td>O(n) shifts</td><td><strong>O(1)</strong></td><td><strong>O(1)</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card">
+        <h3 style="margin-top:0">2. Golden Rewiring Rule: Connect New Node FIRST!</h3>
+        <svg viewBox="0 0 360 130" role="img" aria-label="Connect new_node.next before overwriting cur.next" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
+          <rect x="14" y="64" width="66" height="32" rx="4" fill="var(--sem-compare-bg)" stroke="var(--sem-compare)"/><text x="47" y="84" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">cur</text>
+          <rect x="200" y="64" width="66" height="32" rx="4" fill="var(--surface)" stroke="var(--border-strong)"/><text x="233" y="84" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">rest...</text>
+          <rect x="106" y="14" width="76" height="30" rx="4" fill="var(--sem-swap-bg)" stroke="var(--sem-swap)"/><text x="144" y="33" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">new_node</text>
+          <line x1="182" y1="36" x2="215" y2="62" stroke="var(--sem-done)" stroke-width="2"/><text x="228" y="45" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">1. new.next = cur.next</text>
+          <line x1="80" y1="74" x2="112" y2="44" stroke="var(--sem-active)" stroke-width="2" stroke-dasharray="4 2"/><text x="14" y="114" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">2. THEN cur.next = new_node (Zero lost nodes!)</text>
+        </svg>
+      </article>
+    </div>
+
+    <div class="grid-2" style="margin-top:1rem">
+      <article class="card">
+        <h3 style="margin-top:0">3. Safe Traversal &amp; Splice Patterns</h3>
+        <pre style="margin-bottom:0"><code># Visit every node:
+cur = head
+while cur is not None:
+    cur = cur.next
+
+# Stop ON last node (head must not be None):
+while cur.next is not None:
+    cur = cur.next
+
+# Bypass next node:
+prev.next = prev.next.next</code></pre>
+      </article>
+
+      <article class="card">
+        <h3 style="margin-top:0">4. Common Mistakes to Avoid</h3>
+        <ul style="margin-bottom:0">
+          <li><span class="sem-pill sem-error">✕ Overwriting cur.next first</span> Drops the rest of the list into unreachable memory (<code>✕ Lost</code>).</li>
+          <li><span class="sem-pill sem-error">✕ Dereferencing None</span> Reading <code>cur.val</code> or <code>cur.next</code> when <code>cur is None</code> raises <code>AttributeError</code>.</li>
+          <li><span class="sem-pill sem-error">✕ while cur.next is not None</span> Skips processing the last node in sums/searches AND crashes when <code>head is None</code>!</li>
+          <li><span class="sem-pill sem-error">✕ Forgetting return head</span> Changing parameter <code>head = head.next</code> without returning leaves caller's <code>head</code> unchanged.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

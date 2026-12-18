@@ -14,7 +14,7 @@
  *      - `.gitignore` ignores `.private/` and `pyquest/.private/`
  *      - `node --check` passes on every `.js` file (and inline HTML scripts) under `pyquest/`
  *      - `spring/cp2/web/{CP2_Course_Dashboard.html,CP2_Syllabus.html}` link to `../../../pyquest/cp2/`
- *      - `spring/dsa/web/{DSA_Course_Dashboard.html,DSA_Syllabus.html}` link to `../../../pyquest/dsa/`
+ *      - `spring/dsa-14w/web/{DSA_Course_Dashboard.html,DSA_Syllabus.html}` link to `../../../pyquest/dsa/`
  *   2. Original CP1 Security Scan (`node tools/pyquest-tests/security-scan.mjs`) passes 100% unchanged
  *   3. Real Local HTTP + Playwright Browser E2E Verification under `/courses/pyquest/`:
  *      - Minimal Entrance Gate across ALL 4 URLs (`/courses/pyquest/`, `/cp1/`, `/cp2/`, `/dsa/`):
@@ -781,8 +781,8 @@ function runHardRuleSafetyChecks() {
   const springLinks = [
     ["spring/cp2/web/CP2_Course_Dashboard.html", "../../../pyquest/cp2/"],
     ["spring/cp2/web/CP2_Syllabus.html", "../../../pyquest/cp2/"],
-    ["spring/dsa/web/DSA_Course_Dashboard.html", "../../../pyquest/dsa/"],
-    ["spring/dsa/web/DSA_Syllabus.html", "../../../pyquest/dsa/"],
+    ["spring/dsa-14w/web/DSA_Course_Dashboard.html", "../../../pyquest/dsa/"],
+    ["spring/dsa-14w/web/DSA_Syllabus.html", "../../../pyquest/dsa/"],
   ];
   for (const [relFile, expectedHref] of springLinks) {
     const full = path.join(REPO_ROOT, relFile);

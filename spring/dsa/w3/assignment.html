@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Week 3 Assignment — DSA</title>
+  <link rel="stylesheet" href="../assets/dsa-theme.css">
+  <script defer src="../assets/course-config.js"></script>
+  <script defer src="../assets/dsa-core.js"></script>
+</head>
+<body data-root="../" data-page="w3">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"></header>
+
+  <main class="container" id="main">
+    <section class="hero">
+      <p class="eyebrow">Week 3 Assignment · ~2–3 Hours · Due Before Week 4</p>
+      <h1>Array Edits, Descending Binary Search &amp; Thermistor Table</h1>
+      <p class="lede">Complete Parts A, B, and C inside <code>starter/w3_starter.py</code> and test locally with <code>python3 test_w3.py</code> (macOS/Linux) or <code>python test_w3.py</code> (Windows). Use only Week 1–3 Python (no sorting built-ins, slicing, or <code>abs()</code>).</p>
+      <div class="btn-row">
+        <a class="btn btn-secondary" href="index.html">← Back to Week 3</a>
+        <a class="btn" href="starter/w3_starter.py" download>Download w3_starter.py</a>
+        <a class="btn btn-secondary" href="starter/test_w3.py" download>Download test_w3.py</a>
+        <a class="btn btn-ghost" href="starter/data/thermistor_table_w3.txt" download>Download thermistor_table_w3.txt</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0">Part A · Personalized Binary Search Trace (25 pts)</h2>
+      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code>. Build your sorted 7-element array and target:</p>
+      <pre><code>arr = [10 + d1, 22 + d2, 35 + d1, 48 + d3, 60 + d4, 75 + d2, 90 + d3]
+target = 48 + d3 + 1</code></pre>
+      <p>(Notice <code>target</code> sits strictly between <code>arr[3] = 48 + d3</code> and <code>arr[4] = 60 + d4</code> because <code>d3 &lt;= 9</code> and <code>d4 &gt;= 0</code>, so <code>48 + d3 + 1 &lt;= 58 &lt; 60</code>!)</p>
+      <p>Trace standard binary search (<code>low = 0, high = 6</code>, <code>mid = (low + high) // 2</code>) by hand until <code>low &gt; high</code>. Record in <code>w3_starter.py</code>:</p>
+      <ul>
+        <li><code>STUDENT_ID</code>: your ID string</li>
+        <li><code>PART_A_MID_SEQUENCE</code>: list of <code>mid</code> indices inspected in order (e.g. <code>[3, 5, 4]</code>)</li>
+        <li><code>PART_A_FINAL_LOW</code>: final value of <code>low</code> when loop ends</li>
+        <li><code>PART_A_FINAL_HIGH</code>: final value of <code>high</code> when loop ends</li>
+        <li><code>PART_A_RETURN_INDEX</code>: value returned by binary search (or <code>-1</code>)</li>
+      </ul>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part B · Code Variations in Python (45 pts)</h2>
+      <ol>
+        <li><code>count_in_range_linear(vals, low_v, high_v)</code> — scan an unsorted list linearly and count how many items satisfy <code>low_v &lt;= x &lt;= high_v</code>.</li>
+        <li><code>binary_search_descending(desc_vals, target)</code> — implement O(log n) binary search on a list sorted in <strong>descending</strong> order (largest first, smallest last). Return the matching index or <code>-1</code>.</li>
+        <li><code>first_ge_index(sorted_vals, target)</code> — using O(log n) binary search on an ascending list, return a 2-element list <code>[index, steps]</code> where <code>index</code> is the first position with <code>sorted_vals[index] &gt;= target</code> (or <code>len(sorted_vals)</code> if all items are smaller than <code>target</code>) and <code>steps</code> counts how many <code>mid</code> inspections ran.</li>
+      </ol>
+    </section>
+
+    <section class="card" style="margin-top:1rem">
+      <h2 style="margin-top:0">Part C · Mechatronics Application: NTC Thermistor Calibration Lookup (30 pts)</h2>
+      <p>An NTC thermistor's resistance drops as temperature rises. The provided calibration table pairs <strong>descending</strong> resistances <code>THERMISTOR_OHMS</code> (20 values) with <strong>ascending</strong> Celsius temperatures <code>THERMISTOR_TEMPS_C</code> (0 °C to 95 °C in 5 °C steps).</p>
+      <p>Implement <code>lookup_thermistor_temp(resistances, temps_c, measured_r)</code> using O(log n) binary search:</p>
+      <ul>
+        <li>If <code>measured_r</code> hits an exact table resistance, return its temperature immediately.</li>
+        <li>Otherwise, clamp at the endpoints if <code>measured_r &gt;= resistances[0]</code> (return <code>temps_c[0]</code>) or <code>measured_r &lt;= resistances[-1]</code> (return <code>temps_c[-1]</code>).</li>
+        <li>When <code>measured_r</code> lies between two adjacent table entries, inspect the bracket narrowed by binary search (<code>high</code> and <code>low</code> where <code>resistances[high] &gt; measured_r &gt; resistances[low]</code> after loop exit) and return the temperature of whichever neighbor is closer in resistance (manual difference without <code>abs()</code>; break exact ties toward the lower index <code>high</code>).</li>
+      </ul>
+    </section>
+
+    <div class="callout" style="margin-top:1rem">
+      <span class="callout-label">How to Check &amp; Submit</span>
+      <p>Run <code>python3 test_w3.py</code> (macOS/Linux) or <code>python test_w3.py</code> (Windows) until every check reports <code>[PASS]</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
+    </div>
+  </main>
+</body>
+</html>
