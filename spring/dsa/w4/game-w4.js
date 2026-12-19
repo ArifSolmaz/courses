@@ -1,9 +1,9 @@
 /* ==========================================================================
    DSA Week 4 Game — "Sort by Hand"
    Mechanic IS the three sorting algorithms:
-   - Level 1 (Untimed): Bubble Sort (adjacent swap vs advance pass cursor j)
-   - Level 2: Selection Sort (pick true min in [i..n-1] to place at i)
-   - Level 3: Insertion Sort (shift a[j] right while > key, then drop key)
+   - Level 1 (Untimed): Selection Sort (pick true min in [i..n-1] to place at i)
+   - Level 2: Insertion Sort (shift a[j] right while > key, then drop key)
+   - Level 3 (Extra): Bubble Sort (adjacent swap vs advance pass cursor j)
    Illegal moves explain the algorithm rule immediately and cost a star;
    3 mistakes lose the round (Rule 5).
    ========================================================================== */
@@ -26,8 +26,14 @@
 
   function mountAll() {
     if (!global.DSAGame) return;
-    var host = document.querySelector('[data-game="w4-sort-by-hand"]');
-    if (!host) return;
+    var hosts = document.querySelectorAll('[data-game="w4-sort-by-hand"]');
+    if (!hosts.length) return;
+    hosts.forEach(function (host) {
+      mountOne(host);
+    });
+  }
+
+  function mountOne(host) {
 
     global.DSAGame.mount(host, {
       week: 4,
@@ -124,9 +130,9 @@
         }
 
         function renderGame() {
-          if (levelNum === 1) runBubbleLevel();
-          else if (levelNum === 2) runSelectionLevel();
-          else runInsertionLevel();
+          if (levelNum === 1) runSelectionLevel();
+          else if (levelNum === 2) runInsertionLevel();
+          else runBubbleLevel();
         }
 
         /* ----- LEVEL 1: BUBBLE SORT ----- */
@@ -144,7 +150,7 @@
           starChip.textContent = "Stars: " + starsText(stars);
           fb.hidden = true;
 
-          titleEl.textContent = "Level 1 (Untimed) · Bubble Sort on 4 Crates";
+          titleEl.textContent = "Level 3 (Extra) · Bubble Sort on 4 Crates";
           descEl.textContent = "Inspect the highlighted adjacent pair [j] and [j+1]. Swap them ONLY when arr[j] > arr[j+1]; otherwise click Keep Order.";
 
           function drawBubble() {
@@ -206,7 +212,7 @@
               if (!swappedInPass || p + 1 >= n - 1) {
                 done = true;
                 drawBubble();
-                showFb(true, "Level 1 complete! Bubble Sort locked every crate into [" + arr.join(", ") + "].");
+                showFb(true, "Level 3 complete! Bubble Sort locked every crate into [" + arr.join(", ") + "].");
                 onWin(stars);
                 return;
               }
@@ -233,7 +239,7 @@
           starChip.textContent = "Stars: " + starsText(stars);
           fb.hidden = true;
 
-          titleEl.textContent = "Level 2 · Selection Sort on 5 Crates";
+          titleEl.textContent = "Level 1 (Untimed) · Selection Sort on 5 Crates";
           descEl.textContent = "For each pass i = 0.." + (n - 2) + ", click the crate holding the MINIMUM value in the unsorted suffix [i.." + (n - 1) + "] to swap it into slot [i].";
 
           function drawSelection() {
@@ -268,7 +274,7 @@
                   if (i >= n - 1) {
                     done = true;
                     drawSelection();
-                    showFb(true, "Level 2 complete! Selection Sort finished in " + swaps + " swaps: [" + arr.join(", ") + "].");
+                    showFb(true, "Level 1 complete! Selection Sort finished in " + swaps + " swaps: [" + arr.join(", ") + "].");
                     onWin(stars);
                     return;
                   }
@@ -299,7 +305,7 @@
           starChip.textContent = "Stars: " + starsText(stars);
           fb.hidden = true;
 
-          titleEl.textContent = "Level 3 · Insertion Sort on 5 Crates";
+          titleEl.textContent = "Level 2 · Insertion Sort on 5 Crates";
           descEl.textContent = "key = arr[i] is lifted out! While j >= 0 and arr[j] > key, shift arr[j] right into the gap; otherwise drop key into [j+1].";
 
           function drawInsertion() {
@@ -375,7 +381,7 @@
                 if (i >= n) {
                   done = true;
                   drawInsertion();
-                  showFb(true, "Level 3 complete! Insertion Sort sorted [" + arr.join(", ") + "] in " + writes + " writes.");
+                  showFb(true, "Level 2 complete! Insertion Sort sorted [" + arr.join(", ") + "] in " + writes + " writes.");
                   onWin(stars);
                   return;
                 }

@@ -1,4 +1,4 @@
-"""Visible self-checks for Week 4 assignment.
+"""Visible self-checks for Week 4 assignment (Core Part B + Optional Bonus Part C).
 Run with:
   macOS/Linux: python3 test_w4.py
   Windows:     python test_w4.py
@@ -20,28 +20,23 @@ def run_tests():
             print(f"[FAIL] {name}: expected {expected!r}, got {actual!r}")
             failed += 1
 
-    # Part B.1
-    orig = [42, 18, 36, 11, 25]
-    res = s.selection_sort_stats(orig)
-    check("B1 sorted + counts without mutating orig", [res, orig], [[[11, 18, 25, 36, 42], 10, 3], [42, 18, 36, 11, 25]])
-
-    # Part B.2
-    win = [102, 890, 104, 105, 103]
-    med = s.window_median(win)
-    check("B2 median removes 890 spike without mutating win", [med, win], [104, [102, 890, 104, 105, 103]])
-    check("B2 empty -> None", s.window_median([]), None)
-
-    # Part B.3
+    # Part B (Core, 60 pts): sort_above_threshold
     raw = [85, 120, 60, 105, 100, 45]
-    check("B3 filter >= 100 ascending", s.sort_above_threshold(raw, 100), [100, 105, 120])
+    res = s.sort_above_threshold(raw, 100)
+    check("B filter >= 100 ascending", res, [100, 105, 120])
+    check("B input unchanged", [res, raw], [[100, 105, 120], [85, 120, 60, 105, 100, 45]])
+    check("B empty list", s.sort_above_threshold([], 10), [])
+    check("B none above threshold", s.sort_above_threshold([10, 20], 50), [])
 
-    # Part C
+    print(f"\nCore Summary: {passed} passed, {failed} failed.")
+
+    # Part C (Optional Bonus, up to +10 pts)
     filtered5 = s.median_filter_signal(s.DISTANCE_SPIKES_W4, 5)
-    check("C output length", len(filtered5), 16)
-    check("C first spike 890 removed", filtered5[0], 106)
-    check("C drop spike 12 removed", filtered5[10], 114)
+    if len(filtered5) == 16 and filtered5[0] == 106 and filtered5[10] == 114:
+        print("[PASS] Bonus C median_filter_signal")
+    else:
+        print(f"[SKIP/FAIL] Bonus C (optional): got {filtered5!r}")
 
-    print(f"\nSummary: {passed} passed, {failed} failed.")
     if failed:
         sys.exit(1)
 

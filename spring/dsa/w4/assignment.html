@@ -14,9 +14,9 @@
 
   <main class="container" id="main">
     <section class="hero">
-      <p class="eyebrow">Week 4 Assignment · ~2–3 Hours · Due Before Week 5</p>
-      <h1>Sorting Variations, Shift Counting &amp; Median Spike Filter</h1>
-      <p class="lede">Complete Parts A, B, and C inside <code>starter/w4_starter.py</code> and run local self-checks with <code>python3 test_w4.py</code> (macOS/Linux) or <code>python test_w4.py</code> (Windows). Use Week 1–4 Python only (no <code>sort()</code>, <code>sorted()</code>, tuple swap, slicing, or <code>^</code>).</p>
+      <p class="eyebrow">Week 4 Assignment · ~60–90 Minutes · Due Before Week 5</p>
+      <h1>Sorting Trace &amp; Threshold Insertion Sort</h1>
+      <p class="lede">Complete Parts A and B inside <code>starter/w4_starter.py</code>. Part C is an optional bonus (up to +10 points; total score capped at 100). Test with <code>python3 test_w4.py</code> (macOS/Linux) or <code>python test_w4.py</code> (Windows).</p>
       <div class="btn-row">
         <a class="btn btn-secondary" href="index.html">← Back to Week 4</a>
         <a class="btn" href="starter/w4_starter.py" download>Download w4_starter.py</a>
@@ -26,40 +26,27 @@
     </section>
 
     <section class="card">
-      <h2 style="margin-top:0">Part A · Personalized Selection &amp; Insertion Sort Trace (25 pts)</h2>
-      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code> (for example, ID <code>20241835</code> gives <code>d1=1, d2=8, d3=3, d4=5</code>). Construct your 5-element sensor array:</p>
+      <h2 style="margin-top:0">Part A · Personalized Sort Trace (40 pts)</h2>
+      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code>. Build your list:</p>
       <pre><code>arr = [40 + d1, 25 + d2, 15 + d3 * 3, 12 + d4, 30 + d1]</code></pre>
-      <p>Trace <strong>ascending Selection Sort</strong> and <strong>ascending Insertion Sort</strong> separately starting from fresh copies of <code>arr</code>, and record inside <code>w4_starter.py</code>:</p>
-      <ul>
-        <li><code>STUDENT_ID</code>: your ID string (at least 4 digits)</li>
-        <li><code>PART_A_SELECTION_AFTER_P1</code>: list state right after pass <code>i = 1</code> (the second swap/pass) of Selection Sort.</li>
-        <li><code>PART_A_INSERTION_AFTER_I3</code>: list state right after inserting index <code>i = 3</code> in Insertion Sort.</li>
-        <li><code>PART_A_INSERTION_TOTAL_SHIFTS</code>: total count of right shifts (<code>a[j + 1] = a[j]</code>) across the ENTIRE ascending Insertion Sort on <code>arr</code>.</li>
-      </ul>
+      <p>Trace <strong>ascending Selection Sort</strong> and <strong>ascending Insertion Sort</strong> on fresh copies of <code>arr</code>, then fill in <code>STUDENT_ID</code>, <code>PART_A_SELECTION_AFTER_P1</code> (after pass <code>i = 1</code>), <code>PART_A_INSERTION_AFTER_I3</code> (after inserting <code>i = 3</code>), and <code>PART_A_INSERTION_TOTAL_SHIFTS</code> (total right shifts across the whole Insertion Sort).</p>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part B · Code Variations in Python (45 pts)</h2>
-      <ol>
-        <li><code>selection_sort_stats(vals)</code> — run ascending Selection Sort on a <strong>copy</strong> of <code>vals</code> (using <code>if min_idx != i:</code> before swapping so equal-position self-swaps are skipped) and return <code>[sorted_list, comparisons, swaps]</code> without mutating <code>vals</code>.</li>
-        <li><code>window_median(window)</code> — return the median of a non-empty odd-length list using Insertion Sort on <code>window.copy()</code> (return <code>None</code> if <code>window</code> is empty). Caller's <code>window</code> must stay unmodified.</li>
-        <li><code>sort_above_threshold(vals, threshold)</code> — filter <code>vals</code> to keep only readings <code>&gt;= threshold</code>, sort them ascending with Insertion Sort, and return the resulting new list without mutating <code>vals</code>.</li>
-      </ol>
+      <h2 style="margin-top:0">Part B · One Core Function (60 pts)</h2>
+      <p>Implement <strong>one</strong> function in <code>w4_starter.py</code> (about 11 lines, no <code>sort()</code> or <code>sorted()</code>):</p>
+      <p><code>sort_above_threshold(vals, threshold)</code> — keep only values <code>&gt;= threshold</code> in a new list, sort it ascending using Insertion Sort, and return it. Do <strong>not</strong> change <code>vals</code>.</p>
+      <pre><code>sort_above_threshold([85, 120, 60, 105, 100, 45], 100)  # -&gt; [100, 105, 120]</code></pre>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part C · Mechatronics Application: Sliding-Window Median Filter (30 pts)</h2>
-      <p>An ultrasonic distance sensor logs distances in centimeters inside <code>DISTANCE_SPIKES_W4</code> (mostly ~100–120 cm along a corridor wall, contaminated with sharp echo spikes like <code>890</code> and <code>915</code>).</p>
-      <p>Implement <code>median_filter_signal(readings, window_size)</code>:</p>
-      <ul>
-        <li>If <code>window_size &lt; 1</code> or <code>window_size &gt; len(readings)</code>, return <code>[]</code>.</li>
-        <li>Slide across every valid starting index <code>start = 0 .. len(readings) - window_size</code>, build the length-<code>window_size</code> window list with an explicit loop (no slicing), call <code>window_median(window)</code>, and append its median to the output list.</li>
-      </ul>
+      <h2 style="margin-top:0">Part C · Optional Bonus: Median Spike Filter <span class="extra-badge">Bonus +10 pts</span></h2>
+      <p>Optional (total capped at 100). Implement <code>median_filter_signal(readings, window_size)</code> over <code>DISTANCE_SPIKES_W4</code> returning <code>[]</code> if <code>window_size &lt; 1</code> or <code>window_size &gt; len(readings)</code>, otherwise sliding across every window and collecting its median (optional helper stubs <code>selection_sort_stats</code> and <code>window_median</code> are included).</p>
     </section>
 
     <div class="callout" style="margin-top:1rem">
       <span class="callout-label">How to Check &amp; Submit</span>
-      <p>Run <code>python3 test_w4.py</code> (macOS/Linux) or <code>python test_w4.py</code> (Windows) until every check prints <code>[PASS]</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
+      <p>Run <code>python3 test_w4.py</code> (macOS/Linux) or <code>python test_w4.py</code> (Windows) in <code>starter/</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
     </div>
   </main>
 </body>

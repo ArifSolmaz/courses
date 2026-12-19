@@ -1,4 +1,4 @@
-"""Visible self-checks for Week 3 assignment.
+"""Visible self-checks for Week 3 assignment (Core Part B + Optional Bonus Part C).
 Run with:
   macOS/Linux: python3 test_w3.py
   Windows:     python test_w3.py
@@ -20,24 +20,23 @@ def run_tests():
             print(f"[FAIL] {name}: expected {expected!r}, got {actual!r}")
             failed += 1
 
-    # Part B.1
-    check("B1 mixed range", s.count_in_range_linear([10, 25, 15, 30, 20], 15, 25), 3)
-    check("B1 empty", s.count_in_range_linear([], 0, 100), 0)
+    # Part B (Core, 60 pts): binary_search_descending
+    desc = [90, 75, 60, 45, 30, 15]
+    check("B middle hit", s.binary_search_descending(desc, 45), 3)
+    check("B first element", s.binary_search_descending(desc, 90), 0)
+    check("B last element", s.binary_search_descending(desc, 15), 5)
+    check("B missing element", s.binary_search_descending(desc, 50), -1)
+    check("B empty list", s.binary_search_descending([], 10), -1)
 
-    # Part B.2
-    check("B2 descending found", s.binary_search_descending([90, 75, 60, 45, 30, 15], 45), 3)
-    check("B2 descending missing", s.binary_search_descending([90, 75, 60, 45, 30, 15], 50), -1)
+    print(f"\nCore Summary: {passed} passed, {failed} failed.")
 
-    # Part B.3
-    check("B3 first >= target exact", s.first_ge_index([10, 20, 20, 30, 40], 20), [1, 3])
-    check("B3 first >= target above all", s.first_ge_index([10, 20, 30], 50), [3, 2])
+    # Part C (Optional Bonus, up to +10 pts)
+    rep = s.lookup_thermistor_temp(s.THERMISTOR_OHMS, s.THERMISTOR_TEMPS_C, 10000)
+    if rep == 25:
+        print("[PASS] Bonus C exact thermistor lookup")
+    else:
+        print(f"[SKIP/FAIL] Bonus C (optional): expected 25, got {rep!r}")
 
-    # Part C
-    check("C exact 25C (10000 ohm)", s.lookup_thermistor_temp(s.THERMISTOR_OHMS, s.THERMISTOR_TEMPS_C, 10000), 25)
-    check("C nearest neighbor 3100 -> 55C", s.lookup_thermistor_temp(s.THERMISTOR_OHMS, s.THERMISTOR_TEMPS_C, 3100), 55)
-    check("C high resistance clamp -> 0C", s.lookup_thermistor_temp(s.THERMISTOR_OHMS, s.THERMISTOR_TEMPS_C, 40000), 0)
-
-    print(f"\nSummary: {passed} passed, {failed} failed.")
     if failed:
         sys.exit(1)
 

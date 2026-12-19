@@ -41,8 +41,14 @@
 
   function mountAll() {
     if (!global.DSAGame) return;
-    var host = document.querySelector('[data-game="w3-duel"]');
-    if (!host) return;
+    var hosts = document.querySelectorAll('[data-game="w3-duel"]');
+    if (!hosts.length) return;
+    hosts.forEach(function (host) {
+      mountOne(host);
+    });
+  }
+
+  function mountOne(host) {
 
     global.DSAGame.mount(host, {
       week: 3,

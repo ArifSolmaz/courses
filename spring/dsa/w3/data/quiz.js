@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSA Week 3 — Practice Question Bank (24 questions; 10 drawn per attempt)
+   DSA Week 3 — Practice Question Bank (24 questions: 14 core, 10 extra)
    Strict Week 3 Python only (adds list.insert / list.pop).
    Every wrong MCQ/bug/trace option has targeted misconception feedback;
    every numeric/output/order question has a hint and worked explanation.
@@ -57,6 +57,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q04",
+    extra: true,
     week: 3,
     clo: "CLO3",
     difficulty: "Core",
@@ -89,6 +90,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q06",
+    extra: true,
     week: 3,
     clo: "CLO4",
     difficulty: "Stretch",
@@ -212,6 +214,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q13",
+    extra: true,
     week: 3,
     clo: "CLO4",
     difficulty: "Stretch",
@@ -255,6 +258,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q15",
+    extra: true,
     week: 3,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -276,6 +280,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q16",
+    extra: true,
     week: 3,
     clo: "CLO3",
     difficulty: "Core",
@@ -287,6 +292,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q17",
+    extra: true,
     week: 3,
     clo: "CLO3",
     difficulty: "Stretch",
@@ -300,6 +306,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q18",
+    extra: true,
     week: 3,
     clo: "CLO4",
     difficulty: "Challenge",
@@ -321,6 +328,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q19",
+    extra: true,
     week: 3,
     clo: "CLO4",
     difficulty: "Stretch",
@@ -375,6 +383,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q23",
+    extra: true,
     week: 3,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -396,6 +405,7 @@ window.DSA_QUIZ_W3 = [
   },
   {
     id: "w3-q24",
+    extra: true,
     week: 3,
     clo: "CLO4",
     difficulty: "Challenge",

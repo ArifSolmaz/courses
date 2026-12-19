@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSA Week 2 — Practice Question Bank (24 questions; 10 drawn per attempt)
+   DSA Week 2 — Practice Question Bank (24 questions: 14 core, 10 extra)
    Strict Week 2 Python only. Every wrong MCQ/bug/trace option has targeted
    misconception feedback; every numeric/output/order question has a hint.
    ========================================================================== */
@@ -107,6 +107,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q08",
+    extra: true,
     week: 2,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -118,6 +119,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q09",
+    extra: true,
     week: 2,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -171,6 +173,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q12",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Stretch",
@@ -200,6 +203,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q14",
+    extra: true,
     week: 2,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -222,6 +226,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q15",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Stretch",
@@ -256,6 +261,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q17",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Stretch",
@@ -277,6 +283,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q18",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Challenge",
@@ -320,6 +327,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q20",
+    extra: true,
     week: 2,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -354,6 +362,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q22",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Challenge",
@@ -367,6 +376,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q23",
+    extra: true,
     week: 2,
     clo: "CLO7",
     difficulty: "Stretch",

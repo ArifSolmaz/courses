@@ -24,13 +24,12 @@
     <section class="hero">
       <p class="eyebrow">Week 4 &middot; CLO1, CLO2, CLO4</p>
       <h1>Elementary Sorting</h1>
-      <p class="lede">Mechatronics scenario: an ultrasonic distance sensor normally reads around 104 cm, then one electrical echo produces a wild <code>890</code> cm spike. Averaging ruins the estimate, so controllers sort small sliding windows and pick the <strong>median</strong>. Today you will animate, trace, and compare three fundamental sorts: <strong>Bubble Sort</strong>, <strong>Selection Sort</strong>, and <strong>Insertion Sort</strong>.</p>
+      <p class="lede">A distance sensor prints a wild <code>890</code> cm spike. To remove it, we sort a small window and pick the middle value (the <strong>median</strong>). Today we learn <strong>Selection Sort</strong> and <strong>Insertion Sort</strong>.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">Scenario: Distance sensor median filter</span>
-        <span class="chip">Week 3 visual recap + 5 recall checks</span>
-        <span class="chip">4 interactive sorting animations</span>
-        <span class="chip">Game: Sort by Hand</span>
-        <span class="chip">3 coding checks + 24-question bank</span>
+        <span class="chip chip-accent">Scenario: Distance median filter</span>
+        <span class="chip">Week 3 recap (3 questions)</span>
+        <span class="chip">2 core animations</span>
+        <span class="chip">Game: Sort by Hand (Lv 1–2)</span>
       </div>
       <div class="btn-row">
         <a class="btn btn-secondary" href="worksheet.html">Printable Worksheet</a>
@@ -39,139 +38,33 @@
       </div>
     </section>
 
-    <!-- WEEK 3 RECAP -->
     <section id="sec-recap" class="card" aria-labelledby="h-recap">
-      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 3 Visual Recap &amp; 5 Quick Recall Checks</h2>
-      <p>Binary search shrinks lookup work from O(n) to O(log n), <em>but only if the list is already sorted</em>. Week 4 shows how to put sensor lists into order in the first place.</p>
-      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen summary of Week 3 contiguous arrays and binary search" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
-        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Direct Indexing O(1)</text>
-        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">base + i * bytes</text>
-        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">a[i] = x and a.append() stay fast</text>
-
-        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
-        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Mid Insert/Pop O(n)</text>
-        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Neighbors must shift</text>
-        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Sorting shifts items inside array</text>
-
-        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-compare)"/>
-        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">Binary Search O(log n)</text>
-        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">while low &lt;= high</text>
-        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Requires sorted input first</text>
-      </svg>
+      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 3 Recap</h2>
+      <p>Binary search needs a <strong>sorted</strong> list. Week 4 shows how to sort small lists inside the same list (<strong>in-place</strong>: no full copy needed).</p>
       <div id="w4-recap-host"></div>
     </section>
 
-    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
-      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
-      <ul style="margin-top:0.6rem">
-        <li>Trace <strong>Bubble Sort</strong>, <strong>Selection Sort</strong>, and <strong>Insertion Sort</strong> by hand pass-by-pass, tracking both comparisons and element writes/swaps.</li>
-        <li>Implement <strong>Insertion Sort</strong> cleanly in Python using temporary-variable swaps and leftward index scans.</li>
-        <li>Classify each sort by best/worst-case Big-O, <strong>in-place</strong> memory usage, and <strong>stability</strong>.</li>
-        <li>Choose the best elementary sort for nearly sorted streams, write-limited flash memory, and median sensor filtering.</li>
-      </ul>
-    </section>
-
     <div class="callout python-box">
-      <span class="callout-label">Python You Need This Week (Building on Weeks 1–3)</span>
+      <span class="callout-label">Python You Need This Week</span>
       <ul>
-        <li><strong>Three-line swap with a temporary variable:</strong> writing <code>a[i] = a[j]</code> directly overwrites <code>a[i]</code> before you can copy it to <code>a[j]</code>! Save it first: <code>temp = a[i]</code>, then <code>a[i] = a[j]</code>, then <code>a[j] = temp</code>. (Tuple unpacking <code>a[i], a[j] = a[j], a[i]</code> comes in Week 10.)</li>
-        <li><strong>Backward counting with <code>range(start, stop, -1)</code>:</strong> remember <code>stop</code> is <em>excluded</em>, so <code>range(3, -1, -1)</code> yields <code>3, 2, 1, 0</code>.</li>
+        <li><strong>Three-line swap:</strong> save one value first so it is not lost: <code>temp = a[i]</code>, <code>a[i] = a[j]</code>, <code>a[j] = temp</code>.</li>
+        <li><strong>Counting down:</strong> <code>range(3, -1, -1)</code> gives <code>3, 2, 1, 0</code> (stops before <code>-1</code>).</li>
       </ul>
-      <pre data-py-example data-title="Try It · 3-Line Swap &amp; Backward range()" data-expected-output="After swap: [102, 103, 104, 890]
-3 890
-2 104
-1 103
-0 102">a = [102, 890, 104, 103]
-temp = a[1]
-a[1] = a[3]
-a[3] = temp
-print("After swap:", a)
-for k in range(3, -1, -1):
-    print(k, a[k])</pre>
-      <p style="margin-bottom:0"><strong>Need a refresher on loops or list indexing?</strong>
-        <a href="../../../fall/cp1/web/Week_04.html">CP1 W4: Loops</a> &middot;
-        <a href="../../../fall/cp1/web/Week_06.html">CP1 W6: Lists &amp; Indexing</a>
+      <p style="margin-bottom:0"><strong>CP1 refresher:</strong>
+        <a href="../../../fall/cp1/web/Week_04.html">Loops</a> ·
+        <a href="../../../fall/cp1/web/Week_06.html">Lists</a>
       </p>
     </div>
 
-    <!-- KEY TERMS DEFINED BEFORE FIRST USE (RULE 11) -->
-    <section class="card" aria-labelledby="h-terms" style="margin-top:1rem">
-      <h2 id="h-terms" style="margin-top:0;border:none;padding:0">Two Essential Sorting Properties (Defined Before We Begin)</h2>
-      <p>Before comparing algorithms, learn the two textbook properties engineers check alongside Big-O:</p>
-      <div class="grid-2" style="margin-top:0.5rem">
-        <div style="padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-soft)">
-          <h3 style="margin-top:0">1. In-Place Sorting</h3>
-          <p style="margin-bottom:0.4rem">An algorithm is <strong>in-place</strong> if it rearranges elements inside the existing list using only <strong>O(1) extra memory</strong> (a handful of variables like <code>i</code>, <code>j</code>, <code>temp</code>, <code>key</code>), rather than allocating a whole new copy of length <code>n</code>.</p>
-          <p style="margin-bottom:0;font-size:0.9rem;color:var(--muted)">Crucial on microcontrollers with tight RAM budgets.</p>
-        </div>
-        <div style="padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-soft)">
-          <h3 style="margin-top:0">2. Stable Sorting</h3>
-          <p style="margin-bottom:0.4rem">An algorithm is <strong>stable</strong> if two elements with <strong>equal sort keys</strong> keep their exact original relative order after sorting.</p>
-          <svg viewBox="0 0 320 68" role="img" aria-label="Stable sort keeps 32_A before 32_B" style="width:100%;height:auto;background:var(--surface);border:1px solid var(--border);border-radius:4px">
-            <text x="10" y="20" font-size="10.5" font-family="var(--font-mono)" fill="var(--dim)">Input:</text>
-            <rect x="65" y="7" width="46" height="20" rx="3" fill="var(--sem-pivot-bg)" stroke="var(--sem-pivot)"/><text x="88" y="21" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">32_A</text>
-            <rect x="117" y="7" width="40" height="20" rx="3" fill="var(--surface)" stroke="var(--border-strong)"/><text x="137" y="21" text-anchor="middle" font-size="10.5" font-family="var(--font-mono)" fill="var(--heading)">16</text>
-            <rect x="163" y="7" width="46" height="20" rx="3" fill="var(--sem-active-bg)" stroke="var(--sem-active)"/><text x="186" y="21" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">32_B</text>
-            <text x="10" y="50" font-size="10.5" font-family="var(--font-mono)" fill="var(--sem-done)">Stable:</text>
-            <rect x="65" y="37" width="40" height="20" rx="3" fill="var(--surface)" stroke="var(--border-strong)"/><text x="85" y="51" text-anchor="middle" font-size="10.5" font-family="var(--font-mono)" fill="var(--heading)">16</text>
-            <rect x="111" y="37" width="46" height="20" rx="3" fill="var(--sem-pivot-bg)" stroke="var(--sem-pivot)"/><text x="134" y="51" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">32_A</text>
-            <rect x="163" y="37" width="46" height="20" rx="3" fill="var(--sem-active-bg)" stroke="var(--sem-active)"/><text x="186" y="51" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">32_B</text>
-            <text x="220" y="51" font-size="10" font-family="var(--font-sans)" fill="var(--sem-done)">A stays before B!</text>
-          </svg>
-        </div>
-      </div>
-    </section>
-
-    <!-- UNIT 1: BUBBLE SORT -->
-    <section id="sec-bubble" aria-labelledby="h-bubble">
-      <h2 id="h-bubble"><span class="step-tag">1</span>Bubble Sort — Adjacent Swaps With Early Exit</h2>
-      <p><strong>Mechatronics situation:</strong> Five servo torque readings arrive out of order on a conveyor controller: <code>[38, 15, 29, 12, 24]</code>. Walk left to right comparing only immediate neighbors <code>a[j]</code> and <code>a[j + 1]</code>; whenever the left reading is strictly larger, swap them. After pass <code>0</code>, the single heaviest reading has "bubbled" all the way to the last slot.</p>
-      <p>Because we only swap on <code>a[j] &gt; a[j + 1]</code> (strictly greater, never equal), duplicate values never cross each other — so Bubble Sort is both <strong>in-place</strong> and <strong>stable</strong>. Adding a <code>swapped</code> flag lets it stop early in O(n) if the list is already sorted; without early exit, or on reversed input, it takes O(n²) comparisons and swaps.</p>
-
-      <div data-anim="w4-bubble-sort"></div>
-
-      <pre data-py-example data-title="Try It · Bubble Sort With Operation Counters" data-expected-output="Sorted: [12, 15, 24, 29, 38]
-Comparisons: 10 Swaps: 7">def bubble_sort_counted(a):
-    n = len(a)
-    comps = 0
-    swaps = 0
-    for p in range(n - 1):
-        swapped = False
-        for j in range(n - 1 - p):
-            comps = comps + 1
-            if a[j] > a[j + 1]:
-                temp = a[j]
-                a[j] = a[j + 1]
-                a[j + 1] = temp
-                swaps = swaps + 1
-                swapped = True
-        if not swapped:
-            print("Sorted:", a)
-            print("Comparisons:", comps, "Swaps:", swaps)
-            return a
-    print("Sorted:", a)
-    print("Comparisons:", comps, "Swaps:", swaps)
-    return a
-
-readings = [38, 15, 29, 12, 24]
-bubble_sort_counted(readings)</pre>
-
-      <div class="callout">
-        <span class="callout-label">Hand-Trace Check 1</span>
-        <p style="margin-bottom:0">Trace pass <code>p = 0</code> on <code>[50, 20, 40, 10]</code>. After three adjacent checks, the list becomes <code>[20, 40, 10, 50]</code> — only <code>50</code> is guaranteed locked at index <code>3</code>; <code>10</code> moved left by just one slot.</p>
-      </div>
-    </section>
-
-    <!-- UNIT 2: SELECTION SORT -->
+    <!-- CORE 1: SELECTION SORT -->
     <section id="sec-selection" aria-labelledby="h-selection">
-      <h2 id="h-selection"><span class="step-tag">2</span>Selection Sort — One Minimum Scan, One Swap</h2>
-      <p><strong>Mechatronics situation:</strong> Flash EEPROM memory wears out after repeated writes, so you want the <strong>fewest possible array writes</strong>. Instead of swapping every out-of-order neighbor along the way, scan indices <code>j = i + 1 .. n - 1</code> to remember <code>min_idx</code>, and execute <strong>just one swap at the end of pass <code>i</code></strong>.</p>
-      <p>Selection Sort always makes <code>n * (n - 1) // 2</code> comparisons — O(n²) even if already sorted! However, it performs at most <code>n - 1</code> swaps (O(n) writes). Because a long-range swap can jump an earlier duplicate past a later one (<code>[20_A, 20_B, 10] -&gt; [10, 20_B, 20_A]</code>), standard swap-based Selection Sort is <strong>in-place</strong> but <strong>NOT stable</strong>.</p>
+      <h2 id="h-selection"><span class="step-tag">1</span>Selection Sort (Trace It)</h2>
+      <p>In pass <code>i</code>, scan the rest of the list to find the smallest value (<code>min_idx</code>). Then swap it into slot <code>i</code> once.</p>
+      <p>It always takes <strong>O(n²)</strong> comparisons, even on sorted data. But it makes at most <code>n - 1</code> swaps.</p>
 
       <div data-anim="w4-selection-sort"></div>
 
-      <pre data-py-example data-title="Try It · Selection Sort Counting Comparisons vs. Swaps" data-expected-output="Sorted: [11, 18, 25, 36, 42]
+      <pre data-py-example data-title="Example 1 · Selection Sort With Counters" data-expected-output="Sorted: [11, 18, 25, 36, 42]
 Comparisons: 10 Swaps: 3">def selection_sort_counted(a):
     n = len(a)
     comps = 0
@@ -180,7 +73,7 @@ Comparisons: 10 Swaps: 3">def selection_sort_counted(a):
         min_idx = i
         for j in range(i + 1, n):
             comps = comps + 1
-            if a[j] < a[min_idx]:
+            if a[j] &lt; a[min_idx]:
                 min_idx = j
         if min_idx != i:
             temp = a[i]
@@ -194,26 +87,31 @@ Comparisons: 10 Swaps: 3">def selection_sort_counted(a):
 selection_sort_counted([42, 18, 36, 11, 25])</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand-Trace Check 2</span>
-        <p style="margin-bottom:0">Trace <code>[40, 15, 30, 10, 25]</code>. Pass 0 finds <code>min_idx = 3</code> (10) and swaps slots 0 and 3 -&gt; <code>[10, 15, 30, 40, 25]</code>. Pass 1 sees <code>15</code> is already smallest in <code>[1..4]</code>. Pass 2 swaps 30 and 25 -&gt; <code>[10, 15, 25, 40, 30]</code>. Pass 3 swaps 40 and 30 -&gt; <code>[10, 15, 25, 30, 40]</code>.</p>
+        <span class="callout-label">Quick Check</span>
+        <p>Trace <code>[40, 15, 30, 10]</code> after pass <code>i = 0</code> and pass <code>i = 1</code> of Selection Sort.</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished Selection Sort?</span>
+        <button class="done-toggle" type="button" data-section-done="w4:selection">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 3: INSERTION SORT -->
+    <!-- CORE 2: INSERTION SORT -->
     <section id="sec-insertion" aria-labelledby="h-insertion">
-      <h2 id="h-insertion"><span class="step-tag">3</span>Insertion Sort — Growing a Sorted Prefix</h2>
-      <p><strong>Mechatronics situation:</strong> Think of sorting playing cards in your hand, or inserting one new sensor timestamp into an almost-ordered buffer. At step <code>i</code>, everything in <code>[0 .. i - 1]</code> is already sorted. You lift <code>key = a[i]</code>, shift any larger items in the prefix one slot to the right (<code>a[j + 1] = a[j]</code>), and drop <code>key</code> into the opened gap <code>a[j + 1] = key</code>.</p>
-      <p>Watch the duplicate values <code>32_A</code> and <code>32_B</code> in the animation below: because the shift condition uses strict <code>a[j] &gt; key</code> (never <code>&gt;=</code>), <code>32_B</code> stops right after <code>32_A</code>, keeping Insertion Sort <strong>in-place</strong> and <strong>stable</strong>. On already-sorted or nearly sorted data, the inner <code>while</code> loop barely runs, making Insertion Sort <strong>O(n) best case</strong> while remaining <strong>O(n²) worst case</strong> on reversed data.</p>
+      <h2 id="h-insertion"><span class="step-tag">2</span>Insertion Sort (Trace &amp; Code It)</h2>
+      <p>Keep the left side sorted like playing cards. Lift <code>key = a[i]</code>, shift larger items right, and drop <code>key</code> into the gap.</p>
+      <p>Best case (already sorted) is <strong>O(n)</strong>. Worst case (reversed) is <strong>O(n²)</strong>. Call it on <code>raw.copy()</code> if you must keep the original order.</p>
 
       <div data-anim="w4-insertion-sort"></div>
 
-      <pre data-py-example data-title="Try It · Insertion Sort &amp; 5-Sample Median Spike Filter" data-expected-output="Sorted window: [102, 103, 104, 105, 890]
+      <pre data-py-example data-title="Example 2 · Insertion Sort &amp; Median Filter" data-expected-output="Sorted window: [102, 103, 104, 105, 890]
 Raw mean (corrupted by 890 spike): 260.8
 Filtered median (spike removed!): 104">def insertion_sort(a):
     for i in range(1, len(a)):
         key = a[i]
         j = i - 1
-        while j >= 0 and a[j] > key:
+        while j &gt;= 0 and a[j] &gt; key:
             a[j + 1] = a[j]
             j = j - 1
         a[j + 1] = key
@@ -229,48 +127,32 @@ print("Raw mean (corrupted by 890 spike):", total / len(raw_window))
 print("Filtered median (spike removed!):", sorted_win[len(sorted_win) // 2])</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand-Trace Check 3</span>
-        <p style="margin-bottom:0">Why did we pass <code>raw_window.copy()</code> into <code>insertion_sort</code> above? Because <code>insertion_sort</code> mutates its list argument <em>in place</em>; passing <code>raw_window</code> directly would scramble the chronological arrival order of sensor samples!</p>
+        <span class="callout-label">Quick Check</span>
+        <p>Why do we pass <code>raw_window.copy()</code> instead of <code>raw_window</code> into <code>insertion_sort</code>?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished Insertion Sort?</span>
+        <button class="done-toggle" type="button" data-section-done="w4:insertion">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 4: 3-WAY COMPARISON & BIG-O -->
-    <section id="sec-compare" aria-labelledby="h-compare">
-      <h2 id="h-compare"><span class="step-tag">4</span>Comparing All Three — Input Shape Changes Everything</h2>
-      <p><strong>Mechatronics situation:</strong> All three Week 4 algorithms have worst-case time complexity <strong>O(n²)</strong> because two nested loops each touch up to <code>n</code> elements: <code>(n - 1) + (n - 2) + ... + 1 = n * (n - 1) // 2</code>. Yet on real controller streams, they behave very differently:</p>
-      <ul>
-        <li>Switch between <strong>Random</strong>, <strong>Nearly Sorted</strong>, and <strong>Reversed</strong> modes below to race all three side by side.</li>
-        <li>Notice how <strong>Insertion Sort</strong> excels on nearly sorted data (one check per prefix item, tiny number of shifts), while <strong>Selection Sort</strong> keeps writes tiny (<code>&lt;= 2 * (n - 1)</code>) even on completely reversed data!</li>
-      </ul>
-
-      <div data-anim="w4-sort-race"></div>
-
-      <div class="table-wrap" style="margin-top:0.85rem">
-        <table>
-          <thead><tr><th>Algorithm</th><th>Best Case</th><th>Worst Case</th><th>Extra Space</th><th>Stable?</th><th>Max Writes / Swaps</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Bubble Sort</strong> (early exit)</td><td>O(n)</td><td>O(n²)</td><td>O(1) in-place</td><td>Yes</td><td>O(n²) swaps</td></tr>
-            <tr><td><strong>Selection Sort</strong></td><td>O(n²)</td><td>O(n²)</td><td>O(1) in-place</td><td>No (swap version)</td><td>At most <strong>n - 1</strong> swaps (O(n))</td></tr>
-            <tr><td><strong>Insertion Sort</strong></td><td>O(n)</td><td>O(n²)</td><td>O(1) in-place</td><td>Yes (uses <code>&gt;</code>)</td><td>O(n²) shifts (O(1) per inversion)</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- UNIT 5: GAME -->
+    <!-- CORE 3: GAME -->
     <section id="sec-game" aria-labelledby="h-game">
-      <h2 id="h-game"><span class="step-tag">5</span>Interactive Game — "Sort by Hand"</h2>
-      <p>Act as the CPU! Execute the exact legal step of <strong>Bubble Sort</strong> (Level 1), <strong>Selection Sort</strong> (Level 2), and <strong>Insertion Sort</strong> (Level 3). Making three illegal moves loses the round; finishing cleanly earns 3 stars.</p>
-      <div data-game="w4-sort-by-hand"></div>
+      <h2 id="h-game"><span class="step-tag">3</span>Game: Sort by Hand (Levels 1–2)</h2>
+      <p>Play <strong>Selection Sort</strong> (Level 1) and <strong>Insertion Sort</strong> (Level 2) step by step. Bubble Sort (Level 3) is in Extra below.</p>
+      <div data-game="w4-sort-by-hand" data-levels="1,2"></div>
+      <div class="section-done-bar">
+        <span>Finished Levels 1 and 2?</span>
+        <button class="done-toggle" type="button" data-section-done="w4:game">Mark section done</button>
+      </div>
     </section>
 
-    <!-- UNIT 6: CODING EXERCISES -->
-    <section id="sec-exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="step-tag">6</span>In-Page Python Coding Exercises</h2>
-      <p>Complete all three exercises using Week 1–4 Python (no <code>sort()</code>, <code>sorted()</code>, tuple swap, or slicing). Every untouched starter intentionally returns a placeholder value and starts at 0 passing checks.</p>
-
-      <div data-py-exercise data-week="4" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Check Non-Decreasing Order">
-        <div class="ex-prompt"><p>Write <code>is_sorted_non_decreasing(vals)</code> returning <code>True</code> if <code>vals[i] &lt;= vals[i + 1]</code> for every adjacent pair (including empty or 1-element lists), and <code>False</code> otherwise.</p></div>
+    <!-- CORE 4: CORE EXERCISE & PRACTICE QUIZ -->
+    <section id="sec-practice" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="step-tag">4</span>Core Exercise &amp; Practice Quiz</h2>
+      <div data-py-exercise data-week="4" data-ex-id="ex1" data-level="Core" data-title="Core Exercise · Check Non-Decreasing Order">
+        <div class="ex-prompt"><p>Write <code>is_sorted_non_decreasing(vals)</code> returning <code>True</code> if <code>vals[i] &lt;= vals[i + 1]</code> for every neighbor pair, and <code>False</code> otherwise.</p></div>
         <script type="text/plain" class="ex-starter">def is_sorted_non_decreasing(vals):
     # Return True if every adjacent pair satisfies vals[i] <= vals[i + 1]
     return None</script>
@@ -288,15 +170,99 @@ if is_sorted_non_decreasing([]) == True and is_sorted_non_decreasing([42]) == Tr
     print("PASS: empty and single-item lists are trivially sorted")
 else:
     print("FAIL: expected True for [] and [42]")</script>
-        <div class="ex-hint"><p>Loop <code>i</code> over <code>range(len(vals) - 1)</code>; if <code>vals[i] &gt; vals[i + 1]</code>, return <code>False</code> immediately. Return <code>True</code> after the loop finishes.</p></div>
+        <div class="ex-hint"><p>Loop <code>i</code> in <code>range(len(vals) - 1)</code>; return <code>False</code> if <code>vals[i] &gt; vals[i + 1]</code>.</p></div>
       </div>
 
-      <div data-py-exercise data-week="4" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Insertion Sort Descending on a Copy">
-        <div class="ex-prompt"><p>Write <code>insertion_sort_descending(vals)</code> that leaves the caller's list <code>vals</code> untouched and returns a <strong>new list</strong> sorted from <strong>largest to smallest</strong> using Insertion Sort.</p></div>
-        <script type="text/plain" class="ex-starter">def insertion_sort_descending(vals):
+      <div id="w4-quiz-host" style="margin-top:1.5rem"></div>
+
+      <div class="section-done-bar">
+        <span>Finished the core exercise and quiz?</span>
+        <button class="done-toggle" type="button" data-section-done="w4:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <div class="grid-3" style="margin-top:1.5rem" aria-label="Week 4 links">
+      <article class="card">
+        <h3 style="margin-top:0">Worksheet</h3>
+        <p>One printable Insertion Sort trace page.</p>
+        <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Cheat Sheet</h3>
+        <p>Selection vs. Insertion Sort costs and bugs.</p>
+        <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Assignment</h3>
+        <p>Part A hand trace (40) + Part B function (60) + bonus C.</p>
+        <a class="btn" href="assignment.html">Open Assignment</a>
+      </article>
+    </div>
+
+    <!-- EXTRA (OPTIONAL, NOT EXAMINED) -->
+    <details id="sec-extra" class="extra-section">
+      <summary>
+        <span>Extra (optional, not examined)</span>
+        <span class="extra-badge">Optional</span>
+      </summary>
+      <div class="extra-body">
+        <p>Bubble Sort, stability, the 3-way sort race, game Level 3, extra exercises, and extra quiz questions are optional and <strong>not</strong> examined.</p>
+
+        <h3>Extra A · Stability &amp; 3-Line Swap Example</h3>
+        <p>An algorithm is <strong>stable</strong> if equal keys keep their original order (for example, <code>32_A</code> stays before <code>32_B</code>). Insertion Sort and Bubble Sort are stable; swap-based Selection Sort is not.</p>
+        <pre data-py-example data-title="Try It · 3-Line Swap &amp; Backward range()" data-expected-output="After swap: [102, 103, 104, 890]
+3 890
+2 104
+1 103
+0 102">a = [102, 890, 104, 103]
+temp = a[1]
+a[1] = a[3]
+a[3] = temp
+print("After swap:", a)
+for k in range(3, -1, -1):
+    print(k, a[k])</pre>
+
+        <h3>Extra B · Bubble Sort Animation &amp; Code</h3>
+        <div data-anim="w4-bubble-sort"></div>
+        <pre data-py-example data-title="Try It · Bubble Sort With Operation Counters" data-expected-output="Sorted: [12, 15, 24, 29, 38]
+Comparisons: 10 Swaps: 7">def bubble_sort_counted(a):
+    n = len(a)
+    comps = 0
+    swaps = 0
+    for p in range(n - 1):
+        swapped = False
+        for j in range(n - 1 - p):
+            comps = comps + 1
+            if a[j] &gt; a[j + 1]:
+                temp = a[j]
+                a[j] = a[j + 1]
+                a[j + 1] = temp
+                swaps = swaps + 1
+                swapped = True
+        if not swapped:
+            print("Sorted:", a)
+            print("Comparisons:", comps, "Swaps:", swaps)
+            return a
+    print("Sorted:", a)
+    print("Comparisons:", comps, "Swaps:", swaps)
+    return a
+
+readings = [38, 15, 29, 12, 24]
+bubble_sort_counted(readings)</pre>
+
+        <h3>Extra C · 3-Way Sort Race</h3>
+        <div data-anim="w4-sort-race"></div>
+
+        <h3>Extra D · Sort by Hand: Bubble Sort (Level 3)</h3>
+        <div data-game="w4-sort-by-hand" data-levels="3"></div>
+
+        <h3>Extra E · Stretch &amp; Challenge Exercises</h3>
+        <div data-py-exercise data-week="4" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Insertion Sort Descending on a Copy">
+          <div class="ex-prompt"><p>Write <code>insertion_sort_descending(vals)</code> that returns a <strong>new list</strong> sorted largest to smallest without mutating <code>vals</code>.</p></div>
+          <script type="text/plain" class="ex-starter">def insertion_sort_descending(vals):
     # Return a new descending list without mutating vals
     return []</script>
-        <script type="text/plain" class="ex-tests">orig = [14, 48, 22, 48, 9]
+          <script type="text/plain" class="ex-tests">orig = [14, 48, 22, 48, 9]
 res = insertion_sort_descending(orig)
 if res == [48, 48, 22, 14, 9] and orig == [14, 48, 22, 48, 9]:
     print("PASS: sorts descending without mutating caller orig")
@@ -312,15 +278,15 @@ if insertion_sort_descending([]) == [] and insertion_sort_descending([5]) == [5]
     print("PASS: handles empty and single-item inputs")
 else:
     print("FAIL: edge case [] or [5] failed")</script>
-        <div class="ex-hint"><p>Start with <code>out = vals.copy()</code>. Inside Insertion Sort, shift while <code>j &gt;= 0 and out[j] &lt; key</code> instead of <code>&gt;</code>!</p></div>
-      </div>
+          <div class="ex-hint"><p>Start with <code>out = vals.copy()</code> and shift while <code>j &gt;= 0 and out[j] &lt; key</code>.</p></div>
+        </div>
 
-      <div data-py-exercise data-week="4" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Count Total Insertion Shifts">
-        <div class="ex-prompt"><p>Write <code>count_insertion_shifts(vals)</code> that runs ascending Insertion Sort on a copy of <code>vals</code> and returns the total number of right-shift assignments (<code>out[j + 1] = out[j]</code>) executed (do not mutate <code>vals</code>).</p></div>
-        <script type="text/plain" class="ex-starter">def count_insertion_shifts(vals):
+        <div data-py-exercise data-week="4" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Count Total Insertion Shifts">
+          <div class="ex-prompt"><p>Write <code>count_insertion_shifts(vals)</code> returning the total right-shifts executed by ascending Insertion Sort on a copy of <code>vals</code>.</p></div>
+          <script type="text/plain" class="ex-starter">def count_insertion_shifts(vals):
     # Return total right-shifts executed by ascending insertion sort
     return -1</script>
-        <script type="text/plain" class="ex-tests">sample = [10, 20, 30, 40]
+          <script type="text/plain" class="ex-tests">sample = [10, 20, 30, 40]
 if count_insertion_shifts(sample) == 0:
     print("PASS: already-sorted input performs 0 shifts")
 else:
@@ -336,42 +302,13 @@ if count_insertion_shifts([32, 16, 32, 12, 26]) == 6:
     print("PASS: handles ties accurately (6 shifts, NOT >=)")
 else:
     print("FAIL: expected 6 shifts for [32, 16, 32, 12, 26]")</script>
-        <div class="ex-hint"><p>Increment <code>shifts = shifts + 1</code> inside the <code>while j &gt;= 0 and out[j] &gt; key:</code> loop each time <code>out[j + 1] = out[j]</code> runs (do not count placing <code>key</code> itself).</p></div>
-      </div>
+          <div class="ex-hint"><p>Count each <code>out[j + 1] = out[j]</code> inside the <code>while</code> loop.</p></div>
+        </div>
 
-      <div class="section-done-bar">
-        <span>Completed all three coding exercises?</span>
-        <button class="done-toggle" type="button" data-section-done="w4:exercises">Mark section done</button>
+        <h3>Extra F · Extra Practice Quiz Questions</h3>
+        <div id="w4-quiz-extra-host"></div>
       </div>
-    </section>
-
-    <!-- UNIT 7: PRACTICE QUIZ -->
-    <section id="sec-quiz" aria-labelledby="h-quiz">
-      <h2 id="h-quiz"><span class="step-tag">7</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
-      <p>Check each question immediately (targeted hints on misconceptions) or click <strong>Check all answers</strong>.</p>
-      <div id="w4-quiz-host"></div>
-    </section>
-
-    <section aria-labelledby="h-next">
-      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Hand-Trace Worksheet</h3>
-          <p>Printable A4 tracing of Bubble, Selection, Insertion, and duplicate stability.</p>
-          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
-        </article>
-        <article class="card">
-          <h3>Visual Cheat Sheet</h3>
-          <p>One-page printable summary of all three sorts, Big-O costs, stability, and traps.</p>
-          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
-        </article>
-        <article class="card">
-          <h3>Weekly Assignment</h3>
-          <p>Personalized Part A sorting trace + Part B variations + noisy distance-sensor median filter.</p>
-          <a class="btn" href="assignment.html">Open Assignment</a>
-        </article>
-      </div>
-    </section>
+    </details>
   </main>
 
   <script>
@@ -380,8 +317,8 @@ else:
         window.DSAQuiz.mount(document.getElementById("w4-recap-host"), {
           week: 4,
           bank: window.DSA_RECAP_W4,
-          count: 5,
-          title: "Quick Recall · 5 Week 3 Questions",
+          count: 3,
+          title: "Quick Recall · 3 Week 3 Questions",
           hideRedraw: true,
           saveScore: false
         });
@@ -390,7 +327,15 @@ else:
         window.DSAQuiz.mount(document.getElementById("w4-quiz-host"), {
           week: 4,
           bank: window.DSA_QUIZ_W4,
-          count: 10
+          filter: "core",
+          count: 6
+        });
+        window.DSAQuiz.mount(document.getElementById("w4-quiz-extra-host"), {
+          week: 4,
+          bank: window.DSA_QUIZ_W4,
+          filter: "extra",
+          count: 6,
+          title: "Extra Quiz (Optional Practice)"
         });
       }
     });
