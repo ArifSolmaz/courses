@@ -1,4 +1,4 @@
-"""Visible self-checks for Week 1 assignment.
+"""Visible self-checks for Week 1 assignment (Core Part B + Optional Bonus Part C).
 Run with:
   macOS/Linux: python3 test_w1.py
   Windows:     python test_w1.py
@@ -20,28 +20,24 @@ def run_tests():
             print(f"[FAIL] {name}: expected {expected!r}, got {actual!r}")
             failed += 1
 
-    # Part B.1: longest_overheat_streak
-    check("B1 normal streak", s.longest_overheat_streak([20, 30, 31, 25, 32, 33, 34], 28), 3)
-    check("B1 none above limit", s.longest_overheat_streak([20, 21, 22], 25), 0)
-    check("B1 empty list", s.longest_overheat_streak([], 25), 0)
-
-    # Part B.2: clamp_readings_copy
+    # Part B (Core, 60 pts): clamp_readings_copy
     raw = [18.0, 25.0, 42.0]
     clamped = s.clamp_readings_copy(raw, 20.0, 40.0)
-    check("B2 clamped values", clamped, [20.0, 25.0, 40.0])
-    check("B2 input unchanged (with valid output)", [clamped, raw], [[20.0, 25.0, 40.0], [18.0, 25.0, 42.0]])
+    check("B clamped values", clamped, [20.0, 25.0, 40.0])
+    check("B input unchanged (with valid output)", [clamped, raw], [[20.0, 25.0, 40.0], [18.0, 25.0, 42.0]])
+    check("B boundary values stay unchanged", s.clamp_readings_copy([20.0, 40.0], 20.0, 40.0), [20.0, 40.0])
+    check("B empty list", s.clamp_readings_copy([], 0.0, 10.0), [])
 
-    # Part B.3: count_sudden_jumps
-    check("B3 jumps mixed", s.count_sudden_jumps([20.0, 21.0, 25.0, 21.5], 2.5), 2)
-    check("B3 single reading", s.count_sudden_jumps([10.0], 1.0), 0)
-    check("B3 empty list", s.count_sudden_jumps([], 1.0), 0)
+    print(f"\nCore Summary: {passed} passed, {failed} failed.")
 
-    # Part C: bioreactor_report (smoke check on small sample)
-    sample = [36.0, 40.0, 40.2, 34.0]
-    rep = s.bioreactor_report(sample, 35.0, 39.0, 2.0)
-    check("C sample report", rep, [3, 2, 2])
+    # Part C (Optional Bonus, up to +10 pts)
+    bonus_sample = [36.0, 40.0, 40.2, 34.0]
+    rep = s.bioreactor_report(bonus_sample, 35.0, 39.0, 2.0)
+    if rep == [3, 2, 2]:
+        print("[PASS] Bonus C sample report")
+    else:
+        print(f"[SKIP/FAIL] Bonus C (optional): expected [3, 2, 2], got {rep!r}")
 
-    print(f"\nSummary: {passed} passed, {failed} failed.")
     if failed:
         sys.exit(1)
 

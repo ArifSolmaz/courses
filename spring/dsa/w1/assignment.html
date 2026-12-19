@@ -14,9 +14,9 @@
 
   <main class="container" id="main">
     <section class="hero">
-      <p class="eyebrow">Week 1 Assignment · ~2–3 Hours · Due Before Week 2</p>
-      <h1>Sensor Streak, Clamping &amp; Bioreactor Log</h1>
-      <p class="lede">Complete Parts A, B, and C inside <code>starter/w1_starter.py</code> and test locally with plain <code>python3 test_w1.py</code> (macOS/Linux) or <code>python test_w1.py</code> (Windows). Use only Week 1 Python (no imports, no slicing, no built-in <code>min</code>/<code>max</code>/<code>abs</code>).</p>
+      <p class="eyebrow">Week 1 Assignment · ~60–90 Minutes · Due Before Week 2</p>
+      <h1>Alias Trace and Safe Clamping</h1>
+      <p class="lede">Complete Parts A and B inside <code>starter/w1_starter.py</code>. Part C is an optional bonus (up to +10 points; total score is capped at 100). Test locally with plain <code>python3 test_w1.py</code> (macOS/Linux) or <code>python test_w1.py</code> (Windows). Use only Week 1 Python.</p>
       <div class="btn-row">
         <a class="btn btn-secondary" href="index.html">← Back to Week 1</a>
         <a class="btn" href="starter/w1_starter.py" download>Download w1_starter.py</a>
@@ -26,10 +26,10 @@
     </section>
 
     <section class="card">
-      <h2 style="margin-top:0">Part A · Personalized Trace by Hand (25 pts)</h2>
-      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code> (for example, ID <code>202401583</code> gives <code>d1 = 1, d2 = 5, d3 = 8, d4 = 3</code>). Build your personal starting list:</p>
+      <h2 style="margin-top:0">Part A · Personalized Trace by Hand (40 pts)</h2>
+      <p>Take the <strong>last 4 digits</strong> of your Student ID as <code>d1 d2 d3 d4</code> (for example, ID <code>202401583</code> gives <code>d1 = 1, d2 = 5, d3 = 8, d4 = 3</code>). Build your starting list:</p>
       <pre><code>raw = [20 + d1, 25 + d2, 18 + d3, 30 + d4, 22 + d1]</code></pre>
-      <p>Now trace this exact Python script <strong>by hand on paper</strong>:</p>
+      <p>Trace this Python script <strong>by hand on paper</strong>:</p>
       <pre><code>copy_log = raw.copy()
 alias_log = raw
 alias_log[2] = alias_log[2] + 10
@@ -42,30 +42,26 @@ for i in range(len(raw)):
         alert_count = alert_count + 1
     if raw[i] &gt; raw[peak_index]:
         peak_index = i</code></pre>
-      <p>Enter your student ID and your four traced answers into the marked Part A variables at the top of <code>w1_starter.py</code>: <code>STUDENT_ID</code>, <code>PART_A_RAW_AFTER</code>, <code>PART_A_COPY_AFTER</code>, <code>PART_A_ALERT_COUNT</code>, and <code>PART_A_PEAK_INDEX</code>.</p>
+      <p>Type your Student ID and four answers into the Part A variables at the top of <code>w1_starter.py</code>: <code>STUDENT_ID</code>, <code>PART_A_RAW_AFTER</code>, <code>PART_A_COPY_AFTER</code>, <code>PART_A_ALERT_COUNT</code>, and <code>PART_A_PEAK_INDEX</code>.</p>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part B · Code Variations in Python (45 pts)</h2>
-      <p>Implement these three functions in <code>w1_starter.py</code> using only Week 1 Python:</p>
-      <ol>
-        <li><code>longest_overheat_streak(temps, limit)</code> — return the length of the longest run of <strong>consecutive</strong> readings strictly greater than <code>limit</code>. Return <code>0</code> if none exceed <code>limit</code> or if <code>temps</code> is empty.</li>
-        <li><code>clamp_readings_copy(temps, low, high)</code> — return a <strong>new</strong> list where any reading below <code>low</code> becomes <code>low</code> and any reading above <code>high</code> becomes <code>high</code>, without mutating <code>temps</code>.</li>
-        <li><code>count_sudden_jumps(temps, max_step)</code> — compare each reading <code>temps[i]</code> with the previous reading <code>temps[i - 1]</code> (for <code>i</code> from <code>1</code> to <code>len(temps) - 1</code>). Count how many adjacent differences are strictly greater than <code>max_step</code> in magnitude (write a manual absolute difference using <code>if diff &lt; 0: diff = -diff</code>).</li>
-      </ol>
+      <h2 style="margin-top:0">Part B · One Core Function (60 pts)</h2>
+      <p>Implement <strong>one</strong> function in <code>w1_starter.py</code> using only Week 1 Python (about 10 lines, no imports, no slicing):</p>
+      <p><code>clamp_readings_copy(temps, low, high)</code> — return a <strong>new</strong> list where any reading below <code>low</code> becomes <code>low</code>, any reading above <code>high</code> becomes <code>high</code>, and all other readings stay the same. Do <strong>not</strong> change <code>temps</code>.</p>
+      <pre><code>clamp_readings_copy([18.0, 25.0, 42.0], 20.0, 40.0)  # -&gt; [20.0, 25.0, 40.0]</code></pre>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part C · Mechatronics Application: Bioreactor Thermal Log (30 pts)</h2>
-      <p>A fermentation bioreactor must stay within <code>[35.0, 39.0] °C</code>, and adjacent 1-minute samples should not jump by more than <code>2.0 °C</code>. The 24-sample log <code>BIOREACTOR_LOG_C</code> is provided in <code>w1_starter.py</code> (and in <code>bioreactor_log_w1.txt</code>).</p>
-      <p>Implement <code>bioreactor_report(temps, low_ok, high_ok, max_jump)</code> returning a 3-element list:</p>
-      <pre><code>[out_of_range_count, longest_high_streak, jump_count]</code></pre>
-      <p>where <code>out_of_range_count</code> counts readings strictly below <code>low_ok</code> OR strictly above <code>high_ok</code>, <code>longest_high_streak</code> reuses <code>longest_overheat_streak(temps, high_ok)</code>, and <code>jump_count</code> reuses <code>count_sudden_jumps(temps, max_jump)</code>.</p>
+      <h2 style="margin-top:0">Part C · Optional Bonus: Bioreactor Thermal Log <span class="extra-badge">Bonus +10 pts</span></h2>
+      <p>This part is <strong>optional</strong>. Bonus points only make up lost points from Parts A and B (total is capped at 100).</p>
+      <p>A bioreactor must stay inside <code>[35.0, 39.0] °C</code>, and adjacent 1-minute samples should not jump by more than <code>2.0 °C</code>. The 24-sample log <code>BIOREACTOR_LOG_C</code> is in <code>w1_starter.py</code> (and <code>bioreactor_log_w1.txt</code>).</p>
+      <p>Implement <code>bioreactor_report(temps, low_ok, high_ok, max_jump)</code> returning <code>[out_of_range_count, longest_high_streak, jump_count]</code> (you may use the optional helper stubs <code>longest_overheat_streak</code> and <code>count_sudden_jumps</code>).</p>
     </section>
 
     <div class="callout" style="margin-top:1rem">
       <span class="callout-label">How to Check &amp; Submit</span>
-      <p>Run <code>python3 test_w1.py</code> (macOS/Linux) or <code>python test_w1.py</code> (Windows) in the <code>starter/</code> folder until all visible checks pass. Note: hidden edge-case tests will also run when grading, and you may be asked to explain your own submission.</p>
+      <p>Run <code>python3 test_w1.py</code> (macOS/Linux) or <code>python test_w1.py</code> (Windows) in <code>starter/</code>. Hidden edge-case tests also run during grading, and you may be asked to explain your own submission.</p>
     </div>
   </main>
 </body>

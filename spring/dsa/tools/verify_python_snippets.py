@@ -185,10 +185,17 @@ def verify_week(week_num):
     # 4. Declarative quiz & recap code verification
     quiz_js = wdir / "data/quiz.js"
     verify_quiz_bank(quiz_js, f"DSA_QUIZ_W{week_num}", 20, f"w{week_num} quiz")
+    quiz_json = subprocess.check_output(
+        ["node", "-e", f"const fs=require('fs'); const w={{}}; eval(fs.readFileSync({str(quiz_js)!r},'utf8').replace('window.','w.')); console.log(JSON.stringify(w.DSA_QUIZ_W{week_num}));"],
+        cwd=REPO_ROOT,
+        text=True,
+    )
+    core_qs = [q for q in json.loads(quiz_json) if not q.get("extra")]
+    assert len(core_qs) >= 12, f"w{week_num} quiz must have >= 12 core (non-extra) questions, got {len(core_qs)}"
 
     recap_js = wdir / "data/recap.js"
     if recap_js.exists():
-        verify_quiz_bank(recap_js, f"DSA_RECAP_W{week_num}", 5, f"w{week_num} recap")
+        verify_quiz_bank(recap_js, f"DSA_RECAP_W{week_num}", 3, f"w{week_num} recap")
 
 
 def main():

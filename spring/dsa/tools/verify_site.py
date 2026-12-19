@@ -257,6 +257,20 @@ def main():
 
         print(f"PASS: Week {w} strict Python allow-list AST & wording checks.")
 
+        # Core prose word count & section count check (when Extra section is present)
+        if 'id="sec-extra"' in w_html:
+            m_main = re.search(r"<main[^>]*>(.*?)</main>", w_html, re.DOTALL)
+            main_html = m_main.group(1) if m_main else w_html
+            core_html = main_html.split('<section id="sec-extra"', 1)[0]
+            core_html = core_html.split('<details id="sec-extra"', 1)[0]
+            prose = re.sub(r"<(script|style|pre|svg)[^>]*>.*?</\1>", " ", core_html, flags=re.DOTALL | re.I)
+            prose = re.sub(r"<[^>]+>", " ", prose)
+            prose = html.unescape(prose)
+            core_words = len(re.findall(r"[A-Za-z0-9_]+", prose))
+            core_secs = len(re.findall(r"<section\b", core_html))
+            assert core_words <= 850, f"Week {w} core prose too long: {core_words} words (target <= 800, max 850)"
+            print(f"INFO: Week {w} core prose = {core_words} words, core <section> = {core_secs}.")
+
 
 if __name__ == "__main__":
     main()
