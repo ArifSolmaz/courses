@@ -5,54 +5,47 @@
 # ==============================================================================
 from collections import deque
 
-# --- PART A: Fill in your Student ID and your hand-traced results ---
+# --- PART A (40 pts): Fill in your Student ID and hand-traced results ---
 STUDENT_ID = ""
 PART_A_POP_SEQUENCE = []
 PART_A_STACK_LEFT = []
-PART_A_RING_BUF = []
-PART_A_RING_HEAD = -1
+PART_A_DEQUE_OUT = []
 
 
-# --- PART B: Implement these functions / classes ---
-def evaluate_rpn(tokens):
-    """Evaluate integer RPN token list supporting '+', '-', '*' using a stack."""
-    # TODO: Return None if len(tokens) == 0, else integer result
-    return -999
-
-
-class CommandRingQueue:
-    """Fixed-capacity FIFO queue with refuse-when-full policy."""
-
-    def __init__(self, cap):
-        # TODO: Initialize buf = [0] * cap, cap, head, tail, count
-        self.cap = cap
-
-    def enqueue(self, cmd):
-        """Return False if full without overwriting; otherwise store cmd and return True."""
-        # TODO: Guard count == cap first
-        return None
-
-    def dequeue(self):
-        """Raise IndexError if empty; otherwise remove and return oldest command."""
-        # TODO: Raise IndexError if count == 0, else wrap head % cap
-        return None
-
-    def size(self):
-        """Return active count of queued commands."""
-        return -1
-
-
+# --- PART B (60 pts): Implement this one core function ---
 def drain_until_stop(cmd_deque):
     """Pop left from cmd_deque until empty or 'STOP' (discard 'STOP', keep trailing)."""
     # TODO: Execute without using break (use a boolean flag in while condition)
     return ["UNIMPLEMENTED"]
 
 
-# --- PART C: Ultrasonic Distance Stream Through Overwrite Moving-Average Ring ---
+# --- PART C (Optional bonus, up to +10 pts; total capped at 100) ---
+def evaluate_rpn(tokens):
+    """Optional bonus helper: evaluate integer RPN tokens supporting '+', '-', '*'."""
+    # TODO (optional bonus)
+    return -999
+
+
+class CommandRingQueue:
+    """Optional bonus helper: fixed-capacity FIFO queue with refuse-when-full policy."""
+
+    def __init__(self, cap):
+        self.cap = cap
+
+    def enqueue(self, cmd):
+        return None
+
+    def dequeue(self):
+        return None
+
+    def size(self):
+        return -1
+
+
 CNC_FLOW_W5 = [20, 40, 60, 80, 100, 60, 80, 120]
 
 
 def smooth_distance_stream(samples, cap):
-    """Feed samples into cap-sized overwrite ring buffer; return average after each sample."""
-    # TODO: Return [] if cap < 1; average ONLY active count samples after each push
+    """Optional bonus: overwrite ring buffer; return average after each sample."""
+    # TODO (optional bonus)
     return [-1.0]

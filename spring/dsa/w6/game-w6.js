@@ -1,9 +1,8 @@
 /* ==========================================================================
    DSA Week 6 Game — "Rewire It" (Pointer Assignment Order Puzzle)
-   Mechanic IS pointer rewiring order:
-   - Level 1 (Untimed): Insert new_node at head
-   - Level 2: Insert new_node after cur without orphaning the tail
-   - Level 3: Delete head then delete middle node without losing nodes
+   - Level 1 (Untimed, Core): Insert new_node at head
+   - Level 2 (Core): Delete head node safely (save old, then move head)
+   - Level 3 (Extra): Insert new_node after cur without orphaning the tail
    Clicking wrong assignment order visibly orphans nodes as "✕ Lost"
    on the shared DSAViz LinkedListView and deducts a star (3 mistakes = loss).
    ========================================================================== */
@@ -26,9 +25,14 @@
 
   function mountAll() {
     if (!global.DSAGame || !global.DSAViz) return;
-    var host = document.querySelector('[data-game="w6-rewire-it"]');
-    if (!host) return;
+    var hosts = document.querySelectorAll('[data-game="w6-rewire-it"]');
+    if (!hosts.length) return;
+    hosts.forEach(function (host) {
+      mountOne(host);
+    });
+  }
 
+  function mountOne(host) {
     global.DSAGame.mount(host, {
       week: 6,
       id: "w6-rewire-it",
@@ -126,90 +130,88 @@
             if (stepMode === "orphan") {
               return {
                 nodes: [
-                  { id: "a", val: 10, nextId: "b" },
-                  { id: "b", val: 25, nextId: "new", role: "compare" },
-                  { id: "new", val: 33, nextId: null, pointToNone: true, x: 245, y: 36, role: "move" },
-                  { id: "c", val: 40, nextId: "d", lost: true, x: 270, y: 150 },
-                  { id: "d", val: 55, nextId: null, lost: true, x: 384, y: 150 }
+                  { id: "a", val: 10, nextId: "b", lost: true, x: 42, y: 150 },
+                  { id: "b", val: 25, nextId: "c", lost: true, x: 156, y: 150 },
+                  { id: "c", val: 40, nextId: null, lost: true, x: 270, y: 150 }
                 ],
-                pointers: { head: "a", cur: "b", new_node: "new" }
+                pointers: { head: null }
               };
             }
             if (stepMode === "step1") {
               return {
                 nodes: [
-                  { id: "a", val: 10, nextId: "b" },
-                  { id: "b", val: 25, nextId: "c", role: "compare" },
-                  { id: "c", val: 40, nextId: "d" },
-                  { id: "d", val: 55, nextId: null, pointToNone: true },
-                  { id: "new", val: 33, nextId: "c", x: 185, y: 36, role: "move" }
+                  { id: "a", val: 10, nextId: "b", role: "compare" },
+                  { id: "b", val: 25, nextId: "c", role: "active" },
+                  { id: "c", val: 40, nextId: null, pointToNone: true }
                 ],
-                pointers: { head: "a", cur: "b", new_node: "new" }
+                pointers: { head: "a", old: "a" }
               };
             }
             if (stepMode === "win") {
               return {
                 nodes: [
-                  { id: "a", val: 10, nextId: "b", role: "done" },
-                  { id: "b", val: 25, nextId: "new", role: "done" },
-                  { id: "new", val: 33, nextId: "c", role: "done" },
-                  { id: "c", val: 40, nextId: "d", role: "done" },
-                  { id: "d", val: 55, nextId: null, pointToNone: true, role: "done" }
+                  { id: "b", val: 25, nextId: "c", role: "done" },
+                  { id: "c", val: 40, nextId: null, pointToNone: true, role: "done" }
                 ],
-                pointers: { head: "a" }
+                pointers: { head: "b" }
               };
             }
+            return {
+              nodes: [
+                { id: "a", val: 10, nextId: "b", role: "active" },
+                { id: "b", val: 25, nextId: "c" },
+                { id: "c", val: 40, nextId: null, pointToNone: true }
+              ],
+              pointers: { head: "a" }
+            };
+          }
+
+          // Level 3 (Extra): Insert new_node (33) after cur (25)
+          if (stepMode === "orphan") {
+            return {
+              nodes: [
+                { id: "a", val: 10, nextId: "b" },
+                { id: "b", val: 25, nextId: "new", role: "compare" },
+                { id: "new", val: 33, nextId: null, pointToNone: true, x: 245, y: 36, role: "move" },
+                { id: "c", val: 40, nextId: "d", lost: true, x: 270, y: 150 },
+                { id: "d", val: 55, nextId: null, lost: true, x: 384, y: 150 }
+              ],
+              pointers: { head: "a", cur: "b", new_node: "new" }
+            };
+          }
+          if (stepMode === "step1") {
             return {
               nodes: [
                 { id: "a", val: 10, nextId: "b" },
                 { id: "b", val: 25, nextId: "c", role: "compare" },
                 { id: "c", val: 40, nextId: "d" },
                 { id: "d", val: 55, nextId: null, pointToNone: true },
-                { id: "new", val: 33, nextId: null, x: 185, y: 36, role: "move" }
+                { id: "new", val: 33, nextId: "c", x: 185, y: 36, role: "move" }
               ],
               pointers: { head: "a", cur: "b", new_node: "new" }
-            };
-          }
-
-          // Level 3: delete head (10), then delete middle (30 after prev=20)
-          if (stepMode === "orphan") {
-            return {
-              nodes: [
-                { id: "a", val: 10, nextId: "b", lost: true, x: 42, y: 150 },
-                { id: "b", val: 20, nextId: "c", lost: true, x: 156, y: 150 },
-                { id: "c", val: 30, nextId: "d", lost: true, x: 270, y: 150 },
-                { id: "d", val: 40, nextId: null, lost: true, x: 384, y: 150 }
-              ],
-              pointers: { head: null }
-            };
-          }
-          if (stepMode === "step1") {
-            return {
-              nodes: [
-                { id: "b", val: 20, nextId: "c", role: "pivot" },
-                { id: "c", val: 30, nextId: "d", role: "compare" },
-                { id: "d", val: 40, nextId: null, pointToNone: true }
-              ],
-              pointers: { head: "b", prev: "b", cur: "c" }
             };
           }
           if (stepMode === "win") {
             return {
               nodes: [
-                { id: "b", val: 20, nextId: "d", role: "done" },
-                { id: "d", val: 40, nextId: null, pointToNone: true, role: "done" }
+                { id: "a", val: 10, nextId: "b", role: "done" },
+                { id: "b", val: 25, nextId: "new", role: "done" },
+                { id: "new", val: 33, nextId: "c", role: "done" },
+                { id: "c", val: 40, nextId: "d", role: "done" },
+                { id: "d", val: 55, nextId: null, pointToNone: true, role: "done" }
               ],
-              pointers: { head: "b" }
+              pointers: { head: "a" }
             };
           }
           return {
             nodes: [
-              { id: "a", val: 10, nextId: "b", role: "active" },
-              { id: "b", val: 20, nextId: "c", role: "pivot" },
-              { id: "c", val: 30, nextId: "d", role: "compare" },
-              { id: "d", val: 40, nextId: null, pointToNone: true }
+              { id: "a", val: 10, nextId: "b" },
+              { id: "b", val: 25, nextId: "c", role: "compare" },
+              { id: "c", val: 40, nextId: "d" },
+              { id: "d", val: 55, nextId: null, pointToNone: true },
+              { id: "new", val: 33, nextId: null, x: 185, y: 36, role: "move" }
             ],
-            pointers: { head: "a", prev: "b", cur: "c" }
+            pointers: { head: "a", cur: "b", new_node: "new" }
           };
         }
 
@@ -239,38 +241,36 @@
             ],
             wrongMsg: function (cid) {
               return cid === "l1-head"
-                ? "✕ Orphaned [10 -> 25 -> 40]! Moving head = new_node BEFORE setting new_node.next drops the entire chain!"
+                ? "✕ Orphaned [10 -> 25 -> 40]! Moving head = new_node BEFORE setting new_node.next drops the chain!"
                 : "new_node.next is already wired to 10; now update head = new_node.";
             }
           },
           2: {
-            title: "Level 2 · Insert Waypoint 33 After cur (25)",
-            desc: "Splice new_node (33) between cur (25) and 40 without losing [40 -> 55]!",
+            title: "Level 2 · Delete Head Waypoint (10)",
+            desc: "Save a reference old = head, then move head forward to 25 so [25 -> 40] stays connected!",
             choices: [
-              { id: "l2-cur", label: "cur.next = new_node", expectStep: 1 },
-              { id: "l2-save", label: "new_node.next = cur.next", expectStep: 0 },
-              { id: "l2-bad", label: "head = new_node", expectStep: -1 }
+              { id: "l2-move", label: "head = head.next", expectStep: 1 },
+              { id: "l2-save", label: "old = head", expectStep: 0 },
+              { id: "l2-null", label: "head = None", expectStep: -1 }
             ],
             wrongMsg: function (cid) {
-              if (cid === "l2-cur") return "✕ Orphaned [40 -> 55]! Overwriting cur.next first cuts off the rest of the route!";
-              if (cid === "l2-bad") return "✕ Orphaned [10 -> 25 -> ...]! Never overwrite head when inserting in the middle!";
-              return "new_node.next is already saved; now point cur.next = new_node.";
+              if (cid === "l2-null") return "✕ head = None drops ALL waypoints!";
+              if (cid === "l2-move") return "Save old = head first so you still know which node was removed!";
+              return "old already points to 10; now advance head = head.next.";
             }
           },
           3: {
-            title: "Level 3 · Delete Head (10), Then Bypass cur (30)",
-            desc: "Step 1: remove waypoint 10 from head. Step 2: unlink middle waypoint 30 (using prev=20, cur=30) so [20 -> 40] survives!",
+            title: "Level 3 (Extra) · Insert Waypoint 33 After cur (25)",
+            desc: "Splice new_node (33) between cur (25) and 40 without losing [40 -> 55]!",
             choices: [
-              { id: "l3-delmid", label: "prev.next = cur.next", expectStep: 1 },
-              { id: "l3-delhead", label: "head = head.next", expectStep: 0 },
-              { id: "l3-null", label: "head = None", expectStep: -1 },
-              { id: "l3-cut", label: "prev.next = None", expectStep: -1 }
+              { id: "l3-cur", label: "cur.next = new_node", expectStep: 1 },
+              { id: "l3-save", label: "new_node.next = cur.next", expectStep: 0 },
+              { id: "l3-bad", label: "head = new_node", expectStep: -1 }
             ],
             wrongMsg: function (cid) {
-              if (cid === "l3-null") return "✕ head = None drops ALL waypoints in the path!";
-              if (cid === "l3-cut") return "✕ prev.next = None cuts off 40 too instead of skipping only 30!";
-              if (stepIdx === 0 && cid === "l3-delmid") return "Remove head (10) first before removing 30!";
-              return "Head (10) is already removed; now bypass 30 with prev.next = cur.next.";
+              if (cid === "l3-cur") return "✕ Orphaned [40 -> 55]! Overwriting cur.next first cuts off the rest of the route!";
+              if (cid === "l3-bad") return "✕ Orphaned [10 -> 25 -> ...]! Never overwrite head when inserting in the middle!";
+              return "new_node.next is already saved; now point cur.next = new_node.";
             }
           }
         };
@@ -310,7 +310,7 @@
                 if (stepIdx === 1) {
                   llView.update(buildState("step1"));
                   statusEl.textContent = "Step 2 of 2: complete the second assignment.";
-                  showFb(true, "Good! Pointer " + ch.label + " preserved all downstream waypoints.");
+                  showFb(true, "Good! Pointer " + ch.label + " preserved all nodes.");
                 } else {
                   done = true;
                   llView.update(buildState("win"));

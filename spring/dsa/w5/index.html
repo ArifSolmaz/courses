@@ -24,13 +24,12 @@
     <section class="hero">
       <p class="eyebrow">Week 5 &middot; CLO1, CLO3, CLO7</p>
       <h1>Stacks and Queues</h1>
-      <p class="lede">Mechatronics scenario: a 3D printer / CNC controller receives G-code motion lines over USB faster than stepper motors can finish them, so it holds waiting jobs in a <strong>FIFO command queue</strong> while a real-time moving-average sensor filter keeps the latest <em>N</em> samples inside a fixed-capacity <strong>ring buffer</strong>.</p>
+      <p class="lede">A 3D printer stores waiting G-code commands in a <strong>queue</strong>. A bracket checker stores open brackets in a <strong>stack</strong>. Both touch only the ends, so their steps run in <strong>O(1)</strong> time.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">Scenario: CNC command queue &amp; ring filter</span>
-        <span class="chip">Week 4 visual recap + 5 recall checks</span>
-        <span class="chip">3 animations (5 modes)</span>
-        <span class="chip">Game: Train Shunting</span>
-        <span class="chip">First Python classes + collections.deque</span>
+        <span class="chip chip-accent">Scenario: CNC command queue</span>
+        <span class="chip">Week 4 recap (3 questions)</span>
+        <span class="chip">2 core animations</span>
+        <span class="chip">Game: Train Shunting (Lv 1–2)</span>
       </div>
       <div class="btn-row">
         <a class="btn btn-secondary" href="worksheet.html">Printable Worksheet</a>
@@ -39,90 +38,36 @@
       </div>
     </section>
 
-    <!-- WEEK 4 RECAP -->
     <section id="sec-recap" class="card" aria-labelledby="h-recap">
-      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 4 Visual Recap &amp; 5 Quick Recall Checks</h2>
-      <p>Last week we rearranged lists anywhere in memory using O(1) extra space. This week we restrict access cleanly to the ends — making operations deterministic O(1) real-time steps.</p>
-      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen summary of Week 4 Bubble, Selection, and Insertion Sort" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
-        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
-        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Bubble Sort</text>
-        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Adjacent &gt; swaps</text>
-        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">O(n²) worst · O(n) with flag</text>
-
-        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-pivot)"/>
-        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-pivot)">Selection Sort</text>
-        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Min scan, &lt;= n - 1 swaps</text>
-        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Always O(n²) · Unstable</text>
-
-        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Insertion Sort</text>
-        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Key shifts into sorted prefix</text>
-        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Stable · O(n) nearly sorted</text>
-      </svg>
+      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 4 Recap</h2>
+      <p>Selection Sort swaps once per pass. Insertion Sort shifts items into a sorted left side and is <strong>O(n)</strong> on nearly sorted data.</p>
       <div id="w5-recap-host"></div>
     </section>
 
-    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
-      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
-      <ul style="margin-top:0.6rem">
-        <li>Distinguish <strong>LIFO</strong> (Stack) from <strong>FIFO</strong> (Queue) access rules and state the Big-O cost of <code>push</code>, <code>pop</code>, <code>peek</code>, <code>enqueue</code>, and <code>dequeue</code>.</li>
-        <li>Define your first Python classes (<code>class Stack</code>, <code>class RingBuffer</code>) with <code>__init__</code> and <code>self</code>.</li>
-        <li>Explain why <code>collections.deque</code> achieves O(1) <code>popleft()</code> where <code>list.pop(0)</code> costs O(n).</li>
-        <li>Build and trace both an <strong>overwrite</strong> ring buffer (sensor filter) and a <strong>refuse-when-full</strong> ring buffer (CNC command queue).</li>
-      </ul>
-    </section>
-
     <div class="callout python-box">
-      <span class="callout-label">Python You Need This Week (New Additions to Weeks 1–4)</span>
+      <span class="callout-label">Python You Need This Week</span>
       <ul>
-        <li><strong><code>class</code>, <code>__init__</code>, and <code>self</code>:</strong> a blueprint bundling state (like <code>self.items = []</code>) and operations together. Inside every method, <code>self</code> refers to the specific object calling it so two instances never collide.</li>
-        <li><strong><code>[0] * n</code>:</strong> creates a fixed-length list of <code>n</code> zeros (we track <code>self.count</code> separately so unused slots are never confused with active zeros).</li>
-        <li><strong>Modulo <code>%</code>:</strong> computes remainder after integer division — <code>(idx + 1) % cap</code> wraps back to <code>0</code> when <code>idx == cap - 1</code>.</li>
-        <li><strong><code>from collections import deque</code>:</strong> standard-library double-ended queue with O(1) <code>append(x)</code> and O(1) <code>popleft()</code>.</li>
-        <li><strong><code>raise IndexError("...")</code>:</strong> fails loudly when someone pops or dequeues from an empty structure instead of returning a misleading number.</li>
+        <li><strong><code>class</code>, <code>__init__</code>, <code>self</code>:</strong> a blueprint that holds data (like <code>self.items = []</code>) and methods together.</li>
+        <li><strong><code>from collections import deque</code>:</strong> a fast double-ended queue with O(1) <code>append(x)</code> and O(1) <code>popleft()</code>.</li>
+        <li><strong><code>raise IndexError("...")</code>:</strong> stops loudly when popping from an empty stack or queue.</li>
+        <li><strong>Used in Extra:</strong> <code>[0] * n</code> (fixed list of zeros) and modulo <code>%</code> (wrap-around index).</li>
       </ul>
-      <pre data-py-example data-title="Try It · Fixed Allocation [0] * 4 &amp; Modulo % Wrap-Around" data-expected-output="Initial backing list: [0, 0, 0, 0]
-Step 0 wraps to slot 0
-Step 1 wraps to slot 1
-Step 2 wraps to slot 2
-Step 3 wraps to slot 3
-Step 4 wraps to slot 0
-Step 5 wraps to slot 1">buf = [0] * 4
-print("Initial backing list:", buf)
-for step in range(6):
-    slot = step % 4
-    print("Step", step, "wraps to slot", slot)</pre>
-      <p style="margin-bottom:0"><strong>Need a refresher?</strong>
-        <a href="../../../fall/cp1/web/Week_06.html">CP1 W6: Lists</a> &middot;
-        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions</a> &middot;
-        <a href="../../../fall/cp1/web/Week_11.html">CP1 W11: Raising Errors</a>
+      <p style="margin-bottom:0"><strong>CP1 refresher:</strong>
+        <a href="../../../fall/cp1/web/Week_06.html">Lists</a> ·
+        <a href="../../../fall/cp1/web/Week_09.html">Functions</a> ·
+        <a href="../../../fall/cp1/web/Week_11.html">Errors</a>
       </p>
     </div>
 
-    <!-- KEY TERMS BEFORE FIRST USE (RULE 11) -->
-    <section class="card" aria-labelledby="h-terms" style="margin-top:1rem">
-      <h2 id="h-terms" style="margin-top:0;border:none;padding:0">LIFO vs. FIFO Access Rules (Defined Before We Build)</h2>
-      <div class="grid-2" style="margin-top:0.5rem">
-        <div style="padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-soft)">
-          <h3 style="margin-top:0">LIFO · Last-In, First-Out (Stack)</h3>
-          <p style="margin-bottom:0">All insertions (<code>push</code>) and removals (<code>pop</code>) happen at one open end called the <strong>top</strong>. Think of stacking calibration plates: the plate placed last is the first removed.</p>
-        </div>
-        <div style="padding:0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg-soft)">
-          <h3 style="margin-top:0">FIFO · First-In, First-Out (Queue)</h3>
-          <p style="margin-bottom:0">New items enter at the <strong>rear/tail</strong> (<code>enqueue</code>) and leave from the <strong>front/head</strong> (<code>dequeue</code>), just like a factory conveyor belt serving the oldest job first.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- UNIT 1: STACK & BRACKET MATCHING -->
+    <!-- CORE 1: STACK & BRACKET MATCHING -->
     <section id="sec-stack" aria-labelledby="h-stack">
-      <h2 id="h-stack"><span class="step-tag">1</span>LIFO Stack &amp; Your First Class (Plus Bracket Matching)</h2>
-      <p><strong>Mechatronics situation:</strong> A robot arm stacks trays vertically at a single pickup dock, or a CNC macro parser checks that every opening bracket <code>(</code> or <code>[</code> closes in exact reverse order. Wrapping a Python list inside <code>class Stack</code> ensures all operations touch only the list tail (<code>append</code> and <code>pop()</code> with no index), giving <strong>O(1) amortized push</strong> and <strong>O(1) pop/peek</strong>.</p>
-      <p>Switch between <strong>Stack Operations (+ Empty Pop)</strong> and <strong>Bracket Matching Application</strong> in the animation below.</p>
+      <h2 id="h-stack"><span class="step-tag">1</span>Stack (LIFO) and Bracket Matching</h2>
+      <p>A <strong>stack</strong> is <strong>LIFO</strong> (Last-In, First-Out). You add (<code>push</code>) and remove (<code>pop</code>) only at the top, like a pile of plates.</p>
+      <p>On a Python <code>list</code>, use <code>append(x)</code> and <code>pop()</code> at the end. Both are <strong>O(1)</strong>. Switch to the <strong>Brackets</strong> mode to see matching brackets.</p>
 
-      <div data-anim="w5-stack-plates"></div>
+      <div data-anim="w5-stack-plates" data-modes="ops,brackets"></div>
 
-      <pre data-py-example data-title="Try It · Building class Stack &amp; Checking Empty Guard" data-expected-output="Top plate: 30
+      <pre data-py-example data-title="Example 1 · class Stack" data-expected-output="Top plate: 30
 Popped: 30 then 20
 Still waiting: 1">class Stack:
     def __init__(self):
@@ -153,20 +98,25 @@ print("Popped:", dock.pop(), "then", dock.pop())
 print("Still waiting:", len(dock.items))</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand-Trace Check 1 · Bracket Matching</span>
-        <p style="margin-bottom:0">Trace <code>tokens = ["(", "[", ")", "]"]</code>: push <code>"("</code> -&gt; stack <code>["("]</code>; push <code>"["</code> -&gt; stack <code>["(", "["]</code>; see <code>")"</code> -&gt; pops <code>"["</code>, mismatch! Returns <code>False</code> right away.</p>
+        <span class="callout-label">Quick Check</span>
+        <p>Push <code>5</code>, push <code>8</code>, pop once, push <code>12</code>. What is on top of the stack now?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished stacks and brackets?</span>
+        <button class="done-toggle" type="button" data-section-done="w5:stack">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 2: FIFO QUEUE & DEQUE -->
+    <!-- CORE 2: QUEUE & DEQUE -->
     <section id="sec-queue" aria-labelledby="h-queue">
-      <h2 id="h-queue"><span class="step-tag">2</span>Conveyor-Belt FIFO Queue: List Trap vs. <code>collections.deque</code></h2>
-      <p><strong>Mechatronics situation:</strong> G-code commands <code>"G0"</code>, <code>"G1"</code>, <code>"M3"</code>, <code>"G2"</code> stream into a 3D printer/CNC motion planner. The planner must execute them strictly in arrival order (FIFO).</p>
-      <p>Why NOT use a plain Python list with <code>q.pop(0)</code>? Remember Week 3: deleting index <code>0</code> shifts all <code>n - 1</code> remaining commands left in <strong>O(n)</strong>! Python's standard library provides <code>collections.deque</code>, which supports both <code>append(x)</code> at the tail and <code>popleft()</code> at the front in <strong>O(1)</strong> time.</p>
+      <h2 id="h-queue"><span class="step-tag">2</span>Queue (FIFO) and <code>collections.deque</code></h2>
+      <p>A <strong>queue</strong> is <strong>FIFO</strong> (First-In, First-Out). Items enter at the back (<code>enqueue</code>) and leave from the front (<code>dequeue</code>), like a conveyor belt.</p>
+      <p>Do <strong>not</strong> use <code>list.pop(0)</code>: it shifts every item left in <strong>O(n)</strong>. Use <code>collections.deque</code> with <code>append(x)</code> and <code>popleft()</code> — both are <strong>O(1)</strong>.</p>
 
       <div data-anim="w5-queue-conveyor"></div>
 
-      <pre data-py-example data-title="Try It · CNC Motion Queue With collections.deque" data-expected-output="Executing: G0 X10
+      <pre data-py-example data-title="Example 2 · CNC Queue With collections.deque" data-expected-output="Executing: G0 X10
 Executing: G1 Y20
 Remaining in queue: 1">from collections import deque
 
@@ -179,24 +129,103 @@ print("Executing:", cmds.popleft())
 print("Remaining in queue:", len(cmds))</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand-Trace Check 2</span>
-        <p style="margin-bottom:0">Trace <code>deque()</code> with <code>append(1)</code>, <code>append(2)</code>, <code>popleft()</code>, <code>append(3)</code>, <code>popleft()</code>. Outputs are <code>1</code> then <code>2</code>; <code>3</code> stays waiting in front.</p>
+        <span class="callout-label">Quick Check</span>
+        <p>Start with an empty <code>deque</code>. Call <code>append(1)</code>, <code>append(2)</code>, <code>popleft()</code>, <code>append(3)</code>. What is left inside?</p>
+      </div>
+
+      <div class="section-done-bar">
+        <span>Finished queues and deque?</span>
+        <button class="done-toggle" type="button" data-section-done="w5:queue">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 3: FIXED-SIZE RING BUFFER -->
-    <section id="sec-ring" aria-labelledby="h-ring">
-      <h2 id="h-ring"><span class="step-tag">3</span>Fixed-Size Ring Buffer &amp; Two Overflow Policies</h2>
-      <p><strong>Mechatronics situation:</strong> An embedded microcontroller cannot resize arrays dynamically in a 1 kHz interrupt loop. Instead, it pre-allocates a fixed-size list <code>self.buf = [0] * cap</code> and wraps indices <code>head</code> (oldest active slot) and <code>tail</code> (next write slot) modulo <code>cap</code> — called a <strong>ring buffer</strong>.</p>
-      <ul>
-        <li><strong>Policy A · Moving-Average Sensor Filter (Overwrite oldest):</strong> when <code>self.count == self.cap</code>, writing at <code>tail</code> overwrites the oldest reading and advances <code>head = (head + 1) % cap</code> so only the newest <code>cap</code> readings stay active.</li>
-        <li><strong>Policy B · CNC Command Buffer (Refuse when full):</strong> silently overwriting an unexecuted cut instruction would crash the tool! When <code>self.count == self.cap</code>, <code>enqueue</code> returns <code>False</code> and rejects the new command until <code>dequeue</code> frees a slot.</li>
-      </ul>
-      <p>Look closely at the animation: unused slots show as dashed empty boxes <code>(—)</code> even though the underlying Python list <code>raw buf</code> physically holds initial <code>0</code>s or stale numbers.</p>
+    <!-- CORE 3: GAME -->
+    <section id="sec-game" aria-labelledby="h-game">
+      <h2 id="h-game"><span class="step-tag">3</span>Game: Train Shunting (Levels 1–2)</h2>
+      <p>Reorder incoming wagons using one LIFO siding stack. Level 3 is in Extra below.</p>
+      <div data-game="w5-train-shunting" data-levels="1,2"></div>
+      <div class="section-done-bar">
+        <span>Finished Levels 1 and 2?</span>
+        <button class="done-toggle" type="button" data-section-done="w5:game">Mark section done</button>
+      </div>
+    </section>
 
-      <div data-anim="w5-ring-buffer"></div>
+    <!-- CORE 4: CORE EXERCISE & PRACTICE QUIZ -->
+    <section id="sec-practice" aria-labelledby="h-exercises">
+      <h2 id="h-exercises"><span class="step-tag">4</span>Core Exercise &amp; Practice Quiz</h2>
+      <div data-py-exercise data-week="5" data-ex-id="ex1" data-level="Core" data-title="Core Exercise · Reverse a List Using a Stack">
+        <div class="ex-prompt"><p>Write <code>reverse_with_stack(vals)</code> that pushes all items onto a list stack (<code>.append()</code>) and pops them (<code>.pop()</code>) into a new reversed list. Do not change <code>vals</code>.</p></div>
+        <script type="text/plain" class="ex-starter">def reverse_with_stack(vals):
+    # Push all items onto a list stack, then pop into a new reversed list
+    return [-99]</script>
+        <script type="text/plain" class="ex-tests">orig = [10, 20, 30, 40]
+res = reverse_with_stack(orig)
+if res == [40, 30, 20, 10] and orig == [10, 20, 30, 40]:
+    print("PASS: reverses order via LIFO stack without mutating orig")
+else:
+    print("FAIL: expected [40, 30, 20, 10] with orig intact")
 
-      <pre data-py-example data-title="Try It · Overwrite Moving-Average Ring Filter (Active Count Only)" data-expected-output="After 2 samples: active count: 2 avg: 22.0
+if reverse_with_stack([]) == []:
+    print("PASS: empty list returns []")
+else:
+    print("FAIL: empty list should return []")
+
+if reverse_with_stack([7]) == [7]:
+    print("PASS: single item returns [7]")
+else:
+    print("FAIL: single item [7] failed")</script>
+        <div class="ex-hint"><p>Push: <code>for x in vals: st.append(x)</code>. Pop: <code>while len(st) &gt; 0: out.append(st.pop())</code>.</p></div>
+      </div>
+
+      <div id="w5-quiz-host" style="margin-top:1.5rem"></div>
+
+      <div class="section-done-bar">
+        <span>Finished the core exercise and quiz?</span>
+        <button class="done-toggle" type="button" data-section-done="w5:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <div class="grid-3" style="margin-top:1.5rem" aria-label="Week 5 links">
+      <article class="card">
+        <h3 style="margin-top:0">Worksheet</h3>
+        <p>One printable Stack &amp; Queue trace page.</p>
+        <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Cheat Sheet</h3>
+        <p>Stack vs. Queue costs and common mistakes.</p>
+        <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Assignment</h3>
+        <p>Part A hand trace (40) + Part B function (60) + bonus C.</p>
+        <a class="btn" href="assignment.html">Open Assignment</a>
+      </article>
+    </div>
+
+    <!-- EXTRA (OPTIONAL, NOT EXAMINED) -->
+    <details id="sec-extra" class="extra-section">
+      <summary>
+        <span>Extra (optional, not examined)</span>
+        <span class="extra-badge">Optional</span>
+      </summary>
+      <div class="extra-body">
+        <p>The fixed-size ring buffer, modulo wrap-around, game Level 3, extra exercises, and extra quiz questions are optional and <strong>not</strong> examined.</p>
+
+        <h3>Extra A · Fixed-Size Ring Buffer (<code>[0] * n</code> &amp; <code>%</code>)</h3>
+        <pre data-py-example data-title="Try It · Fixed Allocation [0] * 4 &amp; Modulo % Wrap-Around" data-expected-output="Initial backing list: [0, 0, 0, 0]
+Step 0 wraps to slot 0
+Step 1 wraps to slot 1
+Step 2 wraps to slot 2
+Step 3 wraps to slot 3
+Step 4 wraps to slot 0
+Step 5 wraps to slot 1">buf = [0] * 4
+print("Initial backing list:", buf)
+for step in range(6):
+    slot = step % 4
+    print("Step", step, "wraps to slot", slot)</pre>
+        <div data-anim="w5-ring-buffer"></div>
+        <pre data-py-example data-title="Try It · Overwrite Moving-Average Ring Filter (Active Count Only)" data-expected-output="After 2 samples: active count: 2 avg: 22.0
 After 5 samples (wrapped!): active buf: [30, 24, 22, 26] avg: 25.5">class MovingAverageRing:
     def __init__(self, cap):
         self.buf = [0] * cap
@@ -231,54 +260,16 @@ flt.push(26)
 flt.push(30)
 print("After 5 samples (wrapped!): active buf:", flt.buf, "avg:", flt.average())</pre>
 
-      <div class="callout">
-        <span class="callout-label">Hand-Trace Check 3</span>
-        <p style="margin-bottom:0">Why did <code>average()</code> loop over <code>range(self.count)</code> using <code>(self.head + step) % self.cap</code> instead of summing all of <code>self.buf</code>? After 2 samples, <code>self.buf</code> is <code>[20, 24, 0, 0]</code>; dividing by <code>4</code> would falsely dilute the temperature to <code>11.0</code>!</p>
-      </div>
-    </section>
+        <h3>Extra B · Train Shunting (Level 3)</h3>
+        <div data-game="w5-train-shunting" data-levels="3"></div>
 
-    <!-- UNIT 4: GAME -->
-    <section id="sec-game" aria-labelledby="h-game">
-      <h2 id="h-game"><span class="step-tag">4</span>Interactive Game — "Train Shunting"</h2>
-      <p>Reorder incoming rail wagons using a single <strong>LIFO siding stack</strong>! Decide at each step whether to hold the front wagon on the siding, pass it straight to output, or pop the siding top. Three invalid moves lose the level.</p>
-      <div data-game="w5-train-shunting"></div>
-    </section>
-
-    <!-- UNIT 5: CODING EXERCISES -->
-    <section id="sec-exercises" aria-labelledby="h-exercises">
-      <h2 id="h-exercises"><span class="step-tag">5</span>In-Page Python Coding Exercises</h2>
-      <p>Complete all three exercises using Week 1–5 Python (<code>class</code>, <code>self</code>, <code>[0] * n</code>, <code>%</code>, <code>deque</code>; no <code>in</code> operator, string loops, slicing, or <code>[::-1]</code>).</p>
-
-      <div data-py-exercise data-week="5" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Reverse a List Using a Stack">
-        <div class="ex-prompt"><p>Write <code>reverse_with_stack(vals)</code> that pushes every item from <code>vals</code> onto a temporary list stack (using <code>.append()</code>) and pops them (using <code>.pop()</code>) into a new reversed list without mutating <code>vals</code>.</p></div>
-        <script type="text/plain" class="ex-starter">def reverse_with_stack(vals):
-    # Push all items onto a list stack, then pop into a new reversed list
-    return [-99]</script>
-        <script type="text/plain" class="ex-tests">orig = [10, 20, 30, 40]
-res = reverse_with_stack(orig)
-if res == [40, 30, 20, 10] and orig == [10, 20, 30, 40]:
-    print("PASS: reverses order via LIFO stack without mutating orig")
-else:
-    print("FAIL: expected [40, 30, 20, 10] with orig intact")
-
-if reverse_with_stack([]) == []:
-    print("PASS: empty list returns []")
-else:
-    print("FAIL: empty list should return []")
-
-if reverse_with_stack([7]) == [7]:
-    print("PASS: single item returns [7]")
-else:
-    print("FAIL: single item [7] failed")</script>
-        <div class="ex-hint"><p>Push loop: <code>for x in vals: st.append(x)</code>. Pop loop: <code>while len(st) &gt; 0: out.append(st.pop())</code>.</p></div>
-      </div>
-
-      <div data-py-exercise data-week="5" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Multi-Bracket Matcher Over Token Lists">
-        <div class="ex-prompt"><p>Write <code>brackets_balanced(tokens)</code> where <code>tokens</code> is a list of single bracket strings from <code>"(", ")", "[", "]", "{", "}"</code>. Return <code>True</code> if properly nested and balanced, else <code>False</code>.</p></div>
-        <script type="text/plain" class="ex-starter">def brackets_balanced(tokens):
+        <h3>Extra C · Stretch &amp; Challenge Exercises</h3>
+        <div data-py-exercise data-week="5" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Multi-Bracket Matcher Over Token Lists">
+          <div class="ex-prompt"><p>Write <code>brackets_balanced(tokens)</code> for single bracket strings from <code>"(", ")", "[", "]", "{", "}"</code>.</p></div>
+          <script type="text/plain" class="ex-starter">def brackets_balanced(tokens):
     # Return True if every opener in token list matches its LIFO closer
     return None</script>
-        <script type="text/plain" class="ex-tests">if brackets_balanced(["(", "[", "{", "}", "]", ")"]) == True:
+          <script type="text/plain" class="ex-tests">if brackets_balanced(["(", "[", "{", "}", "]", ")"]) == True:
     print("PASS: nested (), [], {} returns True")
 else:
     print("FAIL: nested valid token list returned False")
@@ -292,12 +283,12 @@ if brackets_balanced(["(", "("]) == False and brackets_balanced([]) == True:
     print("PASS: unclosed openers return False and empty returns True")
 else:
     print("FAIL: edge check failed for unclosed or empty tokens")</script>
-        <div class="ex-hint"><p>Check openers with <code>tok == "(" or tok == "[" or tok == "{"</code>. On any closer, return <code>False</code> if stack is empty or popped top does not match.</p></div>
-      </div>
+          <div class="ex-hint"><p>Check openers with <code>tok == "(" or tok == "[" or tok == "{"</code>. On closer, fail if empty or top does not match.</p></div>
+        </div>
 
-      <div data-py-exercise data-week="5" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Moving-Average SensorRingBuffer Class">
-        <div class="ex-prompt"><p>Complete <code>class SensorRingBuffer</code> with <code>__init__(self, cap)</code>, <code>push(self, val)</code> (overwrite oldest when full), and <code>moving_average(self)</code> (returning <code>0.0</code> when empty, else mean of ONLY the <code>self.count</code> active readings).</p></div>
-        <script type="text/plain" class="ex-starter">class SensorRingBuffer:
+        <div data-py-exercise data-week="5" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Moving-Average SensorRingBuffer Class">
+          <div class="ex-prompt"><p>Complete <code>class SensorRingBuffer</code> with overwrite-when-full policy and <code>moving_average()</code> over active items only.</p></div>
+          <script type="text/plain" class="ex-starter">class SensorRingBuffer:
     def __init__(self, cap):
         # TODO: Initialize self.buf = [0] * cap, cap, head, tail, count
         self.cap = cap
@@ -309,7 +300,7 @@ else:
     def moving_average(self):
         # TODO: Sum only the active self.count items from head
         return -1.0</script>
-        <script type="text/plain" class="ex-tests">rb = SensorRingBuffer(3)
+          <script type="text/plain" class="ex-tests">rb = SensorRingBuffer(3)
 if rb.moving_average() == 0.0:
     print("PASS: empty buffer returns 0.0")
 else:
@@ -328,42 +319,13 @@ if rb.moving_average() == 30.0:
     print("PASS: overflow overwrites 10 with 40 -> mean(20, 30, 40) = 30.0")
 else:
     print("FAIL: expected 30.0 after wrap-around overwrite")</script>
-        <div class="ex-hint"><p>Walk active indices via <code>(self.head + k) % self.cap</code> for <code>k in range(self.count)</code>.</p></div>
-      </div>
+          <div class="ex-hint"><p>Walk active indices via <code>(self.head + k) % self.cap</code> for <code>k in range(self.count)</code>.</p></div>
+        </div>
 
-      <div class="section-done-bar">
-        <span>Completed all three coding exercises?</span>
-        <button class="done-toggle" type="button" data-section-done="w5:exercises">Mark section done</button>
+        <h3>Extra D · Extra Practice Quiz Questions</h3>
+        <div id="w5-quiz-extra-host"></div>
       </div>
-    </section>
-
-    <!-- UNIT 6: PRACTICE QUIZ -->
-    <section id="sec-quiz" aria-labelledby="h-quiz">
-      <h2 id="h-quiz"><span class="step-tag">6</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
-      <p>Check each question immediately (targeted hints on misconceptions) or click <strong>Check all answers</strong>.</p>
-      <div id="w5-quiz-host"></div>
-    </section>
-
-    <section aria-labelledby="h-next">
-      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Hand-Trace Worksheet</h3>
-          <p>Printable A4 tracing of LIFO stack, bracket stack, <code>deque</code>, and ring wrap-around.</p>
-          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
-        </article>
-        <article class="card">
-          <h3>Visual Cheat Sheet</h3>
-          <p>One-page printable summary of Stack vs Queue vs Ring Buffer, Big-O costs, and traps.</p>
-          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
-        </article>
-        <article class="card">
-          <h3>Weekly Assignment</h3>
-          <p>Personalized Part A traces + RPN/CommandRingQueue/drain_until_stop + CNC telemetry stream.</p>
-          <a class="btn" href="assignment.html">Open Assignment</a>
-        </article>
-      </div>
-    </section>
+    </details>
   </main>
 
   <script>
@@ -372,8 +334,8 @@ else:
         window.DSAQuiz.mount(document.getElementById("w5-recap-host"), {
           week: 5,
           bank: window.DSA_RECAP_W5,
-          count: 5,
-          title: "Quick Recall · 5 Week 4 Questions",
+          count: 3,
+          title: "Quick Recall · 3 Week 4 Questions",
           hideRedraw: true,
           saveScore: false
         });
@@ -382,7 +344,15 @@ else:
         window.DSAQuiz.mount(document.getElementById("w5-quiz-host"), {
           week: 5,
           bank: window.DSA_QUIZ_W5,
-          count: 10
+          filter: "core",
+          count: 6
+        });
+        window.DSAQuiz.mount(document.getElementById("w5-quiz-extra-host"), {
+          week: 5,
+          bank: window.DSA_QUIZ_W5,
+          filter: "extra",
+          count: 6,
+          title: "Extra Quiz (Optional Practice)"
         });
       }
     });
