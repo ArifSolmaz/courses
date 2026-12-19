@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Revision (`dsa-lighter`) — Stage A Complete; waiting for Core Exam Blueprint approval before Stage B (exam rewrite).**
+- **Revision (`dsa-lighter`) — Stage A & Stage B Complete; PR ready for instructor review.**
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -122,8 +122,13 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
     - Added `↺ Restart Level` to `w2/game-w2.js` so single-level Challenge Level 3 can reset cleanly without page reload.
     - Verified: `verify_site.py` PASS, `verify_python_snippets.py --all` PASS, `verify_animations.cjs --all` PASS (79 modes × 21 seeded runs matching CPython `sys.settrace`), batch grader W1–W11 (`0` untouched starter / `100` reference solution), and `verify_browsers.mjs` updated for Core/Extra splits (3 recap, 6 core quiz, `#sec-extra` expansion).
 
+- **Revision (`dsa-lighter`) — Stage B Complete (Quiz Gate, Midterm Pack & Final Pack)**:
+  - Added automated Extra-term gate (`spring/dsa/tools/extra_terms.json` + `verify_site.py`) enforcing `>= 12` core quiz Qs per week and zero Extra terms inside Core quiz/recap questions (W1=18, W2=12, W3=14, W4=15, W5=13, W6=14, W7=13, W8=13, W9=13, W10=14, W11=12 core Qs; tagged `w2-q06`, `w2-q24`, `w6-q6`, `w8-q7`, `w8-q21`, `w11-q1` as `extra: true`; added `w8-q25` and `w8-q26`; cleaned Extra distractors/explanations).
+  - Rewrote `midterm-prep/` and instructor-only Midterm A/B exams to Core W1–W6 only (100 pts, 90 min, 60 pts tracing/reading, inputs `<= 6` items, Q14 strictly head operations, Part IV `<= 6` lines with header + worked example, `data-week`/`data-topic` validated against `course-config.js`, zero Extra terms).
+  - Rewrote `final-prep/` and instructor-only Final A/B exams to Core W1–W11 only (100 pts, 90 min, exact 30% W1–W6 / 70% W7–W11 split, 60 pts tracing/reading, Q12 split into Q12a chaining 4 pts + Q12b BST insert/in-order/leaf delete 6 pts, level-order tested as MCQ Q8, `<= 6` items / `<= 5` graph nodes, Part IV `<= 6` lines with header + worked example, zero Extra terms).
+
 ## In Progress
-- Waiting for instructor approval of the Core Exam Blueprint (Midterm & Final) before beginning Stage B (exam rewrite).
+- None (all checks run on `dsa-lighter`).
 
 ## Next
-- Stage B: rewrite `midterm-prep/`, `final-prep/`, and instructor-only midterm/final exams to Core only (100 pts, 90 min, `<= 6` items / `<= 5` graph nodes, `<= 6`-line code completions), re-run all verifiers, refresh walkthrough contact sheets, and open PR `dsa-lighter` → `main`.
+- Instructor review and merge of PR (`dsa-lighter` → `main`).
