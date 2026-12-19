@@ -75,14 +75,26 @@
     head.append(title, stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlRow = el("div", "game-levels");
     var lvlBtns = levels.map(function (lv, i) {
       var b = el("button", "btn btn-secondary", lv.title);
       b.type = "button";
       b.addEventListener("click", function () { startLevel(i); });
-      lvlRow.appendChild(b);
+      if (allowed.indexOf(i) !== -1) lvlRow.appendChild(b);
       return b;
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].title + " (Optional)");
+      lvlRow.innerHTML = "";
+      lvlRow.appendChild(chip);
+    }
     host.appendChild(lvlRow);
 
     var promptP = el("p", null, "");
@@ -235,11 +247,12 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var host = document.querySelector('[data-game="w10-task-scheduler"]');
-    if (host) initTaskScheduler(host);
+    document.querySelectorAll('[data-game="w10-task-scheduler"]').forEach(function (host) {
+      initTaskScheduler(host);
+    });
   });
 })(window);

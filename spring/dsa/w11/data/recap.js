@@ -11,28 +11,6 @@ window.DSA_RECAP_W11 = [
     explain: "`(7 - 1) // 2 = 6 // 2 = 3`."
   },
   {
-    id: "w11-r2",
-    week: 11,
-    clo: "CLO6",
-    difficulty: "easy",
-    type: "mcq",
-    prompt: "When `extract_min()` removes root `h[0]` from a non-empty min-heap, which item temporarily moves to index `0` before sifting down?",
-    options: [
-      "The rightmost bottom leaf popped from the end `h.pop()`",
-      "The current element at `h[1]` shifted left with `h.pop(0)`",
-      "The largest child of the root",
-      "A placeholder `None` value"
-    ],
-    answer: 0,
-    misconceptions: {
-      "1": "`h.pop(0)` shifts indices in O(n) and scrambles parent-child math.",
-      "2": "You preserve completeness by removing the very last element in the array first.",
-      "3": "Heaps contain zero `None` gaps."
-    },
-    hint: "Preserve complete tree shape in O(1) first, then restore order by sifting down.",
-    explain: "Popping the last element and placing it at `h[0]` maintains completeness before sifting down in O(log n)."
-  },
-  {
     id: "w11-r3",
     week: 11,
     clo: "CLO2",
@@ -66,27 +44,5 @@ window.DSA_RECAP_W11 = [
     verify: { mode: "stdout" },
     hint: "Priority `1` pops first (`\"ESTOP\"`), leaving `(2, \"VALVE\")` at `pq[0]`.",
     explain: "`heappop` removes `(1, \"ESTOP\")`, promoting `2` to root `pq[0]`."
-  },
-  {
-    id: "w11-r5",
-    week: 11,
-    clo: "CLO6",
-    difficulty: "medium",
-    type: "mcq",
-    prompt: "Suppose `import heapq` is storing `(dist, node_id)` tuples for weighted graph pathfinding this week. Which popped item comes out FIRST?",
-    options: [
-      "The `(dist, node_id)` tuple with the SMALLEST current distance `dist`",
-      "The `(dist, node_id)` tuple pushed most recently",
-      "The `(dist, node_id)` tuple with the LARGEST distance `dist`",
-      "Whichever node has the largest `node_id` regardless of `dist`"
-    ],
-    answer: 0,
-    misconceptions: {
-      "1": "That would be a LIFO stack (`pop()`), not a min-heap priority queue.",
-      "2": "`heapq` is a min-heap, popping smallest index-0 value first.",
-      "3": "Tuples compare field 0 (`dist`) first, using `node_id` only to break distance ties."
-    },
-    hint: "Recall Dijkstra relies on extracting the minimum tentative distance first!",
-    explain: "Because tuples compare index 0 (`dist`) first, `heapq` automatically gives us the closest unvisited vertex in O(log V)."
   }
 ];

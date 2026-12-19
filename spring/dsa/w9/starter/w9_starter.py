@@ -1,22 +1,13 @@
 # Week 9 Assignment — Starter File (Trees & Binary Search Trees)
 # Allowed Python constructs: Weeks 1-9 only (TreeNode, recursion, collections.deque).
-# Do NOT use tuples, list/dict comprehensions, sorted(), .sort(), sum(), min(), max().
 from collections import deque
 
-STUDENT_ID = ""  # Put your student ID string here, e.g. "20241234"
+STUDENT_ID = ""
 
-# --- Part A: Personalized Hand Trace (fill in from your own student ID) ---
-# Let d1, d2, d3, d4 be the last 4 digits of STUDENT_ID.
-# Insert the 6 keys IN ORDER into an initially empty BST:
-#   keys = [40 + d1, 20 + d2, 60 + d3, 10 + d4, 30 + d1, 50 + d2]
-#
-# 1. Record the Pre-Order, In-Order, and Post-Order traversals of this 6-node BST:
-PART_A_PREORDER = []
+# --- Part A (40 pts): BST trace from last 4 digits d1, d2, d3, d4 ---
+# Insert IN ORDER: keys = [40 + d1, 20 + d2, 60 + d3, 10 + d4, 30 + d1, 50 + d2]
 PART_A_INORDER = []
-PART_A_POSTORDER = []
-# 2. Delete the root key (40 + d1) using its IN-ORDER SUCCESSOR (leftmost node of root.right),
-#    then record the Pre-Order traversal of the remaining 5-node BST:
-PART_A_AFTER_DELETE_ROOT_PREORDER = []
+PART_A_LEVELORDER = []
 
 
 class TreeNode:
@@ -26,39 +17,24 @@ class TreeNode:
         self.right = right
 
 
-# --- Part B: Binary Tree & BST Coding Variations ---
-
+# --- Part B (60 pts): One core function ---
 def count_leaves(root):
-    """Return the integer number of leaf nodes (no left and no right child) in root."""
-    # TODO: write your code here
+    """Return the integer number of leaf nodes (no left and no right child)."""
+    # TODO: Handle None, leaf node, and recurse left + right
     return -1
 
 
+# --- Part C (Optional bonus, up to +10 pts; total capped at 100) ---
 def is_valid_bst(root):
-    """Return True iff the entire binary tree rooted at root satisfies strict BST order.
-
-    Must enforce full subtree bounds (so deep violations like 60 inside 30.right
-    under root 50 return False). Empty tree returns True.
-    """
-    # TODO: write your code here
+    """Optional bonus helper: return True iff tree satisfies strict BST order."""
     return None
 
 
 def bst_kth_smallest(root, k):
-    """Return the k-th smallest integer key (1-indexed) in a valid BST, or None if invalid k."""
-    # TODO: write your code here
+    """Optional bonus helper: return k-th smallest key (1-indexed) in a BST."""
     return -999999
 
 
-# --- Part C: Robot Articulated Link Hierarchy (Level-Order BFS via deque) ---
-
 def analyze_link_tree(root):
-    """Traverse a binary hierarchy of TreeNode links using collections.deque.
-
-    Return a dict with keys:
-      "total_nodes": total node count (0 if root is None)
-      "max_depth":   maximum edge depth from root (-1 if root is None, 0 for root-only)
-      "level_order": list of node.val in breadth-first level order
-    """
-    # TODO: write your code here
+    """Optional bonus: return {'total_nodes': int, 'max_depth': int, 'level_order': list}."""
     return None

@@ -162,7 +162,13 @@
       }
     ];
 
-    var lvIdx = 0;
+    var rawLevels = host.getAttribute("data-levels");
+    var allowed = rawLevels
+      ? rawLevels.split(",").map(function (s) { return parseInt(s.trim(), 10) - 1; }).filter(function (n) { return n >= 0 && n < levels.length; })
+      : [0, 1, 2];
+    if (!allowed.length) allowed = [0, 1, 2];
+
+    var lvIdx = allowed[0];
     var costs = [];
     var algo = "bfs";
     var drawMode = false;
@@ -185,9 +191,11 @@
       var b = el("button", "btn btn-secondary", lv.title);
       b.type = "button";
       b.addEventListener("click", function () { startLevel(i); });
+      if (allowed.indexOf(i) === -1) b.hidden = true;
       lvlRow.appendChild(b);
       return b;
     });
+    if (allowed.length === 1) lvlRow.hidden = true;
     host.appendChild(lvlRow);
 
     var modeRow = el("div", "btn-row");
@@ -203,7 +211,11 @@
     });
     var algoSel = el("select", "btn btn-secondary");
     algoSel.setAttribute("aria-label", "Pathfinding algorithm");
-    [["bfs", "Algorithm: BFS"], ["dfs", "Algorithm: DFS"], ["dijkstra", "Algorithm: Dijkstra"]].forEach(function (pair) {
+    var allowDijkstra = allowed.indexOf(2) !== -1;
+    var algoOpts = allowDijkstra
+      ? [["bfs", "Algorithm: BFS"], ["dfs", "Algorithm: DFS"], ["dijkstra", "Algorithm: Dijkstra"]]
+      : [["bfs", "Algorithm: BFS"], ["dfs", "Algorithm: DFS"]];
+    algoOpts.forEach(function (pair) {
       var opt = document.createElement("option");
       opt.value = pair[0];
       opt.textContent = pair[1];
@@ -392,11 +404,13 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var host = document.querySelector('[data-game="w11-warehouse-robot"]');
-    if (host) initWarehouseRobot(host);
+    var hosts = document.querySelectorAll('[data-game="w11-warehouse-robot"]');
+    Array.prototype.forEach.call(hosts, function (host) {
+      initWarehouseRobot(host);
+    });
   });
 })(window);
