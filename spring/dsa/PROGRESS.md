@@ -3,7 +3,7 @@
 _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never store answers, keys, or exam content here._
 
 ## Current Phase
-- **Phase 3 (Weeks 7–11 + Final Pack)** — Week 10 Complete; building Week 11 (Graphs and Path Finding).
+- **Revision (`dsa-lighter`) — Stage A Complete; waiting for Core Exam Blueprint approval before Stage B (exam rewrite).**
 
 ## Standing Rules (Week 2 Onward)
 4. **Pedagogical order everywhere**: No concept is taught by text and a run box alone. Every unit follows: concrete mechatronics situation → interactive animation → prediction → runnable Python → hand trace → practice.
@@ -109,8 +109,21 @@ _Re-read `COURSE_BRIEF.md` and this file at the start of every session. Never st
   - Created and verified private `tools/publish_solution.py` (`--dry-run`, publish to temp copy + run visible tests + assert zero private-marker leaks + `--unpublish` across Weeks 1, 4, 11).
   - Verified whole course: `verify_site.py`, `verify_python_snippets.py --all`, `verify_animations.cjs --all` (79 modes × 21 = 1,659 traces), `batch_grade.py` W1–W11 (`100/100` vs `0/100`), `verify_midterm.py`, `verify_final.py`, and refreshed all 11 weekly walkthrough contact sheets (`w1`..`w11`).
 
+- **Revision (`dsa-lighter`) — Stage A Complete (Weeks 1–11 + Course-Level Pages)**:
+  - Branch `dsa-lighter` active (no pushes to `main`). All non-core material moved unchanged and still working into `<details id="sec-extra" class="extra-section">` (`Extra (optional, not examined)`).
+  - Shared helpers updated: `dsa-viz.js` (`data-modes` filtering), `dsa-game.js` (`data-levels` filtering), `dsa-quiz.js` (`extra` core/extra filter, default 6 Qs), `dsa-theme.css` (`.extra-section`, `.extra-badge`, `.extra-row`), and `verify_python_snippets.py` / `verify_site.py`.
+  - Core targets met across all 11 weeks:
+    - Core prose words (before → after): W1 `1236→555`, W2 `1180→544`, W3 `966→415`, W4 `1380→398`, W5 `1122→442`, W6 `1088→422`, W7 `1428→396`, W8 `1609→418`, W9 `1495→403`, W10 `1376→404`, W11 `1452→596`.
+    - Core animations: ≤ 2 per week except **W1** (3: `w1-index-strip`, `w1-loop-tracer`, `w1-memory`) and **W11** (3: `w11-graph-repr` `adj_list`, `w11-bfs`, `w11-dfs` `iterative_stack`) per Rule 4 approval.
+    - W6 decision: middle insert/delete moved entirely into Extra so Core W6 stays strictly traverse, insert/delete at head, and find (every core concept animated).
+    - Quizzes: 3-question recap (W2–W11), 6-question Core draw (`13–18` core Qs per 24-Q bank; Extra tagged `extra: true`).
+    - Assignments: Part A (40 pts personalized hand trace, core only) + Part B (60 pts, 1 core function) + optional Part C bonus (up to +10 pts, total capped at 100). Rule 13 distinctness verified for W1–W11.
+    - Course-level pages updated: `course-config.js`, `syllabus.html`, `big-o.html`, `glossary.html`, `python-refresher.html`.
+    - Added `↺ Restart Level` to `w2/game-w2.js` so single-level Challenge Level 3 can reset cleanly without page reload.
+    - Verified: `verify_site.py` PASS, `verify_python_snippets.py --all` PASS, `verify_animations.cjs --all` PASS (79 modes × 21 seeded runs matching CPython `sys.settrace`), batch grader W1–W11 (`0` untouched starter / `100` reference solution), and `verify_browsers.mjs` updated for Core/Extra splits (3 recap, 6 core quiz, `#sec-extra` expansion).
+
 ## In Progress
-- None (all 11 weeks, Midterm Pack, Final Pack, and Phase 4 whole-course audit complete).
+- Waiting for instructor approval of the Core Exam Blueprint (Midterm & Final) before beginning Stage B (exam rewrite).
 
 ## Next
-- Instructor review and merge of Draft PR #76 (`spring-dsa` -> `main`), plus manual updates to root `index.html`, `spring/index.html`, and downstream `dsa-14w` references listed in the Merge Note.
+- Stage B: rewrite `midterm-prep/`, `final-prep/`, and instructor-only midterm/final exams to Core only (100 pts, 90 min, `<= 6` items / `<= 5` graph nodes, `<= 6`-line code completions), re-run all verifiers, refresh walkthrough contact sheets, and open PR `dsa-lighter` → `main`.
