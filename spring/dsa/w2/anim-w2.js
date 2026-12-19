@@ -657,8 +657,8 @@
       });
     }
 
-    var h2 = document.querySelector('[data-anim="w2-dot-grid"]');
-    if (h2) {
+    var h2s = document.querySelectorAll('[data-anim="w2-dot-grid"]');
+    h2s.forEach(function (h2) {
       global.DSAViz.mount(h2, {
         title: "Animation 2 · Loop Operation Dot Grid",
         modes: [
@@ -710,7 +710,7 @@
           api.vars.update(items, { condBadge: v.condBadge });
         }
       });
-    }
+    });
 
     var h3 = document.querySelector('[data-anim="w2-growth-race"]');
     if (h3) {

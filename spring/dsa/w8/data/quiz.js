@@ -30,18 +30,18 @@ window.DSA_QUIZ_W8 = [
     prompt: "Two distinct keys k1 and k2 satisfy h(k1) == h(k2). What is this event called?",
     options: [
       "A collision",
-      "A rehash",
+      "A lookup miss",
       "An overflow error",
-      "A tombstone"
+      "A key error"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Rehashing resizes the table and recomputes indices when load factor grows too large.",
+      "1": "A lookup miss happens when searching for a key that is not stored in the table.",
       "2": "Distinct keys mapping to the same bucket happen routinely and must be resolved cleanly, not treated as crashes.",
-      "3": "Tombstones are unrelated to naming two keys mapping to the same slot."
+      "3": "KeyError happens when reading a missing dict key with brackets d[k]."
     },
     hint: "Two keys want to land in the exact same bucket slot.",
-    explain: "When h(k1) == h(k2) for k1 != k2, that event is a collision, resolved via chaining or linear probing."
+    explain: "When h(k1) == h(k2) for k1 != k2, that event is a collision, resolved in Core via chaining."
   },
   {
     id: "w8-q3",
@@ -56,6 +56,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q4",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "medium",
@@ -67,6 +68,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q5",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "medium",
@@ -78,6 +80,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q6",
+    extra: true,
     week: 8,
     clo: "CLO2",
     difficulty: "easy",
@@ -89,6 +92,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q7",
+    extra: true,
     week: 8,
     clo: "CLO2",
     difficulty: "medium",
@@ -137,6 +141,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q10",
+    extra: true,
     week: 8,
     clo: "CLO5",
     difficulty: "medium",
@@ -150,6 +155,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q11",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "medium",
@@ -173,6 +179,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q12",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "medium",
@@ -217,6 +224,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q14",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "hard",
@@ -228,6 +236,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q15",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "medium",
@@ -244,6 +253,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q16",
+    extra: true,
     week: 8,
     clo: "CLO1",
     difficulty: "hard",
@@ -259,7 +269,7 @@ window.DSA_QUIZ_W8 = [
     clo: "CLO2",
     difficulty: "medium",
     type: "mcq",
-    prompt: "Assuming bounded load factor alpha <= 0.75, how does checking `target in my_set` compare asymptotically to searching for `target` in an unsorted Python list of n elements?",
+    prompt: "How does checking `target in my_set` compare asymptotically (on average) to searching for `target` in an unsorted Python list of n elements?",
     options: [
       "set membership is O(1) average time; unsorted list scan (`in list`) is O(n)",
       "Both are O(1) because both use the `in` keyword",
@@ -290,6 +300,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q19",
+    extra: true,
     week: 8,
     clo: "CLO2",
     difficulty: "hard",
@@ -312,6 +323,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q20",
+    extra: true,
     week: 8,
     clo: "CLO5",
     difficulty: "hard",
@@ -335,6 +347,7 @@ window.DSA_QUIZ_W8 = [
   },
   {
     id: "w8-q21",
+    extra: true,
     week: 8,
     clo: "CLO2",
     difficulty: "medium",
@@ -411,5 +424,29 @@ window.DSA_QUIZ_W8 = [
     verify: { mode: "stdout" },
     hint: "Check chain[0]=12 (1), chain[1]=17 (2), chain[2]=32 (3 -> found = True, loop stops).",
     explain: "Comparisons check indices 0, 1, and 2, stopping on the 3rd comparison when 32 matches."
+  },
+  {
+    id: "w8-q25",
+    week: 8,
+    clo: "CLO5",
+    difficulty: "easy",
+    type: "output",
+    prompt: "What does this Python dict lookup using `.get(key, default)` print?",
+    code: "codes = {\"E1\": 3, \"E2\": 1}\nprint(codes.get(\"E1\", 0), codes.get(\"E9\", 0))",
+    answer: "3 0",
+    verify: { mode: "stdout" },
+    hint: "`\"E1\"` is stored in `codes`, while `\"E9\"` is missing so `.get` returns the fallback value `0`.",
+    explain: "`codes.get(\"E1\", 0)` returns `3`, and `codes.get(\"E9\", 0)` returns `0` without raising `KeyError`."
+  },
+  {
+    id: "w8-q26",
+    week: 8,
+    clo: "CLO1",
+    difficulty: "easy",
+    type: "trace",
+    prompt: "Start with an empty 4-bucket chaining table: `[[], [], [], []]`. After inserting `[9, 13, 6, 17]` in order using `h(k) = k % 4`, what is bucket `1`? Write a Python list such as `[1, 2]`.",
+    answer: "[9, 13, 17]",
+    hint: "Compute `k % 4` for each key: `9 % 4 = 1`, `13 % 4 = 1`, `6 % 4 = 2`, `17 % 4 = 1`.",
+    explain: "Keys `9`, `13`, and `17` all collide at bucket `1` and append in order -> `[9, 13, 17]`."
   }
 ];

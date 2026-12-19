@@ -23,14 +23,13 @@
   <main class="container" id="main">
     <section class="hero">
       <p class="eyebrow">Week 2 &middot; CLO2, CLO7</p>
-      <h1>Measuring Algorithms: Counting Steps and Big-O</h1>
-      <p class="lede">Mechatronics scenario: an embedded robot controller must finish its control loop in <strong>1 ms</strong> (1,000 microseconds). As you add more sensors onto the bus (growing <code>n</code>), which routine keeps hitting the deadline and which one blows past it?</p>
+      <h1>Counting Steps and Big-O</h1>
+      <p class="lede">A robot controller must finish its loop in <strong>1 ms</strong> (1,000 steps). As the sensor count <code>n</code> grows, we count loop steps and use Big-O to see which code stays fast.</p>
       <div class="meta-row">
-        <span class="chip chip-accent">Scenario: 1 ms real-time controller loop</span>
-        <span class="chip">Week 1 visual recap + 5 recall checks</span>
-        <span class="chip">3 animated diagrams</span>
-        <span class="chip">Game: Will It Finish?</span>
-        <span class="chip">3 coding checks + 24-question bank</span>
+        <span class="chip chip-accent">Scenario: 1 ms controller loop</span>
+        <span class="chip">Week 1 recap (3 questions)</span>
+        <span class="chip">2 core animations</span>
+        <span class="chip">Game: Will It Finish? (Lv 1–2)</span>
       </div>
       <div class="btn-row">
         <a class="btn btn-secondary" href="worksheet.html">Printable Worksheet</a>
@@ -41,128 +40,48 @@
 
     <!-- WEEK 1 RECAP -->
     <section id="sec-recap" class="card" aria-labelledby="h-recap">
-      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 1 Visual Recap &amp; 5 Quick Recall Checks</h2>
-      <p>Before measuring speed, lock in Week 1's mental model: names point to objects, indices span <code>0..len-1</code>, and loops inspect elements one by one.</p>
-      <svg viewBox="0 0 720 118" role="img" aria-label="One-screen summary of Week 1 memory aliasing, indexing, and loop accumulation" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
-        <rect x="12" y="14" width="218" height="90" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
-        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Alias vs. Copy</text>
-        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--heading)">b = a  (same object)</text>
-        <text x="121" y="72" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--sem-done)">c = a.copy() (new list)</text>
-        <text x="121" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">No return -&gt; None</text>
-
-        <rect x="251" y="14" width="218" height="90" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">List Indices &amp; Loops</text>
-        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--heading)">[0]..[len-1], [-1] last</text>
-        <text x="360" y="72" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--heading)">range(a, b, step) stops &lt; b</text>
-        <text x="360" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">temps[len(temps)] -&gt; IndexError</text>
-
-        <rect x="490" y="14" width="218" height="90" rx="6" fill="var(--surface)" stroke="var(--sem-compare)"/>
-        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">Safe Max &amp; Week 2 Bridge</text>
-        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--heading)">best = temps[0]</text>
-        <text x="599" y="72" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--heading)">1 pass = n steps</text>
-        <text x="599" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Today: count steps as n grows!</text>
-      </svg>
+      <h2 id="h-recap" style="margin-top:0;border:none;padding:0">Week 1 Recap</h2>
+      <p>Remember: <code>b = a</code> shares one list; <code>a.copy()</code> makes a new list; index <code>-1</code> is the last slot.</p>
       <div id="w2-recap-host"></div>
     </section>
 
-    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
-      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
-      <ul style="margin-top:0.6rem">
-        <li>Count primitive operations inside single, nested (n × n and triangular i &lt; j), and halving loops.</li>
-        <li>Contrast <strong>best-case</strong> and <strong>worst-case</strong> step counts for an input of size <code>n</code>.</li>
-        <li>Read Big-O notation aloud and rank the six core growth rates: 1 &lt; log n &lt; n &lt; n log n &lt; n² &lt; 2ⁿ.</li>
-        <li>Apply Big-O's two simplification rules (keep the dominant term; drop constant multipliers).</li>
-        <li>Measure scaling ratios empirically with <code>time.perf_counter()</code> and judge 1 ms deadline feasibility.</li>
-      </ul>
-    </section>
-
     <div class="callout python-box">
-      <span class="callout-label">Python You Need This Week (New Additions to Week 1 Set)</span>
+      <span class="callout-label">Python You Need This Week</span>
       <ul>
-        <li><strong>Standard library modules:</strong> <code>import time</code> (uses <code>time.perf_counter()</code> to measure elapsed seconds) and <code>import math</code> (uses <code>math.log2(n)</code>).</li>
-        <li><strong>New arithmetic tools:</strong> integer floor division <code>a // b</code> (e.g., <code>16 // 2</code> gives <code>8</code>), power <code>n ** 2</code> or <code>2 ** n</code>, and <code>round(x, digits)</code>.</li>
-        <li><strong>Important notation warning:</strong> In Python, <code>^</code> is bitwise XOR, <strong>not</strong> exponentiation! Write n² and 2ⁿ in math prose, and always write <code>n ** 2</code> or <code>2 ** n</code> in Python code.</li>
+        <li><strong>New math tools:</strong> floor division <code>a // b</code> (<code>16 // 2</code> gives <code>8</code>), power <code>n ** 2</code> and <code>2 ** n</code>, and <code>round(x, digits)</code>.</li>
+        <li><strong>New modules:</strong> <code>import math</code> (for <code>math.log2(n)</code>) and <code>import time</code> (used in Extra).</li>
+        <li><strong>Warning:</strong> In Python, <code>^</code> is NOT power. Always write <code>n ** 2</code> in code and n² in text.</li>
       </ul>
-      <p style="margin-bottom:0"><strong>Need a loop refresher?</strong>
-        <a href="../../../fall/cp1/web/Week_04.html">CP1 W4: Nested for Loops</a> ·
-        <a href="../../../fall/cp1/web/Week_05.html">CP1 W5: while Loops</a>
+      <p style="margin-bottom:0"><strong>CP1 refresher:</strong>
+        <a href="../../../fall/cp1/web/Week_04.html">Nested for Loops</a> ·
+        <a href="../../../fall/cp1/web/Week_05.html">while Loops</a>
       </p>
     </div>
 
-    <!-- UNIT 1: COUNTING OPERATIONS + BEST VS WORST CASE -->
-    <section id="sec-cases" aria-labelledby="h-cases">
-      <h2 id="h-cases"><span class="step-tag">1</span>Counting Steps: Best Case vs. Worst Case</h2>
-      <p><strong>Mechatronics situation:</strong> A controller scans a list of <code>n</code> CAN sensor IDs to locate a faulty node ID. If the faulty ID sits at slot <code>0</code> (<strong>best case</strong>), <code>scan_fault</code> returns after 1 comparison; if the fault ID is missing (<strong>worst case</strong>), it inspects all <code>n</code> slots.</p>
-      <p>The exact same code takes different wall-clock times on different machines and background loads. Counting primitive steps as a function of input size <code>n</code> gives a hardware-independent measure. Safety-critical controllers plan around the <strong>worst case</strong> so deadlines hold under every input.</p>
-
-      <div data-anim="w2-best-worst"></div>
-
-      <pre data-py-example data-title="Try It · First Over-Limit Temperature (Best vs. Worst Position)" data-expected-output="First hot slot: 0
-Missing threshold slot: -1">def find_first_above(temps, limit):
-    for i in range(len(temps)):
-        if temps[i] &gt; limit:
-            return i
-    return -1
-
-readings = [35.0, 22.0, 24.5, 29.0, 25.5]
-print("First hot slot:", find_first_above(readings, 30.0))
-print("Missing threshold slot:", find_first_above(readings, 50.0))</pre>
-
-      <div class="callout">
-        <span class="callout-label">Hand Trace Check · Unit 1</span>
-        <p>On <code>readings = [21, 22, 29, 34, 25]</code>, trace how many comparisons <code>find_first_above(readings, 30)</code> makes vs. <code>find_first_above(readings, 50)</code>. For any list of length <code>n</code>, what are the best-case and worst-case comparison counts?</p>
-      </div>
-
-      <div class="section-done-bar">
-        <span>Finished counting best vs. worst case?</span>
-        <button class="done-toggle" type="button" data-section-done="w2:cases">Mark section done</button>
-      </div>
+    <!-- CORE 1: WHAT BIG-O MEANS -->
+    <section id="sec-bigo-intro" aria-labelledby="h-bigo-intro">
+      <h2 id="h-bigo-intro"><span class="step-tag">1</span>What Big-O Means</h2>
+      <p>The same code takes different times on different computers. So we count <strong>steps</strong> as input size <code>n</code> grows.</p>
+      <p><strong>Big-O notation</strong>, written <code>O(...)</code> and read <em>"order of ..."</em>, shows the growth shape:</p>
+      <ul>
+        <li><strong>O(1)</strong> (constant): same steps for any <code>n</code>, like reading <code>temps[0]</code>.</li>
+        <li><strong>O(log n)</strong> (halving): cuts the work in half each step.</li>
+        <li><strong>O(n)</strong> (linear): double <code>n</code>, steps double.</li>
+        <li><strong>O(n²)</strong> (quadratic): double <code>n</code>, steps grow 4 times.</li>
+      </ul>
+      <p>Two Big-O rules: <strong>Rule 1</strong> keep only the fastest-growing term (<code>n² + 20n</code> &rarr; <code>n²</code>). <strong>Rule 2</strong> drop constant numbers (<code>3n²</code> &rarr; <code>O(n²)</code>).</p>
     </section>
 
-    <!-- UNIT 2: DEFINING BIG-O + LOOP DOT GRIDS -->
+    <!-- CORE 2: LOOP DOT GRID -->
     <section id="sec-grids" aria-labelledby="h-grids">
-      <h2 id="h-grids"><span class="step-tag">2</span>What Big-O Means &amp; Seeing Loop Counts as Dots</h2>
+      <h2 id="h-grids"><span class="step-tag">2</span>Counting Steps in One and Two Loops</h2>
+      <p>A <strong>single loop</strong> runs <code>n</code> steps, so it is <strong>O(n)</strong>. Two <strong>nested loops</strong> (one loop inside another) run <code>n × n</code> steps, so they are <strong>O(n²)</strong>.</p>
+      <p>Switch modes below and watch each dot count one step. Triangular and halving modes are in Extra.</p>
 
-      <div class="card" style="margin-bottom:1rem">
-        <h3 style="margin-top:0">What Big-O Means (and How to Read It Aloud)</h3>
-        <p>Instead of tracking every tiny constant like <code>4*n + 3</code>, engineers describe how an algorithm's step count <strong>scales</strong> as <code>n</code> grows using <strong>Big-O notation</strong>, written <code>O(...)</code> and read aloud as <em>"order of ..."</em>:</p>
-        <svg viewBox="0 0 680 96" role="img" aria-label="Reading Big-O notation aloud: O(1) order 1 constant, O(log n) order log n, O(n) order n linear, O(n squared)" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
-          <rect x="12" y="12" width="154" height="72" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-          <text x="89" y="34" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">O(1)</text>
-          <text x="89" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">"order 1" (constant)</text>
-          <text x="89" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">independent of n</text>
+      <div data-anim="w2-dot-grid" data-modes="single,square"></div>
 
-          <rect x="178" y="12" width="154" height="72" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-          <text x="255" y="34" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">O(log n)</text>
-          <text x="255" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">"order log n"</text>
-          <text x="255" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">halves work each step</text>
-
-          <rect x="344" y="12" width="154" height="72" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
-          <text x="421" y="34" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">O(n)</text>
-          <text x="421" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">"order n" (linear)</text>
-          <text x="421" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">double n -&gt; 2x work</text>
-
-          <rect x="510" y="12" width="158" height="72" rx="6" fill="var(--surface)" stroke="var(--sem-compare)"/>
-          <text x="589" y="34" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">O(n²)</text>
-          <text x="589" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">"order n squared"</text>
-          <text x="589" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">double n -&gt; 4x work</text>
-        </svg>
-      </div>
-
-      <p><strong>Mechatronics situation:</strong> A collision monitor runs checks on <code>n</code> obstacle coordinates: scan each coordinate once, compare every pair `(i, j)`, or test distinct pairs `i &lt; j`. Switch through all four modes below and predict the dot count before stepping:</p>
-      <ul>
-        <li><strong>Single loop:</strong> n dots &rarr; linear O(n).</li>
-        <li><strong>Nested n × n loop:</strong> n² dots &rarr; quadratic O(n²).</li>
-        <li><strong>Triangular j &gt; i pairs:</strong> n(n - 1) // 2 dots (half a square) &rarr; still O(n²)!</li>
-        <li><strong>Halving <code>cur = cur // 2</code>:</strong> floor(log₂ n) steps &rarr; logarithmic O(log n).</li>
-      </ul>
-
-      <div data-anim="w2-dot-grid"></div>
-
-      <pre data-py-example data-title="Try It · Counting Four Loop Patterns for n = 8" data-expected-output="Single O(n): 8
-Square O(n**2): 64
-Triangular i < j: 28
-Halving O(log n): 3">n = 8
+      <pre data-py-example data-title="Example 1 · Single Loop vs. Nested Loop" data-expected-output="Single O(n): 8
+Square O(n**2): 64">n = 8
 
 c_single = 0
 for i in range(n):
@@ -173,67 +92,29 @@ for i in range(n):
     for j in range(n):
         c_square = c_square + 1
 
-c_tri = 0
-for i in range(n):
-    for j in range(i + 1, n):
-        c_tri = c_tri + 1
-
-c_half = 0
-cur = n
-while cur &gt; 1:
-    cur = cur // 2
-    c_half = c_half + 1
-
 print("Single O(n):", c_single)
-print("Square O(n**2):", c_square)
-print("Triangular i &lt; j:", c_tri)
-print("Halving O(log n):", c_half)</pre>
+print("Square O(n**2):", c_square)</pre>
 
       <div class="callout">
-        <span class="callout-label">Hand Trace Check · Unit 2</span>
-        <p>Write on paper the exact value of <code>c_tri</code> when <code>n = 7</code> using both row-by-row addition (<code>6 + 5 + 4 + 3 + 2 + 1</code>) and <code>n * (n - 1) // 2</code>. How many extra steps does <code>c_half</code> add when <code>n</code> doubles from <code>8</code> to <code>16</code>?</p>
+        <span class="callout-label">Quick Check</span>
+        <p>If <code>n = 10</code>, how many times does the inner line of a nested <code>n × n</code> loop run? What if two single loops run one after the other?</p>
       </div>
 
       <div class="section-done-bar">
-        <span>Finished Big-O intuition &amp; loop dot grids?</span>
+        <span>Finished counting loop steps?</span>
         <button class="done-toggle" type="button" data-section-done="w2:grids">Mark section done</button>
       </div>
     </section>
 
-    <!-- UNIT 3: GROWTH RATES, BIG-O RULES & TIMING -->
+    <!-- CORE 3: GROWTH RACE -->
     <section id="sec-bigo" aria-labelledby="h-bigo">
-      <h2 id="h-bigo"><span class="step-tag">3</span>Growth Rates, Two Simplification Rules &amp; Timing</h2>
-      <p><strong>Mechatronics situation:</strong> Each primitive operation on our controller takes roughly <code>1 µs</code>, giving a strict budget of <strong>1,000 operations</strong> per <code>1 ms</code> control cycle. Watch all six growth families up to <code>n = 40</code>, switch between <strong>Linear (0–1200)</strong>, <strong>Zoom (0–150)</strong>, and <strong>Log₁₀ scale</strong> to separate every curve, and notice how any curve leaving the chart exits upward with an <code>↑</code> arrow.</p>
-
-      <div class="card" style="margin-bottom:1rem">
-        <h3 style="margin-top:0">Big-O's Two Simplification Rules (Applied Left to Right)</h3>
-        <svg viewBox="0 0 680 128" role="img" aria-label="Diagram applying Rule 1 keep dominant term then Rule 2 drop constant multiplier" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
-          <rect x="14" y="14" width="210" height="98" rx="6" fill="var(--surface)" stroke="var(--sem-compare)" stroke-width="1.8"/>
-          <text x="119" y="36" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-compare)">Exact Step Formula</text>
-          <text x="119" y="64" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">3 * n**2 + 120 * n + 40</text>
-          <text x="119" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">setup + scan + nested check</text>
-
-          <line x1="224" y1="63" x2="256" y2="63" stroke="var(--sem-active)" stroke-width="2.2"/>
-          <polygon points="256,58 265,63 256,68" fill="var(--sem-active)"/>
-
-          <rect x="266" y="14" width="206" height="98" rx="6" fill="var(--surface)" stroke="var(--sem-active)" stroke-width="1.8"/>
-          <text x="369" y="36" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Rule 1: Keep Dominant</text>
-          <text x="369" y="64" text-anchor="middle" font-size="14" font-weight="700" font-family="var(--font-mono)" fill="var(--heading)">3 * n**2</text>
-          <text x="369" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">n² overtakes 120n + 40</text>
-
-          <line x1="472" y1="63" x2="504" y2="63" stroke="var(--sem-done)" stroke-width="2.2"/>
-          <polygon points="504,58 513,63 504,68" fill="var(--sem-done)"/>
-
-          <rect x="514" y="14" width="152" height="98" rx="6" fill="var(--sem-done-bg)" stroke="var(--sem-done)" stroke-width="1.8"/>
-          <text x="590" y="36" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Rule 2: Drop Consts</text>
-          <text x="590" y="66" text-anchor="middle" font-size="18" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">O(n²)</text>
-          <text x="590" y="92" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--sem-done)">Scaling shape only</text>
-        </svg>
-      </div>
+      <h2 id="h-bigo"><span class="step-tag">3</span>Comparing Growth Rates Against 1 ms</h2>
+      <p>Our controller has a budget of <strong>1,000 steps</strong> per 1 ms cycle. Watch how fast each curve crosses the line as <code>n</code> grows up to 40.</p>
+      <p><strong>O(n log n)</strong> and <strong>O(2ⁿ)</strong> are shown for comparison only. Use the <strong>Zoom</strong> or <strong>Log₁₀</strong> button to separate the small curves.</p>
 
       <div data-anim="w2-growth-race"></div>
 
-      <pre data-py-example data-title="Try It · Operation Counts at n = 20 vs. 1,000-Op Budget" data-expected-output="At n = 20 (budget = 1000 ops):
+      <pre data-py-example data-title="Example 2 · Step Counts at n = 20" data-expected-output="At n = 20 (budget = 1000 ops):
 O(1): 1
 O(log n): 4.3
 O(n): 20
@@ -250,11 +131,124 @@ print("O(n log n):", round(n * math.log2(n), 1))
 print("O(n**2):", n ** 2)
 print("O(2**n):", 2 ** n)</pre>
 
-      <h3 id="h-timing">Measure It Live: Timing Experiment with <code>time.perf_counter()</code></h3>
-      <p><strong>Why tiny timings print <code>0.0 ms</code>:</strong> Browsers intentionally coarsen <code>time.perf_counter()</code> to steps of about <code>0.1 ms</code> (up to <code>1 ms</code> in some browsers) for timing security. Any loop finishing in a few microseconds shows <code>0.0 ms</code>! To observe true scaling ratios reliably, we choose sizes taking <strong>tens of milliseconds</strong>, repeat each 3 times keeping the smallest (best-of-3 reduces OS jitter), and print the ratio when <code>n</code> doubles.</p>
-      <p><strong>Sample run (measured in Chromium; exact ms vary by computer — watch the ratios):</strong></p>
+      <div class="callout">
+        <span class="callout-label">Quick Check</span>
+        <p>Using Rule 1 then Rule 2, simplify <code>4 * n**2 + 50 * n + 10</code> to Big-O.</p>
+      </div>
 
-      <pre data-py-example data-title="Timing Experiment · Linear (~2x) vs. Quadratic (~4x)" data-verify-ratios="true" data-expected-regex="linear n=400000 .* ratio: \d+\.\d+" data-expected-output="linear n=200000 9.9 ms | ratio: -
+      <div class="section-done-bar">
+        <span>Finished growth rates?</span>
+        <button class="done-toggle" type="button" data-section-done="w2:bigo">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- CORE 4: GAME -->
+    <section id="sec-game" aria-labelledby="h-game">
+      <h2 id="h-game"><span class="step-tag">4</span>Game: Will It Finish? (Levels 1–2)</h2>
+      <p>Check every routine that still meets the deadline as <code>n</code> grows (<code>n &rarr; 2n &rarr; 4n</code>). Level 3 is in Extra below.</p>
+      <div data-game="w2-deadline" data-levels="1,2"></div>
+      <div class="section-done-bar">
+        <span>Finished Levels 1 and 2?</span>
+        <button class="done-toggle" type="button" data-section-done="w2:game">Mark section done</button>
+      </div>
+    </section>
+
+    <!-- CORE 5: CORE EXERCISE & PRACTICE QUIZ -->
+    <section id="sec-practice" aria-labelledby="h-ex">
+      <h2 id="h-ex"><span class="step-tag">5</span>Core Exercise &amp; Practice Quiz</h2>
+      <div data-py-exercise data-week="2" data-ex-id="ex1" data-level="Core" data-title="Core Exercise · Count Linear Scan Comparisons">
+        <div class="ex-prompt"><p>Write <code>count_scan_steps(sensor_ids, target)</code> returning how many checks run left-to-right until hitting <code>target</code> (or <code>len(sensor_ids)</code> if not found).</p></div>
+        <script type="text/plain" class="ex-starter">def count_scan_steps(sensor_ids, target):
+    # Return comparisons made before hitting target (or all elements if absent)
+    return -1</script>
+        <script type="text/plain" class="ex-tests">if count_scan_steps([10, 20, 30, 40], 10) == 1:
+    print("PASS: best case at index 0 returns 1")
+else:
+    print("FAIL: expected 1 for best-case hit at index 0")
+
+if count_scan_steps([10, 20, 30, 40], 30) == 3:
+    print("PASS: hit at index 2 returns 3 steps")
+else:
+    print("FAIL: expected 3 steps for index 2")
+
+if count_scan_steps([10, 20, 30, 40], 99) == 4 and count_scan_steps([], 5) == 0:
+    print("PASS: worst case and empty list handled")
+else:
+    print("FAIL: expected len(sensor_ids) on missing item and 0 on empty list")</script>
+        <div class="ex-hint"><p>Keep <code>steps = 0</code>, add <code>1</code> on each check, and return <code>steps</code> when <code>val == target</code>.</p></div>
+      </div>
+
+      <div id="w2-quiz-host" style="margin-top:1.5rem"></div>
+
+      <div class="section-done-bar">
+        <span>Finished the core exercise and quiz?</span>
+        <button class="done-toggle" type="button" data-section-done="w2:exercises">Mark section done</button>
+      </div>
+    </section>
+
+    <div class="grid-3" style="margin-top:1.5rem" aria-label="Week 2 links">
+      <article class="card">
+        <h3 style="margin-top:0">Worksheet</h3>
+        <p>One printable Big-O and loop-counting page.</p>
+        <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Cheat Sheet</h3>
+        <p>One-page growth ladder and Big-O rules.</p>
+        <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Assignment</h3>
+        <p>Part A hand trace (40) + Part B function (60) + bonus C.</p>
+        <a class="btn" href="assignment.html">Open Assignment</a>
+      </article>
+    </div>
+
+    <!-- EXTRA (OPTIONAL, NOT EXAMINED) -->
+    <details id="sec-extra" class="extra-section">
+      <summary>
+        <span>Extra (optional, not examined)</span>
+        <span class="extra-badge">Optional</span>
+      </summary>
+      <div class="extra-body">
+        <p>These animations, timing experiment, game Level 3, exercises, and extra quiz questions are optional and <strong>not</strong> examined.</p>
+
+        <h3>Extra A · Best Case vs. Worst Case Animation</h3>
+        <p>If a faulty sensor ID sits at slot <code>0</code> (best case), <code>find_first_above</code> stops after 1 check. If it is missing (worst case), it checks all <code>n</code> slots.</p>
+        <div data-anim="w2-best-worst"></div>
+        <pre data-py-example data-title="Try It · First Over-Limit Temperature (Best vs. Worst Position)" data-expected-output="First hot slot: 0
+Missing threshold slot: -1">def find_first_above(temps, limit):
+    for i in range(len(temps)):
+        if temps[i] &gt; limit:
+            return i
+    return -1
+
+readings = [35.0, 22.0, 24.5, 29.0, 25.5]
+print("First hot slot:", find_first_above(readings, 30.0))
+print("Missing threshold slot:", find_first_above(readings, 50.0))</pre>
+
+        <h3>Extra B · Triangular (<code>i &lt; j</code>) and Halving Loops</h3>
+        <div data-anim="w2-dot-grid" data-modes="triangular,halving"></div>
+        <pre data-py-example data-title="Try It · Triangular and Halving Counts for n = 8" data-expected-output="Triangular i < j: 28
+Halving O(log n): 3">n = 8
+
+c_tri = 0
+for i in range(n):
+    for j in range(i + 1, n):
+        c_tri = c_tri + 1
+
+c_half = 0
+cur = n
+while cur &gt; 1:
+    cur = cur // 2
+    c_half = c_half + 1
+
+print("Triangular i &lt; j:", c_tri)
+print("Halving O(log n):", c_half)</pre>
+
+        <h3 id="h-timing">Extra C · Live Timing Experiment (<code>time.perf_counter()</code>)</h3>
+        <p>Browsers coarsen <code>time.perf_counter()</code> to steps of about <code>0.1 ms</code>, so tiny loops print <code>0.0 ms</code>. Larger sizes with best-of-3 timing reveal linear (~2x) vs. quadratic (~4x) scaling ratios.</p>
+        <pre data-py-example data-title="Timing Experiment · Linear (~2x) vs. Quadratic (~4x)" data-verify-ratios="true" data-expected-regex="linear n=400000 .* ratio: \d+\.\d+" data-expected-output="linear n=200000 9.9 ms | ratio: -
 linear n=400000 20.0 ms | ratio: 2.02
 linear n=800000 39.9 ms | ratio: 2.0
 quad n=500 10.2 ms | ratio: -
@@ -304,61 +298,16 @@ for n in [500, 1000, 2000]:
     print("quad n=" + str(n), round(best, 1), "ms | ratio:", ratio)
     prev = best</pre>
 
-      <div class="callout">
-        <span class="callout-label">Hand Trace Check · Unit 3</span>
-        <p>Simplify both formulas on paper using Rule 1 then Rule 2: (a) <code>0.5 * n * (n - 1) + 12 * n</code>, (b) <code>500 + 8 * n * math.log2(n) + 20 * n</code>. If <code>run_quad(2000)</code> takes about <code>187 ms</code> on your laptop, approximately how many milliseconds will <code>run_quad(4000)</code> take?</p>
-      </div>
+        <h3>Extra D · Will It Finish? (Level 3)</h3>
+        <div data-game="w2-deadline" data-levels="3"></div>
 
-      <div class="section-done-bar">
-        <span>Finished growth rates, Big-O rules &amp; timing experiments?</span>
-        <button class="done-toggle" type="button" data-section-done="w2:bigo">Mark section done</button>
-      </div>
-    </section>
-
-    <!-- UNIT 4: GAME -->
-    <section id="sec-game" aria-labelledby="h-game">
-      <h2 id="h-game"><span class="step-tag">4</span>Game: "Will It Finish?"</h2>
-      <p>Read the actual loops inside each controller routine, calculate whether each one still finishes within the deadline when sensors grow <strong>n &rarr; 2n &rarr; 4n</strong>, check EVERY survivor, and score first-attempt stars (★★★) across 3 escalating levels.</p>
-      <div data-game="w2-deadline"></div>
-      <div class="section-done-bar">
-        <span>Cleared all 3 levels of Will It Finish?</span>
-        <button class="done-toggle" type="button" data-section-done="w2:game">Mark section done</button>
-      </div>
-    </section>
-
-    <!-- UNIT 5: IN-PAGE CODING EXERCISES -->
-    <section id="sec-exercises" aria-labelledby="h-ex">
-      <h2 id="h-ex"><span class="step-tag">5</span>In-Page Coding Exercises (Auto-Checked)</h2>
-      <p>Each level asks a different question using Week 1–2 Python. Click <strong>Run &amp; Check</strong> to test your implementation.</p>
-
-      <div data-py-exercise data-week="2" data-ex-id="ex1" data-level="Core" data-title="Exercise 1 · Count Linear Scan Comparisons">
-        <div class="ex-prompt"><p>Write <code>count_scan_steps(sensor_ids, target)</code> returning how many comparisons occur scanning left-to-right until hitting <code>target</code> (or <code>len(sensor_ids)</code> if absent).</p></div>
-        <script type="text/plain" class="ex-starter">def count_scan_steps(sensor_ids, target):
-    # Return comparisons made before hitting target (or all elements if absent)
-    return -1</script>
-        <script type="text/plain" class="ex-tests">if count_scan_steps([10, 20, 30, 40], 10) == 1:
-    print("PASS: best case at index 0 returns 1")
-else:
-    print("FAIL: expected 1 for best-case hit at index 0")
-
-if count_scan_steps([10, 20, 30, 40], 30) == 3:
-    print("PASS: hit at index 2 returns 3 steps")
-else:
-    print("FAIL: expected 3 steps for index 2")
-
-if count_scan_steps([10, 20, 30, 40], 99) == 4 and count_scan_steps([], 5) == 0:
-    print("PASS: worst case and empty list handled")
-else:
-    print("FAIL: expected len(sensor_ids) on missing item and 0 on empty list")</script>
-        <div class="ex-hint"><p>Keep <code>steps = 0</code>, add <code>1</code> on every element check, and return <code>steps</code> immediately when <code>val == target</code>.</p></div>
-      </div>
-
-      <div data-py-exercise data-week="2" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Count Strided Triangular Loop Iterations">
-        <div class="ex-prompt"><p>Write <code>count_strided_pairs(n, step)</code> (assume <code>step &gt;= 1</code>) that counts exact iterations executed by a strided loop where <code>i</code> goes <code>range(0, n, step)</code> and <code>j</code> goes <code>range(i, n, step)</code> (note <code>j</code> starts at <code>i</code>, not <code>i + 1</code>).</p></div>
-        <script type="text/plain" class="ex-starter">def count_strided_pairs(n, step):
+        <h3>Extra E · Stretch &amp; Challenge Exercises</h3>
+        <div data-py-exercise data-week="2" data-ex-id="ex2" data-level="Stretch" data-title="Exercise 2 · Count Strided Triangular Loop Iterations">
+          <div class="ex-prompt"><p>Write <code>count_strided_pairs(n, step)</code> (assume <code>step &gt;= 1</code>) that counts exact iterations executed by a strided loop where <code>i</code> goes <code>range(0, n, step)</code> and <code>j</code> goes <code>range(i, n, step)</code>.</p></div>
+          <script type="text/plain" class="ex-starter">def count_strided_pairs(n, step):
     # Count exact iterations for i in range(0, n, step) and j in range(i, n, step)
     return -1</script>
-        <script type="text/plain" class="ex-tests">if count_strided_pairs(6, 2) == 6:
+          <script type="text/plain" class="ex-tests">if count_strided_pairs(6, 2) == 6:
     print("PASS: n=6, step=2 visits i in [0,2,4] -> 3+2+1 = 6")
 else:
     print("FAIL: expected 6 for (6, 2)")
@@ -372,15 +321,15 @@ if count_strided_pairs(0, 2) == 0 and count_strided_pairs(7, 3) == 6:
     print("PASS: empty n=0 and n=7, step=3 handled")
 else:
     print("FAIL: expected 0 for (0, 2) and 6 for (7, 3)")</script>
-        <div class="ex-hint"><p>Use <code>for i in range(0, n, step):</code> with <code>for j in range(i, n, step):</code> inside and increment <code>count</code> by 1.</p></div>
-      </div>
+          <div class="ex-hint"><p>Use <code>for i in range(0, n, step):</code> with <code>for j in range(i, n, step):</code> inside and increment <code>count</code> by 1.</p></div>
+        </div>
 
-      <div data-py-exercise data-week="2" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Largest Sensor Count Within Pair Budget">
-        <div class="ex-prompt"><p>Write <code>max_n_for_pair_budget(budget_ops, cost_per_pair)</code> returning the largest integer <code>n &gt;= 1</code> such that comparing all distinct pairs <code>cost_per_pair * (n * (n - 1) // 2) &lt;= budget_ops</code>. Return <code>0</code> if <code>budget_ops &lt; 0</code>.</p></div>
-        <script type="text/plain" class="ex-starter">def max_n_for_pair_budget(budget_ops, cost_per_pair):
+        <div data-py-exercise data-week="2" data-ex-id="ex3" data-level="Challenge" data-title="Exercise 3 · Largest Sensor Count Within Pair Budget">
+          <div class="ex-prompt"><p>Write <code>max_n_for_pair_budget(budget_ops, cost_per_pair)</code> returning the largest integer <code>n &gt;= 1</code> such that <code>cost_per_pair * (n * (n - 1) // 2) &lt;= budget_ops</code>. Return <code>0</code> if <code>budget_ops &lt; 0</code>.</p></div>
+          <script type="text/plain" class="ex-starter">def max_n_for_pair_budget(budget_ops, cost_per_pair):
     # Return largest integer n >= 1 with cost_per_pair * n*(n-1)//2 <= budget_ops (0 if budget_ops < 0)
     return -1</script>
-        <script type="text/plain" class="ex-tests">if max_n_for_pair_budget(100, 10) == 5:
+          <script type="text/plain" class="ex-tests">if max_n_for_pair_budget(100, 10) == 5:
     print("PASS: budget=100, cost=10 allows n=5 (10*10=100 <= 100 < 150)")
 else:
     print("FAIL: expected 5 for (100, 10)")
@@ -394,42 +343,13 @@ if max_n_for_pair_budget(1000, 2) == 32:
     print("PASS: budget=1000, cost=2 allows n=32 (2*496=992 <= 1000 < 1056)")
 else:
     print("FAIL: expected 32 for (1000, 2)")</script>
-        <div class="ex-hint"><p>Start <code>n = 1</code> and step <code>while cost_per_pair * ((n + 1) * n // 2) &lt;= budget_ops:</code> increasing <code>n = n + 1</code>.</p></div>
-      </div>
+          <div class="ex-hint"><p>Start <code>n = 1</code> and step <code>while cost_per_pair * ((n + 1) * n // 2) &lt;= budget_ops:</code> increasing <code>n = n + 1</code>.</p></div>
+        </div>
 
-      <div class="section-done-bar">
-        <span>Completed all three coding exercises?</span>
-        <button class="done-toggle" type="button" data-section-done="w2:exercises">Mark section done</button>
+        <h3>Extra F · Extra Practice Quiz Questions</h3>
+        <div id="w2-quiz-extra-host"></div>
       </div>
-    </section>
-
-    <!-- UNIT 6: PRACTICE QUIZ -->
-    <section id="sec-quiz" aria-labelledby="h-quiz">
-      <h2 id="h-quiz"><span class="step-tag">6</span>Practice Quiz (10 Drawn From 24 Questions)</h2>
-      <p>Check each question immediately (first miss gives a targeted hint) or click <strong>Check all answers</strong> at the bottom.</p>
-      <div id="w2-quiz-host"></div>
-    </section>
-
-    <section aria-labelledby="h-next">
-      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Hand-Trace Worksheet</h3>
-          <p>Printable A4 operation-counting, Big-O simplification, and scaling tables.</p>
-          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
-        </article>
-        <article class="card">
-          <h3>Visual Cheat Sheet</h3>
-          <p>One-page printable summary of growth hierarchy, Big-O rules, and 1 ms limits.</p>
-          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
-        </article>
-        <article class="card">
-          <h3>Weekly Assignment</h3>
-          <p>Personalized Part A operation count + Part B functions + Part C controller feasibility analyzer.</p>
-          <a class="btn" href="assignment.html">Open Assignment</a>
-        </article>
-      </div>
-    </section>
+    </details>
   </main>
 
   <script>
@@ -438,8 +358,8 @@ else:
         window.DSAQuiz.mount(document.getElementById("w2-recap-host"), {
           week: 2,
           bank: window.DSA_RECAP_W2,
-          count: 5,
-          title: "Quick Recall · 5 Week 1 Questions",
+          count: 3,
+          title: "Quick Recall · 3 Week 1 Questions",
           hideRedraw: true,
           saveScore: false
         });
@@ -448,7 +368,15 @@ else:
         window.DSAQuiz.mount(document.getElementById("w2-quiz-host"), {
           week: 2,
           bank: window.DSA_QUIZ_W2,
-          count: 10
+          filter: "core",
+          count: 6
+        });
+        window.DSAQuiz.mount(document.getElementById("w2-quiz-extra-host"), {
+          week: 2,
+          bank: window.DSA_QUIZ_W2,
+          filter: "extra",
+          count: 6,
+          title: "Extra Quiz (Optional Practice)"
         });
       }
     });

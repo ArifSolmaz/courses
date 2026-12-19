@@ -34,14 +34,14 @@
         prompt: "Compute bucket = key % 5 and click the target bucket!"
       },
       {
-        title: "Level 2 · Linear Probing (m = 7)",
-        mode: "probing",
+        title: "Level 2 · Chaining Collisions (m = 7)",
+        mode: "chaining",
         cap: 7,
         keys: [14, 21, 9, 28, 35],
-        prompt: "Start at key % 7; if occupied, step (idx + 1) % 7 to the next empty slot!"
+        prompt: "Compute bucket = key % 7 and stack colliding keys in the same chain!"
       },
       {
-        title: "Level 3 · Load Factor Rehash (m = 4 -> 8)",
+        title: "Level 3 (Extra) · Load Factor Rehash (m = 4 -> 8)",
         mode: "rehash",
         cap: 4,
         keys: [9, 14, 17, 22, 25],
@@ -65,6 +65,13 @@
     head.appendChild(stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlBar = el("div", "game-levels");
     var lvlBtns = [];
     levels.forEach(function (lv, idx) {
@@ -72,8 +79,13 @@
       b.type = "button";
       b.addEventListener("click", function () { startLevel(idx); });
       lvlBtns.push(b);
-      lvlBar.appendChild(b);
+      if (allowed.indexOf(idx) !== -1) lvlBar.appendChild(b);
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].title + " (Optional)");
+      lvlBar.innerHTML = "";
+      lvlBar.appendChild(chip);
+    }
     host.appendChild(lvlBar);
 
     var promptBar = el("p", "");
@@ -275,11 +287,12 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var host = document.querySelector('[data-game="w8-hash-it"]');
-    if (host) initHashGame(host);
+    document.querySelectorAll('[data-game="w8-hash-it"]').forEach(function (host) {
+      initHashGame(host);
+    });
   });
 })(window);

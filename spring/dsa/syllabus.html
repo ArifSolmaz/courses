@@ -53,7 +53,7 @@
       <h2 id="sched-h">Weekly Schedule &amp; Exams</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Week / Exam</th><th>Topic &amp; Mechatronics Scenario</th><th>Python Feature Introduced</th><th>CLOs</th></tr></thead>
+          <thead><tr><th>Week / Exam</th><th>Core (Examined) &amp; Extra (Optional)</th><th>Python Feature Introduced</th><th>CLOs</th></tr></thead>
           <tbody id="sched-rows"></tbody>
         </table>
       </div>
@@ -65,8 +65,8 @@
         <table>
           <thead><tr><th>Component</th><th>Format</th><th>Weight</th></tr></thead>
           <tbody>
-            <tr><td>Weekly Checkpoint Quizzes</td><td>15 minutes, 10 questions, closed book</td><td>[TBD %]</td></tr>
-            <tr><td>Weekly Assignments (Parts A, B, C)</td><td>Hand trace from your student ID + Python starter &amp; sensor application</td><td>[TBD %]</td></tr>
+            <tr><td>Weekly Checkpoint Quizzes</td><td>10 minutes, 6 questions, closed book (core only)</td><td>[TBD %]</td></tr>
+            <tr><td>Weekly Assignments (Parts A, B + Bonus C)</td><td>Part A (40 pts hand trace) + Part B (60 pts, 1 function) + optional Part C bonus (+10 pts, capped at 100)</td><td>[TBD %]</td></tr>
             <tr><td>Midterm Exam</td><td>90 minutes, on paper, closed book (after Week 6)</td><td>[TBD %]</td></tr>
             <tr><td>Final Exam</td><td>90 minutes, on paper, closed book (after Week 11, ~70% from Weeks 7–11)</td><td>[TBD %]</td></tr>
             <tr><th>Total</th><td></td><th>100 %</th></tr>
@@ -98,10 +98,17 @@
       var schedBody = document.getElementById("sched-rows");
       cfg.weeks.forEach(function (w) {
         var tr = document.createElement("tr");
+        var extraHtml = w.extraTopics && w.extraTopics.length
+          ? "<br><small style='color:var(--muted)'><span class='extra-badge'>Extra</span> " + w.extraTopics.join("; ") + "</small>"
+          : "";
+        var pyHtml = w.pythonNew.join("; ");
+        if (w.pythonExtra && w.pythonExtra.length) {
+          pyHtml += "<br><small style='color:var(--muted)'><span class='extra-badge'>Extra</span> " + w.pythonExtra.join("; ") + "</small>";
+        }
         tr.innerHTML =
           "<td><strong>Week " + w.num + "</strong></td>" +
-          "<td><strong>" + w.title + "</strong><br><em>Scenario:</em> " + w.scenario + "</td>" +
-          "<td>" + w.pythonNew.join("; ") + "</td>" +
+          "<td><strong>" + w.title + "</strong><br><strong>Core:</strong> " + w.topics.join("; ") + extraHtml + "<br><em>Scenario:</em> " + w.scenario + "</td>" +
+          "<td>" + pyHtml + "</td>" +
           "<td>" + w.clos.join(", ") + "</td>";
         schedBody.appendChild(tr);
 

@@ -3101,6 +3101,15 @@
     host.innerHTML = "";
     host.classList.add("viz-box");
 
+    // Optional subset filtering via data-modes="m1,m2" (keeps full spec intact for tests)
+    var allowedModesAttr = (host.getAttribute("data-modes") || "").trim();
+    var activeModes = spec.modes && spec.modes.length ? spec.modes.slice() : [];
+    if (allowedModesAttr && activeModes.length) {
+      var wanted = allowedModesAttr.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      var filtered = activeModes.filter(function (m) { return wanted.indexOf(m.id) !== -1; });
+      if (filtered.length) activeModes = filtered;
+    }
+
     var isMobile = global.innerWidth <= 640;
 
     var head = el("div", "viz-head");
@@ -3111,12 +3120,12 @@
     head.appendChild(fsBtn);
     host.appendChild(head);
 
-    // Optional Mode Switcher (e.g., Copy vs. In-Place in Week 1 Animation 3)
-    var currentMode = spec.modes && spec.modes.length ? spec.modes[0].id : null;
+    // Optional Mode Switcher (omitted when filtered down to a single mode)
+    var currentMode = activeModes.length ? activeModes[0].id : null;
     var modeButtons = [];
-    if (spec.modes && spec.modes.length) {
+    if (activeModes.length > 1) {
       var modeBar = el("div", "viz-modes");
-      spec.modes.forEach(function (m, mi) {
+      activeModes.forEach(function (m, mi) {
         var mb = el("button", "", m.label);
         mb.type = "button";
         mb.setAttribute("aria-pressed", String(mi === 0));

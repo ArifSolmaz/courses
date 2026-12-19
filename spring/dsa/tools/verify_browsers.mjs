@@ -355,6 +355,8 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport) {
     assert.ok(fonts.some((f) => f.includes(fam)), `${browserName} (${transport}): font missing ${fam}`);
   }
 
+  // Core: open Extra details section before testing Extra animations/games/exercises
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
   for (const sel of [
     '[data-anim="w1-branch-tracer"]',
     '[data-anim="w1-index-strip"]',
@@ -374,8 +376,8 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport) {
   // 360px mobile stack check on loop tracer
   await verifyMobileSingleViewport(page, '[data-anim="w1-loop-tracer"]', browserName, transport);
 
-  // Game "Program the Gripper": Losing + Winning on Levels 1, 2, 3
-  const game = page.locator('[data-game="w1-gripper"]');
+  // Game "Program the Gripper": Losing + Winning on Core Levels 1-2 & Extra Level 3
+  const game = page.locator('[data-game="w1-gripper"][data-levels="1,2"]');
   await game.scrollIntoViewIfNeeded();
   await game.locator('input[type="checkbox"]').check();
 
@@ -404,19 +406,20 @@ async function checkInteractiveW1(page, baseUrl, browserName, transport) {
   await game.getByRole("button", { name: "▶ Play Program" }).click();
   await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
 
-  await game.locator(".game-levels button").nth(2).click();
-  await game.locator('input[type="checkbox"]').check();
+  const gameEx = page.locator('[data-game="w1-gripper"][data-levels="3"]');
+  await gameEx.scrollIntoViewIfNeeded();
+  await gameEx.locator('input[type="checkbox"]').check();
   for (const [a, b] of [[0, 1], [1, 2]]) {
-    await game.locator(`[data-slot-btn="${a}"]`).click();
-    await game.locator(`[data-slot-btn="${b}"]`).click();
+    await gameEx.locator(`[data-slot-btn="${a}"]`).click();
+    await gameEx.locator(`[data-slot-btn="${b}"]`).click();
   }
-  await game.getByRole("button", { name: "▶ Play Program" }).click();
-  await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 8000 });
+  await gameEx.getByRole("button", { name: "▶ Play Program" }).click();
+  await gameEx.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 8000 });
 
-  await game.locator('[data-slot-btn="0"]').click();
-  await game.locator('[data-slot-btn="1"]').click();
-  await game.getByRole("button", { name: "▶ Play Program" }).click();
-  await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 10000 });
+  await gameEx.locator('[data-slot-btn="0"]').click();
+  await gameEx.locator('[data-slot-btn="1"]').click();
+  await gameEx.getByRole("button", { name: "▶ Play Program" }).click();
+  await gameEx.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 10000 });
 
   // Python Editor UX + Clean Error + Starter 0 Passes + Solved 3/3 Pass
   const ex1 = page.locator('[data-py-exercise][data-ex-id="ex1"]');
@@ -478,8 +481,9 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w2/index.html`, { waitUntil: "load" });
 
-  // 1. Recap 5 questions rendered & Big-O defined before first O(n) use in units
-  assert.equal(await page.locator("#w2-recap-host .q-card").count(), 5, "Week 2 should render 5 recap questions");
+  // 1. Recap 3 questions rendered & expand Extra before testing Extra widgets
+  assert.equal(await page.locator("#w2-recap-host .q-card").count(), 3, "Week 2 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
   const defBeforeUse = await page.evaluate(() => {
     const mainTxt = document.querySelector("main").textContent;
     const defPos = mainTxt.indexOf("What Big-O Means");
@@ -488,13 +492,18 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   });
   assert.ok(defBeforeUse, "Big-O must be defined before its first O(...) use in Unit 2");
 
-  // 2. All 3 animations: DOM persistence + speed + modes + growth chart scale toggles + 360px viewport
-  for (const sel of ['[data-anim="w2-best-worst"]', '[data-anim="w2-dot-grid"]', '[data-anim="w2-growth-race"]']) {
+  // 2. All animations (core + Extra split modes): DOM persistence + speed + modes + growth chart scale toggles + 360px viewport
+  for (const sel of [
+    '[data-anim="w2-best-worst"]',
+    '[data-anim="w2-dot-grid"][data-modes="single,square"]',
+    '[data-anim="w2-dot-grid"][data-modes="triangular,halving"]',
+    '[data-anim="w2-growth-race"]',
+  ]) {
     await verifyAnimCommon(page, sel);
   }
-  const dotBox = page.locator('[data-anim="w2-dot-grid"]');
-  await dotBox.locator(".viz-modes button").nth(3).click();
-  assert.ok((await dotBox.locator(".viz-code").textContent()).includes("cur = cur // 2"), "w2-dot-grid failed to switch to halving mode");
+  const dotBoxEx = page.locator('[data-anim="w2-dot-grid"][data-modes="triangular,halving"]');
+  await dotBoxEx.locator(".viz-modes button").nth(1).click();
+  assert.ok((await dotBoxEx.locator(".viz-code").textContent()).includes("cur = cur // 2"), "w2-dot-grid failed to switch to halving mode");
 
   const growthBox = page.locator('[data-anim="w2-growth-race"]');
   for (const scale of ["linear", "zoom", "log"]) {
@@ -510,38 +519,36 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
   }
   await growthBox.locator('[data-scale-btn="linear"]').click();
 
-  await verifyMobileSingleViewport(page, '[data-anim="w2-dot-grid"]', browserName, transport);
+  await verifyMobileSingleViewport(page, '[data-anim="w2-dot-grid"][data-modes="single,square"]', browserName, transport);
 
   // 3. Rule 10 runtime check: Execute Timing Experiment in Pyodide and assert linear ~2x & quad ~4x ratios!
-  const timingBox = page.locator(".py-box").nth(3);
+  const timingBox = page.locator(".py-box", { hasText: "Timing Experiment" }).first();
   await timingBox.scrollIntoViewIfNeeded();
   await timingBox.locator(".py-run").click();
-  await page.waitForFunction(() => {
-    const b = document.querySelectorAll(".py-box")[3];
-    return b && (b.querySelector(".py-status")?.textContent || "").includes("Finished");
-  }, { timeout: 60000 });
+  await timingBox.locator(".py-status", { hasText: "Finished" }).waitFor({ timeout: 60000 });
   const timingOut = await timingBox.locator(".py-output").textContent();
   const linRatios = [...timingOut.matchAll(/linear\s+n=\d+.*?ratio:\s*(\d+\.\d+)/g)].map((m) => Number(m[1]));
   const quadRatios = [...timingOut.matchAll(/quad\s+n=\d+.*?ratio:\s*(\d+\.\d+)/g)].map((m) => Number(m[1]));
   assert.ok(linRatios.length >= 2 && linRatios.every((r) => r >= 1.3 && r <= 3.0), `${browserName}: bad live linear timing ratios: ${timingOut}`);
   assert.ok(quadRatios.length >= 2 && quadRatios.every((r) => r >= 2.5 && r <= 6.0), `${browserName}: bad live quad timing ratios: ${timingOut}`);
 
-  // 4. Game "Will It Finish?": Test wrong-call star loss AND wins on Levels 1, 2, 3 (incl. all-fit & none-fit)
-  const game = page.locator('[data-game="w2-deadline"]');
-  await game.scrollIntoViewIfNeeded();
+  // 4. Game "Will It Finish?": Test wrong-call star loss AND wins on Levels 1, 2 (Core) & 3 (Extra)
+  const gameCore = page.locator('[data-game="w2-deadline"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w2-deadline"][data-levels="3"]');
   const winPlan = { 1: [[1], [0, 1], []], 2: [[0], [0, 2], [0, 1]], 3: [[0, 1], [0, 2], [0, 1]] };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     await game.locator('input[type="checkbox"]').first().check();
-    // Intentionally pick wrong bet on round 1 -> must lose 1st-try star (3 -> 2)
     if (winPlan[lv][0].length === 0) await game.locator('input[data-routine-idx="0"]').check();
     await game.getByRole("button", { name: "▶ Run Scaling Race" }).click();
     await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
     const stageTxt = await game.textContent();
     assert.ok(stageTxt.includes("(2/3)"), `${browserName}: Level ${lv} did not deduct 1st-try star`);
 
-    // Reset level to clear stars and play all 3 rounds accurately
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
+    else await game.getByRole("button", { name: "↺ Restart Level" }).click();
     await game.locator('input[type="checkbox"]').first().check();
     for (let r = 0; r < 3; r++) {
       for (const idx of winPlan[lv][r]) {
@@ -572,16 +579,17 @@ async function checkInteractiveW2(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  // 6. Practice Quiz: 10 drawn questions rendered
+  // 6. Practice Quiz: 6 core questions rendered
   const qz = page.locator("#w2-quiz-host");
-  assert.equal(await qz.locator(".q-card").count(), 10, "Week 2 practice quiz should draw 10 questions");
+  assert.equal(await qz.locator(".q-card").count(), 6, "Week 2 practice quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW3(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w3/index.html`, { waitUntil: "load" });
 
-  assert.equal(await page.locator("#w3-recap-host .q-card").count(), 5, "Week 3 should render 5 recap questions");
+  assert.equal(await page.locator("#w3-recap-host .q-card").count(), 3, "Week 3 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w3-array-memory"]',
@@ -598,12 +606,14 @@ async function checkInteractiveW3(page, baseUrl, browserName, transport) {
 
   await verifyMobileSingleViewport(page, '[data-anim="w3-binary-search"]', browserName, transport);
 
-  // Game "Calibration Duel": loss (wasted probe) and binary-search win on Levels 1, 2, 3
-  const game = page.locator('[data-game="w3-duel"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game "Calibration Duel": loss (wasted probe) and binary-search win on Levels 1-2 (Core) & 3 (Extra)
+  const gameCore = page.locator('[data-game="w3-duel"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w3-duel"][data-levels="3"]');
   const winPaths = { 1: [7, 11], 2: [15, 7, 3, 5, 6], 3: [31, 47, 39, 43, 41, 42] };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     await game.locator('[data-duel-slot="0"]').click();
     await game.locator('[data-duel-slot="0"]').click();
     await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
@@ -633,14 +643,15 @@ async function checkInteractiveW3(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  assert.equal(await page.locator("#w3-quiz-host .q-card").count(), 10, "Week 3 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w3-quiz-host .q-card").count(), 6, "Week 3 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW4(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w4/index.html`, { waitUntil: "load" });
 
-  assert.equal(await page.locator("#w4-recap-host .q-card").count(), 5, "Week 4 should render 5 recap questions");
+  assert.equal(await page.locator("#w4-recap-host .q-card").count(), 3, "Week 4 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w4-bubble-sort"]',
@@ -656,30 +667,32 @@ async function checkInteractiveW4(page, baseUrl, browserName, transport) {
 
   await verifyMobileSingleViewport(page, '[data-anim="w4-insertion-sort"]', browserName, transport);
 
-  // Game "Sort by Hand": genuine loss + win across Levels 1, 2, 3
-  const game = page.locator('[data-game="w4-sort-by-hand"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game "Sort by Hand": genuine loss + win across Levels 1-2 (Core: Selection, Insertion) & Level 3 (Extra: Bubble)
+  const gameCore = page.locator('[data-game="w4-sort-by-hand"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w4-sort-by-hand"][data-levels="3"]');
   const winActions = {
-    1: ["bubble-swap", "bubble-swap", "bubble-swap", "bubble-keep", "bubble-swap", "bubble-keep"],
-    2: [3, 1, 4, 4],
-    3: [
+    1: [3, 1, 4, 4],
+    2: [
       "ins-shift", "ins-drop",
       "ins-shift", "ins-drop",
       "ins-shift", "ins-shift", "ins-shift", "ins-drop",
       "ins-shift", "ins-shift", "ins-drop",
     ],
+    3: ["bubble-swap", "bubble-swap", "bubble-swap", "bubble-keep", "bubble-swap", "bubble-keep"],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
-      if (lv === 1) await game.locator('[data-action="bubble-keep"]').click();
-      else if (lv === 2) await game.locator('[data-crate-idx="0"]').click();
-      else await game.locator('[data-action="ins-drop"]').click();
+      if (lv === 1) await game.locator('[data-crate-idx="0"]').click();
+      else if (lv === 2) await game.locator('[data-action="ins-drop"]').click();
+      else await game.locator('[data-action="bubble-keep"]').click();
     }
     await game.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
     await game.getByRole("button", { name: "↺ Reset Level" }).click();
     for (const step of winActions[lv]) {
-      if (lv === 2) await game.locator(`[data-crate-idx="${step}"]`).click();
+      if (lv === 1) await game.locator(`[data-crate-idx="${step}"]`).click();
       else await game.locator(`[data-action="${step}"]`).click();
     }
     await game.locator(".q-fb.ok").waitFor({ state: "visible", timeout: 5000 });
@@ -704,14 +717,15 @@ async function checkInteractiveW4(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  assert.equal(await page.locator("#w4-quiz-host .q-card").count(), 10, "Week 4 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w4-quiz-host .q-card").count(), 6, "Week 4 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW5(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w5/index.html`, { waitUntil: "load" });
 
-  assert.equal(await page.locator("#w5-recap-host .q-card").count(), 5, "Week 5 should render 5 recap questions");
+  assert.equal(await page.locator("#w5-recap-host .q-card").count(), 3, "Week 5 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w5-stack-plates"]',
@@ -729,27 +743,26 @@ async function checkInteractiveW5(page, baseUrl, browserName, transport) {
 
   await verifyMobileSingleViewport(page, '[data-anim="w5-ring-buffer"]', browserName, transport);
 
-  // Verify offline/online Pyodide runs collections.deque example cleanly (.py-box #2)
-  const dequeBox = page.locator(".py-box").nth(2);
+  // Verify offline/online Pyodide runs collections.deque example cleanly
+  const dequeBox = page.locator(".py-box", { hasText: "CNC Queue" }).first();
   await dequeBox.scrollIntoViewIfNeeded();
   await dequeBox.locator(".py-run").click();
-  await page.waitForFunction(() => {
-    const b = document.querySelectorAll(".py-box")[2];
-    return b && (b.querySelector(".py-status")?.textContent || "").includes("Finished");
-  }, { timeout: 45000 });
+  await dequeBox.locator(".py-status", { hasText: "Finished" }).waitFor({ timeout: 45000 });
   const dequeOut = await dequeBox.locator(".py-output").textContent();
   assert.ok(dequeOut.includes("G0 X10"), `${browserName} (${transport}): collections.deque failed: ${dequeOut}`);
 
-  // Game "Train Shunting": genuine loss + win across Levels 1, 2, 3
-  const game = page.locator('[data-game="w5-train-shunting"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game "Train Shunting": genuine loss + win across Levels 1-2 (Core) & 3 (Extra)
+  const gameCore = page.locator('[data-game="w5-train-shunting"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w5-train-shunting"][data-levels="3"]');
   const winActions = {
     1: ["shunt-push", "shunt-direct", "shunt-pop", "shunt-direct"],
     2: ["shunt-push", "shunt-direct", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
     3: ["shunt-push", "shunt-push", "shunt-direct", "shunt-pop", "shunt-push", "shunt-direct", "shunt-pop", "shunt-pop"],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
       await game.locator('[data-action="shunt-direct"]').click();
     }
@@ -780,25 +793,28 @@ async function checkInteractiveW5(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  assert.equal(await page.locator("#w5-quiz-host .q-card").count(), 10, "Week 5 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w5-quiz-host .q-card").count(), 6, "Week 5 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW6(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w6/index.html`, { waitUntil: "load" });
 
-  assert.equal(await page.locator("#w6-recap-host .q-card").count(), 5, "Week 6 should render 5 recap questions");
+  assert.equal(await page.locator("#w6-recap-host .q-card").count(), 3, "Week 6 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
-    '[data-anim="w6-singly-rewire"]',
-    '[data-anim="w6-singly-delete"]',
+    '[data-anim="w6-singly-rewire"][data-modes="traverse,insert_head"]',
+    '[data-anim="w6-singly-rewire"][data-modes="insert_after,mistake_lost_tail"]',
+    '[data-anim="w6-singly-delete"][data-modes="delete_head"]',
+    '[data-anim="w6-singly-delete"][data-modes="delete_middle,delete_tail"]',
     '[data-anim="w6-doubly-linked"]',
     '[data-anim="w6-list-vs-ll"]',
   ]) {
     await verifyAnimCommon(page, sel);
   }
-  const rwBox = page.locator('[data-anim="w6-singly-rewire"]');
-  await rwBox.locator(".viz-modes button").nth(3).click();
+  const rwBox = page.locator('[data-anim="w6-singly-rewire"][data-modes="insert_after,mistake_lost_tail"]');
+  await rwBox.locator(".viz-modes button").nth(1).click();
   assert.ok((await rwBox.locator(".viz-code").textContent()).includes("cur.next = new_node"), "w6-singly-rewire failed to switch to mistake_lost_tail");
   await rwBox.getByRole("button", { name: "Toggle predict mode" }).click();
   const rwFwd = rwBox.getByRole("button", { name: "Step forward" });
@@ -811,19 +827,21 @@ async function checkInteractiveW6(page, baseUrl, browserName, transport) {
   await rwBox.getByRole("button", { name: "Toggle predict mode" }).click();
   await rwBox.locator(".viz-modes button").nth(0).click();
 
-  await verifyMobileSingleViewport(page, '[data-anim="w6-singly-rewire"]', browserName, transport);
+  await verifyMobileSingleViewport(page, '[data-anim="w6-singly-rewire"][data-modes="traverse,insert_head"]', browserName, transport);
 
-  // Game "Rewire It": genuine orphan loss + win across Levels 1, 2, 3
-  const game = page.locator('[data-game="w6-rewire-it"]');
-  await game.scrollIntoViewIfNeeded();
-  const wrongFirst = { 1: "l1-head", 2: "l2-cur", 3: "l3-null" };
+  // Game "Rewire It": genuine orphan loss + win across Levels 1-2 (Core: Insert Head, Delete Head) & Level 3 (Extra: Middle Splice)
+  const gameCore = page.locator('[data-game="w6-rewire-it"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w6-rewire-it"][data-levels="3"]');
+  const wrongFirst = { 1: "l1-head", 2: "l2-null", 3: "l3-cur" };
   const winActions = {
     1: ["l1-save", "l1-head"],
-    2: ["l2-save", "l2-cur"],
-    3: ["l3-delhead", "l3-delmid"],
+    2: ["l2-save", "l2-move"],
+    3: ["l3-save", "l3-cur"],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
       await game.locator(`[data-action="${wrongFirst[lv]}"]`).click();
     }
@@ -854,7 +872,7 @@ async function checkInteractiveW6(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  assert.equal(await page.locator("#w6-quiz-host .q-card").count(), 10, "Week 6 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w6-quiz-host .q-card").count(), 6, "Week 6 quiz should draw 6 core questions");
 }
 
 function solveHanoiSeq(n, src, aux, dst, out) {
@@ -868,7 +886,8 @@ async function checkInteractiveW7(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${baseUrl}w7/index.html`, { waitUntil: "load" });
 
-  assert.equal(await page.locator("#w7-recap-host .q-card").count(), 5, "Week 7 should render 5 recap questions");
+  assert.equal(await page.locator("#w7-recap-host .q-card").count(), 3, "Week 7 should render 3 recap questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w7-call-stack"]',
@@ -902,12 +921,14 @@ async function checkInteractiveW7(page, baseUrl, browserName, transport) {
   assert.ok(mrgRatio >= 1.3 && mrgRatio <= 3.3, `${browserName} (${transport}): bad Merge ratio in ${timingOut}`);
   assert.ok(insRatio > mrgRatio, `${browserName} (${transport}): expected Insertion ratio > Merge ratio in ${timingOut}`);
 
-  // Game 1: Tower of Hanoi (loss on 3 illegal stacks + win on Levels 1..3)
-  const hanoi = page.locator('[data-game="w7-hanoi"]');
-  await hanoi.scrollIntoViewIfNeeded();
+  // Game 1: Tower of Hanoi (loss on 3 illegal stacks + win on Levels 1-2 Core & Level 3 Extra)
+  const hanoiCore = page.locator('[data-game="w7-hanoi"][data-levels="1,2"]');
+  const hanoiEx = page.locator('[data-game="w7-hanoi"][data-levels="3"]');
   const ns = [3, 4, 5];
   for (let lv = 1; lv <= 3; lv++) {
-    await hanoi.locator(".game-levels button").nth(lv - 1).click();
+    const hanoi = lv <= 2 ? hanoiCore : hanoiEx;
+    await hanoi.scrollIntoViewIfNeeded();
+    if (lv <= 2) await hanoi.locator(".game-levels button").nth(lv - 1).click();
     await hanoi.locator('[data-hanoi-peg="0"]').click();
     await hanoi.locator('[data-hanoi-peg="2"]').click();
     for (let m = 0; m < 3; m++) {
@@ -961,13 +982,14 @@ async function checkInteractiveW7(page, baseUrl, browserName, transport) {
     return b && b.querySelectorAll(".py-checks li.pass").length === 3;
   }, { timeout: 15000 });
 
-  assert.equal(await page.locator("#w7-quiz-host .q-card").count(), 10, "Week 7 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w7-quiz-host .q-card").count(), 6, "Week 7 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW8(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "w8/index.html", { waitUntil: "load" });
-  assert.equal(await page.locator("#w8-recap-host .q-card").count(), 5, "Week 8 recap should have 5 questions");
+  assert.equal(await page.locator("#w8-recap-host .q-card").count(), 3, "Week 8 recap should have 3 questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w8-can-dict"]',
@@ -986,17 +1008,19 @@ async function checkInteractiveW8(page, baseUrl, browserName, transport) {
 
   await verifyMobileSingleViewport(page, '[data-anim="w8-chaining"]', browserName, transport);
 
-  // Game: Hash It (loss on 3 mistakes + win on Levels 1..3)
-  const game = page.locator('[data-game="w8-hash-it"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game: Hash It (loss on 3 mistakes + win on Levels 1-2 Core & Level 3 Extra)
+  const gameCore = page.locator('[data-game="w8-hash-it"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w8-hash-it"][data-levels="3"]');
   const winSeqs = {
     1: ["b3", "b2", "b3", "b0", "b2"],
-    2: ["b0", "b1", "b2", "b3", "b4"],
+    2: ["b0", "b0", "b2", "b0", "b0"],
     3: ["b1", "b2", "rehash", "b1", "b6", "b1"],
   };
   const badSlot = { 1: 0, 2: 6, 3: 0 };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
       await game.locator(`[data-hash-bucket="${badSlot[lv]}"]`).click();
     }
@@ -1029,33 +1053,38 @@ async function checkInteractiveW8(page, baseUrl, browserName, transport) {
   }, { timeout: 15000 });
   assert.equal(await ex1.locator(".py-checks li.pass").count(), 3, `${browserName}: w8 solved ex1 failed`);
 
-  assert.equal(await page.locator("#w8-quiz-host .q-card").count(), 10, "Week 8 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w8-quiz-host .q-card").count(), 6, "Week 8 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW9(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "w9/index.html", { waitUntil: "load" });
-  assert.equal(await page.locator("#w9-recap-host .q-card").count(), 5, "Week 9 recap should have 5 questions");
+  assert.equal(await page.locator("#w9-recap-host .q-card").count(), 3, "Week 9 recap should have 3 questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
-    '[data-anim="w9-traversals"]',
-    '[data-anim="w9-bst-ops"]',
+    '[data-anim="w9-traversals"][data-modes="inorder,levelorder"]',
+    '[data-anim="w9-traversals"][data-modes="preorder,postorder"]',
+    '[data-anim="w9-bst-ops"][data-modes="insert,delete_leaf"]',
+    '[data-anim="w9-bst-ops"][data-modes="search,delete_one_child,delete_two_children"]',
     '[data-anim="w9-bst-shape"]',
   ]) {
     await verifyAnimCommon(page, sel);
   }
-  await verifyMobileSingleViewport(page, '[data-anim="w9-traversals"]', browserName, transport);
+  await verifyMobileSingleViewport(page, '[data-anim="w9-traversals"][data-modes="inorder,levelorder"]', browserName, transport);
 
-  // Game 1: Plant the Tree (Levels 1..3 loss + win)
-  const plant = page.locator('[data-game="w9-plant-tree"]');
-  await plant.scrollIntoViewIfNeeded();
+  // Game 1: Plant the Tree (Levels 1-2 Core & Level 3 Extra loss + win)
+  const plantCore = page.locator('[data-game="w9-plant-tree"][data-levels="1,2"]');
+  const plantEx = page.locator('[data-game="w9-plant-tree"][data-levels="3"]');
   const plantWin = {
     1: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right"],
     2: ["ROOT:root", "t0:left", "t0:right", "t1:right", "t2:left", "t2:right"],
     3: ["ROOT:root", "t0:left", "t0:right", "t1:left", "t1:right", "t2:left", "t2:right"],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await plant.locator(".game-levels button").nth(lv - 1).click();
+    const plant = lv <= 2 ? plantCore : plantEx;
+    await plant.scrollIntoViewIfNeeded();
+    if (lv <= 2) await plant.locator(".game-levels button").nth(lv - 1).click();
     await plant.locator('[data-bst-slot="ROOT:root"]').click();
     for (let m = 0; m < 3; m++) await plant.locator('[data-bst-slot="t0:right"]').click();
     await plant.locator(".q-fb.bad").waitFor({ state: "visible", timeout: 5000 });
@@ -1101,13 +1130,14 @@ async function checkInteractiveW9(page, baseUrl, browserName, transport) {
   }, { timeout: 15000 });
   assert.equal(await ex1.locator(".py-checks li.pass").count(), 3, `${browserName}: w9 solved ex1 failed`);
 
-  assert.equal(await page.locator("#w9-quiz-host .q-card").count(), 10, "Week 9 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w9-quiz-host .q-card").count(), 6, "Week 9 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW10(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "w10/index.html", { waitUntil: "load" });
-  assert.equal(await page.locator("#w10-recap-host .q-card").count(), 5, "Week 10 recap should have 5 questions");
+  assert.equal(await page.locator("#w10-recap-host .q-card").count(), 3, "Week 10 recap should have 3 questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
     '[data-anim="w10-min-heap"]',
@@ -1118,16 +1148,18 @@ async function checkInteractiveW10(page, baseUrl, browserName, transport) {
   }
   await verifyMobileSingleViewport(page, '[data-anim="w10-min-heap"]', browserName, transport);
 
-  // Game: Task Scheduler (Levels 1..3 loss + win)
-  const game = page.locator('[data-game="w10-task-scheduler"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game: Task Scheduler (Levels 1-2 Core & Level 3 Extra loss + win)
+  const gameCore = page.locator('[data-game="w10-task-scheduler"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w10-task-scheduler"][data-levels="3"]');
   const winSwaps = {
     1: [[6, 2], [2, 0]],
     2: [[0, 1], [1, 3]],
     3: [[6, 2], [0, 2], [2, 6]],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
       await game.locator('[data-heap-idx="0"]').click();
       await game.locator('[data-heap-idx="3"]').click();
@@ -1162,34 +1194,39 @@ async function checkInteractiveW10(page, baseUrl, browserName, transport) {
   }, { timeout: 15000 });
   assert.equal(await ex3.locator(".py-checks li.pass").count(), 3, `${browserName}: w10 solved ex3 (heapq) failed`);
 
-  assert.equal(await page.locator("#w10-quiz-host .q-card").count(), 10, "Week 10 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w10-quiz-host .q-card").count(), 6, "Week 10 quiz should draw 6 core questions");
 }
 
 async function checkInteractiveW11(page, baseUrl, browserName, transport) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseUrl + "w11/index.html", { waitUntil: "load" });
-  assert.equal(await page.locator("#w11-recap-host .q-card").count(), 5, "Week 11 recap should have 5 questions");
+  assert.equal(await page.locator("#w11-recap-host .q-card").count(), 3, "Week 11 recap should have 3 questions");
+  await page.evaluate(() => { const d = document.getElementById("sec-extra"); if (d) d.open = true; });
 
   for (const sel of [
-    '[data-anim="w11-graph-repr"]',
+    '[data-anim="w11-graph-repr"][data-modes="adj_list"]',
+    '[data-anim="w11-graph-repr"][data-modes="adj_matrix"]',
     '[data-anim="w11-bfs"]',
-    '[data-anim="w11-dfs"]',
+    '[data-anim="w11-dfs"][data-modes="iterative_stack"]',
+    '[data-anim="w11-dfs"][data-modes="recursive_call"]',
     '[data-anim="w11-dijkstra"]',
   ]) {
     await verifyAnimCommon(page, sel);
   }
   await verifyMobileSingleViewport(page, '[data-anim="w11-bfs"]', browserName, transport);
 
-  // Game: Warehouse Robot (Levels 1..3 loss + win)
-  const game = page.locator('[data-game="w11-warehouse-robot"]');
-  await game.scrollIntoViewIfNeeded();
+  // Game: Warehouse Robot (Levels 1-2 Core & Level 3 Extra loss + win)
+  const gameCore = page.locator('[data-game="w11-warehouse-robot"][data-levels="1,2"]');
+  const gameEx = page.locator('[data-game="w11-warehouse-robot"][data-levels="3"]');
   const winPaths = {
     1: ["0,1", "1,1", "2,1", "2,2", "2,3", "2,4", "3,4"],
     2: ["0,1", "0,2", "1,2", "2,2", "2,3", "2,4", "3,4"],
     3: ["1,0", "1,1", "2,1", "2,2", "3,2", "3,3", "3,4"],
   };
   for (let lv = 1; lv <= 3; lv++) {
-    await game.locator(".game-levels button").nth(lv - 1).click();
+    const game = lv <= 2 ? gameCore : gameEx;
+    await game.scrollIntoViewIfNeeded();
+    if (lv <= 2) await game.locator(".game-levels button").nth(lv - 1).click();
     for (let m = 0; m < 3; m++) {
       await game.locator('[data-grid-cell="0,3"]').click();
     }
@@ -1222,7 +1259,7 @@ async function checkInteractiveW11(page, baseUrl, browserName, transport) {
   }, { timeout: 15000 });
   assert.equal(await ex2.locator(".py-checks li.pass").count(), 3, `${browserName}: w11 solved ex2 (deque BFS) failed`);
 
-  assert.equal(await page.locator("#w11-quiz-host .q-card").count(), 10, "Week 11 quiz should draw 10 questions");
+  assert.equal(await page.locator("#w11-quiz-host .q-card").count(), 6, "Week 11 quiz should draw 6 core questions");
 
   // Exercise section completion localStorage persistence + quiz Check / Check all
   const doneBtn = page.locator('[data-section-done="w11:u1"]');
@@ -1239,7 +1276,7 @@ async function checkInteractiveW11(page, baseUrl, browserName, transport) {
   assert.ok((await w11Radio.locator(".q-fb").innerText()).length > 0, `${browserName}: w11 quiz Check failed`);
   await page.locator("#w11-quiz-host").getByRole("button", { name: "Check all answers", exact: true }).click();
   const w11Score = await page.locator("#w11-quiz-host .chip-accent").innerText();
-  assert.ok(/Score: \d+ \/ 10/.test(w11Score), `${browserName}: expected W11 score out of 10, got ${w11Score}`);
+  assert.ok(/Score: \d+ \/ 6/.test(w11Score), `${browserName}: expected W11 score out of 6, got ${w11Score}`);
 }
 
 async function checkInteractiveMidterm(page, baseUrl, name, transport) {

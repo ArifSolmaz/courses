@@ -80,7 +80,7 @@
         format: "On paper · closed book",
         status: "ready",
         prepHref: "midterm-prep/index.html",
-        note: "Covers Weeks 1–6: Python memory model, Big-O counting, arrays/searching, elementary sorting, stacks/queues/ring buffers, and linked lists."
+        note: "Core topics only from Weeks 1–6: Python basics & aliasing, step counting & O(1)/O(n)/O(n²), lists/searching, selection/insertion sort, stacks/queues, and singly linked list head ops."
       },
       {
         id: "final",
@@ -92,7 +92,7 @@
         format: "On paper · closed book · ~70% from Weeks 7–11",
         status: "ready",
         prepHref: "final-prep/index.html",
-        note: "Comprehensive across the whole course, with roughly 70% focused on recursion/fast sorting, hash tables, trees/BSTs, heaps, and graphs."
+        note: "Core topics only across Weeks 1–11 (~70% from Weeks 7–11: recursion & merge sort, dict/set & chaining, BST basics & leaf delete, min-heap insert & heapq, adjacency lists, BFS & traced DFS)."
       }
     ],
 
@@ -104,15 +104,17 @@
         status: "ready",
         clos: ["CLO1", "CLO3", "CLO7"],
         scenario: "Temperature-sensor log held in a list (min, max, mean, readings above a limit).",
-        topics: ["Names vs. objects & aliasing", "Lists, indexing & copying", "Loops, conditionals & functions", "Data structure vs. algorithm"],
+        topics: ["Variables, if, lists, for loops, functions", "Names vs. objects & aliasing (b = a vs. .copy())"],
+        extraTopics: ["if/elif/else branch tracer", "while loops & range() forms", "Function call flow (mutate vs. copy)"],
         pythonNew: [
           "Variables & object references",
           "int, float, str, bool & + - * /",
           "Comparisons (== != < <= > >=) & and / or / not",
           "if / elif / else & print()",
           "list literals, indexing (a[i], a[-1]), len(), .append(), .copy()",
-          "for x in seq / range(), while, def / return (and None when omitted)"
+          "for x in seq / range(), def / return (and None when omitted)"
         ],
+        pythonExtra: ["while loops (Extra practice)"],
         cp1Links: [
           { week: 1, label: "CP1 W1: Variables & print()" },
           { week: 2, label: "CP1 W2: Operators & Types" },
@@ -123,14 +125,11 @@
           { week: 9, label: "CP1 W9: Functions" }
         ],
         animations: [
-          "Thermostat Branch Tracer (if/elif/else)",
           "List Indexing, .append() & IndexError",
-          "range() Forms & while Loop Tracer",
           "Accumulator Loop Tracer",
-          "Memory & Aliasing Diagram (b = a vs b = a.copy())",
-          "Function Call Flow (copy vs. in-place)"
+          "Memory & Aliasing Diagram (b = a vs b = a.copy())"
         ],
-        games: ["Program the Gripper"]
+        games: ["Program the Gripper (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 2,
@@ -139,14 +138,16 @@
         status: "ready",
         clos: ["CLO2", "CLO7"],
         scenario: "A controller loop must finish in 1 ms as the number of sensors grows.",
-        topics: ["Counting primitive operations", "Best vs. worst case", "Growth rates 1, log n, n, n log n, n², 2ⁿ", "Big-O simplification & timing"],
-        pythonNew: ["import (time, math)", "time.perf_counter()", "math.log2()", "Integer floor division //, exponent **, round()"],
+        topics: ["Counting steps in 1 loop & 2 nested loops", "O(1), O(n), O(n²); O(log n) as halving", "O(n log n) & O(2ⁿ) named/pictured only"],
+        extraTopics: ["Best vs. worst case scanner", "Timing experiment (time.perf_counter)", "Big-O formal simplification"],
+        pythonNew: ["Integer floor division //, exponent **, round()"],
+        pythonExtra: ["import time, time.perf_counter()", "import math, math.log2()"],
         cp1Links: [
           { week: 4, label: "CP1 W4: Nested Loops" },
           { week: 5, label: "CP1 W5: while Halving" }
         ],
-        animations: ["Best vs. Worst Case Scanner", "Loop Operation Dot Grid", "Growth-Rate Race vs. 1 ms Deadline"],
-        games: ["Will It Finish?"]
+        animations: ["Loop Operation Dot Grid", "Growth-Rate Race vs. 1 ms Deadline"],
+        games: ["Will It Finish? (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 3,
@@ -155,11 +156,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO3", "CLO4", "CLO7"],
         scenario: "Thermistor calibration table: find temperature from measured resistance.",
-        topics: ["Contiguous memory & O(1) indexing", "Insert/delete cell shifting", "Capacity doubling intuition", "Linear search & Binary search"],
+        topics: ["O(1) indexing & insert/delete shifting", "Linear search & Binary search (found / not found)"],
+        extraTopics: ["Capacity doubling intuition", "Contiguous memory address demo"],
         pythonNew: ["list.insert(i, x)", "list.pop(i)"],
+        pythonExtra: [],
         cp1Links: [{ week: 6, label: "CP1 W6: List Methods & Search" }],
-        animations: ["Contiguous Memory Indexing", "Insert & Delete Cell Shift", "Capacity Doubling", "Linear Search", "Binary Search (low/mid/high)"],
-        games: ["Calibration Duel"]
+        animations: ["Insert & Delete Cell Shift", "Binary Search (found / not_found)"],
+        games: ["Calibration Duel (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 4,
@@ -168,11 +171,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO4"],
         scenario: "Median filter removing spikes from a noisy distance sensor.",
-        topics: ["Bubble, Selection & Insertion sort", "Comparisons vs. swaps", "In-place & stable sorting", "When Insertion sort shines"],
+        topics: ["Selection sort & Insertion sort (trace both)", "Implement Insertion sort"],
+        extraTopics: ["Bubble sort", "Stability & 3-way algorithm race"],
         pythonNew: ["Explicit 3-line swap with temp", "range(start, stop, step)"],
+        pythonExtra: [],
         cp1Links: [{ week: 4, label: "CP1 W4: Nested Loops" }, { week: 6, label: "CP1 W6: Lists" }],
-        animations: ["Bubble Sort", "Selection Sort", "Insertion Sort", "3-Way Algorithm Race"],
-        games: ["Sort by Hand"]
+        animations: ["Selection Sort", "Insertion Sort"],
+        games: ["Sort by Hand (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 5,
@@ -180,12 +185,14 @@
         title: "Stacks and Queues",
         status: "ready",
         clos: ["CLO1", "CLO3", "CLO7"],
-        scenario: "3D printer / CNC command queue and ring buffer moving-average filter.",
-        topics: ["LIFO & FIFO operations", "list vs. collections.deque", "Fixed-size ring buffer", "First classes & bracket matching"],
-        pythonNew: ["class, __init__, self", "[0] * n", "Modulo % wrap-around", "from collections import deque", "raise IndexError"],
+        scenario: "3D printer / CNC command queue and bracket matching.",
+        topics: ["LIFO stack & FIFO queue with list / deque", "First class (Stack) & bracket matching"],
+        extraTopics: ["Fixed-size ring buffer & modulo %"],
+        pythonNew: ["class, __init__, self", "from collections import deque", "raise IndexError"],
+        pythonExtra: ["[0] * n & modulo % wrap-around"],
         cp1Links: [{ week: 6, label: "CP1 W6: Lists" }, { week: 9, label: "CP1 W9: Functions" }, { week: 11, label: "CP1 W11: Raising Errors" }],
-        animations: ["LIFO Stack of Plates", "Conveyor-Belt FIFO Queue", "Circular Ring Buffer"],
-        games: ["Train Shunting"]
+        animations: ["LIFO Stack of Plates & Bracket Check", "Conveyor-Belt FIFO Queue"],
+        games: ["Train Shunting (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 6,
@@ -194,11 +201,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO3"],
         scenario: "Editable waypoint list for a mobile robot path.",
-        topics: ["Nodes & references", "Insert/delete at head, middle, tail", "Singly vs. doubly linked", "Array vs. linked-list trade-offs"],
+        topics: ["Nodes & references", "Singly linked list: traverse, insert/delete at head, find"],
+        extraTopics: ["Middle insert/delete splice", "Doubly linked list & cost comparison"],
         pythonNew: ["None, is None / is not None", "Default parameter next_node=None", "Node pointer rewiring"],
+        pythonExtra: [],
         cp1Links: [{ week: 9, label: "CP1 W9: Default Parameters" }, { week: 10, label: "CP1 W10: Scope" }],
-        animations: ["Singly Linked Rewiring (+ Mistake Mode)", "Doubly Linked Traversal & Splice", "List vs. Linked-List Cost"],
-        games: ["Rewire It"]
+        animations: ["Singly Linked Traverse & Insert Head", "Singly Linked Delete Head"],
+        games: ["Rewire It (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 7,
@@ -206,12 +215,14 @@
         title: "Recursion and Fast Sorting",
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO4"],
-        scenario: "Merging time-stamped multi-sensor logs and sorting 10³–10⁶ readings.",
-        topics: ["Base & recursive cases", "Call stack & recursion trees", "Merge sort & Quicksort", "Why O(n log n) vs. O(n²) worst case"],
+        scenario: "Merging time-stamped multi-sensor logs and sorting readings.",
+        topics: ["Recursion with base case & call stack", "Merge sort (trace by hand)"],
+        extraTopics: ["Recursion tree demo", "Quicksort & partition demo"],
         pythonNew: ["Recursive functions", "List slicing arr[:mid] and arr[mid:]"],
+        pythonExtra: [],
         cp1Links: [{ week: 9, label: "CP1 W9: Functions" }, { week: 10, label: "CP1 W10: Functions Calling Functions" }],
-        animations: ["Call-Stack Frames", "Recursion Tree", "Merge Sort Split & Merge", "Quicksort & Partition Zoom"],
-        games: ["Tower of Hanoi", "Be the Partition"]
+        animations: ["Call-Stack Frames", "Merge Sort Split & Merge"],
+        games: ["Tower of Hanoi / Partition (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 8,
@@ -220,11 +231,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO5", "CLO7"],
         scenario: "Finding handlers for CAN-bus message IDs and counting machine error codes.",
-        topics: ["Key-to-value hashing & buckets", "Chaining vs. linear probing", "Load factor & resizing", "Python dict & set; O(1) avg vs. O(n) worst"],
-        pythonNew: ["dict ({}, .get(), in)", "set (set(), .add(), in)", "ord() & looping over string chars"],
+        topics: ["dict & set in use", "Hash function, buckets & chaining"],
+        extraTopics: ["Linear probing", "Load factor & resizing/rehash"],
+        pythonNew: ["dict ({}, .get(), in)", "set (set(), .add(), in)"],
+        pythonExtra: ["ord() & looping over string chars"],
         cp1Links: [{ week: 7, label: "CP1 W7: Dictionaries" }, { week: 8, label: "CP1 W8: String Iteration" }],
-        animations: ["Hash Buckets & Chaining", "Linear Probing (Insert & Search)", "Load Factor & Rehash", "CAN-Bus dict Lookup"],
-        games: ["Hash It"]
+        animations: ["CAN-Bus dict Lookup", "Hash Buckets & Chaining"],
+        games: ["Hash It (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 9,
@@ -233,11 +246,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO5"],
         scenario: "Robot articulated link hierarchy (base → arm → wrist → fingers).",
-        topics: ["Tree vocabulary & binary trees", "Pre, in, post, level-order traversal", "BST search, insert, 3-case delete", "Balanced vs. degenerate stick"],
+        topics: ["Tree vocabulary", "BST search, insert & delete leaf", "In-order & level-order traversal"],
+        extraTopics: ["Pre-order & post-order traversal", "3-case BST delete & degenerate stick"],
         pythonNew: ["TreeNode left / right links", "Recursive tree traversals & deque level-order"],
+        pythonExtra: [],
         cp1Links: [{ week: 9, label: "CP1 W9: Functions" }],
-        animations: ["Tree Traversals Light-Up", "BST Search, Insert & 3-Case Delete", "Balanced vs. Stick Height"],
-        games: ["Plant the Tree", "Traversal Runner"]
+        animations: ["Traversals (in-order, level-order)", "BST Insert & Delete Leaf"],
+        games: ["Plant the Tree (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 10,
@@ -246,11 +261,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO3", "CLO6", "CLO7"],
         scenario: "Alarm and task prioritization inside a real-time machine controller.",
-        topics: ["Priority-queue model", "Binary min-heap in a list", "Parent/child index math; sift up/down", "Heapsort (extract-min) & heapq"],
-        pythonNew: ["Tuples (priority, task_id)", "import heapq (heappush, heappop, heapify)"],
+        topics: ["Priority queue idea & heap in a list", "Insert with sift-up; extract-min traced only", "Using heapq"],
+        extraTopics: ["Implementing extract-min", "Heapsort (extract-min ascending)"],
+        pythonNew: ["Tuples (priority, task_id)", "import heapq (heappush, heappop)"],
+        pythonExtra: ["heapq.heapify()"],
         cp1Links: [{ week: 7, label: "CP1 W7: Tuples" }],
-        animations: ["Min-Heap Tree + List Dual View", "Heapsort Ascending via extract_min"],
-        games: ["Task Scheduler"]
+        animations: ["Min-Heap Tree + List Dual View", "heapq Controller Scheduling"],
+        games: ["Task Scheduler (Lv 1–2 Core; Lv 3 Extra)"]
       },
       {
         num: 11,
@@ -259,11 +276,13 @@
         status: "ready",
         clos: ["CLO1", "CLO2", "CLO6", "CLO7"],
         scenario: "AGV navigation in a warehouse grid and maze-solving robot.",
-        topics: ["Directed, undirected & weighted graphs", "Adjacency list vs. matrix", "BFS shortest path & DFS", "Dijkstra with heapq; grids as graphs"],
-        pythonNew: ['float("inf")', "Combining dict, deque & heapq"],
+        topics: ["Graph as adjacency list", "BFS & shortest path on a grid", "DFS traced only"],
+        extraTopics: ["Adjacency matrix", "Recursive DFS", "Dijkstra demo & 4-node trace"],
+        pythonNew: ["Combining dict, set, deque & list stack"],
+        pythonExtra: ['float("inf") (used in Dijkstra)'],
         cp1Links: [{ week: 6, label: "CP1 W6: Lists" }, { week: 7, label: "CP1 W7: Dictionaries" }, { week: 9, label: "CP1 W9: Functions" }],
-        animations: ["Adjacency List vs. Matrix", "BFS Queue Frontier", "DFS Stack Dive & Backtrack", "Dijkstra Weighted Shortest Path"],
-        games: ["Warehouse Robot"]
+        animations: ["Adjacency List", "BFS Queue Frontier & Grid Maze", "DFS Iterative Stack (trace)"],
+        games: ["Warehouse Robot (Lv 1–2 Core; Lv 3 Extra)"]
       }
     ],
 
@@ -272,27 +291,27 @@
       { structure: "Sorted list (Static Table)", readPeek: "Index a[i]: O(1)", search: "O(log n)", insert: "O(n) (keeps order)", remove: "O(n) (keeps order)", space: "O(n)", note: "Ideal for fixed calibration lookup tables." },
       { structure: "Stack (list tail / deque)", readPeek: "Top peek: O(1)", search: "O(n)", insert: "Push: O(1)", remove: "Pop: O(1)", space: "O(n)", note: "LIFO; used for bracket matching, undo, and recursion calls." },
       { structure: "Queue (collections.deque)", readPeek: "Front peek: O(1)", search: "O(n)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(n)", note: "FIFO; list.pop(0) is O(n) so use deque instead." },
-      { structure: "Ring Buffer (Fixed Capacity k)", readPeek: "Head / Tail: O(1)", search: "O(k)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(k)", note: "Bounded memory; wraps around with modulo %." },
-      { structure: "Singly Linked List (head only)", readPeek: "Head: O(1) / Index i: O(n)", search: "O(n)", insert: "Head or after node: O(1)", remove: "Head or after node: O(1)", space: "O(n)", note: "Extra next reference per node; no shifting on splices." },
-      { structure: "Hash Table (dict / set)", readPeek: "Lookup key: O(1) avg / O(n) worst", search: "Key in table: O(1) avg", insert: "O(1) avg / O(n) resize", remove: "Chaining: O(1) avg", space: "O(n)", note: "Keep load factor α below ~0.7 via resizing." },
-      { structure: "Binary Search Tree (BST)", readPeek: "Min/Max: O(h)", search: "O(log n) bal / O(n) stick", insert: "O(log n) bal / O(n) stick", remove: "O(log n) bal / O(n) stick", space: "O(n)", note: "Tree height h determines cost; in-order yields sorted keys." },
-      { structure: "Binary Min-Heap (heapq)", readPeek: "Min peek: O(1)", search: "O(n)", insert: "Push: O(log n)", remove: "Extract-min: O(log n)", space: "O(n)", note: "Complete tree packed into a contiguous list." },
+      { structure: "Ring Buffer (Fixed Capacity k)", extra: true, readPeek: "Head / Tail: O(1)", search: "O(k)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(k)", note: "Optional Extra (W5). Bounded memory; wraps with modulo %." },
+      { structure: "Singly Linked List (head only)", readPeek: "Head: O(1) / Index i: O(n)", search: "O(n)", insert: "Head: O(1) (middle: Extra)", remove: "Head: O(1) (middle: Extra)", space: "O(n)", note: "Extra next reference per node; no shifting at head." },
+      { structure: "Hash Table (dict / set)", readPeek: "Lookup key: O(1) avg / O(n) worst", search: "Key in table: O(1) avg", insert: "O(1) avg", remove: "Chaining: O(1) avg", space: "O(n)", note: "Core uses chaining; linear probing & resize are Extra (W8)." },
+      { structure: "Binary Search Tree (BST)", readPeek: "Min/Max: O(h)", search: "O(log n) bal / O(n) stick", insert: "O(log n) bal / O(n) stick", remove: "Leaf delete core; 3-case Extra", space: "O(n)", note: "Tree height h sets cost; in-order yields sorted keys." },
+      { structure: "Binary Min-Heap (heapq)", readPeek: "Min peek: O(1)", search: "O(n)", insert: "Push: O(log n)", remove: "Extract-min: O(log n) (traced)", space: "O(n)", note: "Complete tree packed into a contiguous list." },
       { structure: "Graph (Adjacency List, V & E)", readPeek: "Edge check (u,v): O(deg(u))", search: "Scan neighbors(u): O(deg(u))", insert: "Vertex or edge: O(1)", remove: "Edge (u,v): O(deg(u))", space: "O(V + E)", note: "Preferred for sparse warehouse grids and road networks." },
-      { structure: "Graph (Adjacency Matrix, V²)", readPeek: "Edge check (u,v): O(1)", search: "Scan row u: O(V)", insert: "Set edge: O(1)", remove: "Clear edge: O(1)", space: "O(V²)", note: "Fast edge check, but quadratic memory on large grids." }
+      { structure: "Graph (Adjacency Matrix, V²)", extra: true, readPeek: "Edge check (u,v): O(1)", search: "Scan row u: O(V)", insert: "Set edge: O(1)", remove: "Clear edge: O(1)", space: "O(V²)", note: "Optional Extra (W11). Fast edge check, quadratic memory." }
     ],
 
     bigOAlgorithms: [
       { algorithm: "Linear Search", week: 3, best: "O(1)", average: "O(n)", worst: "O(n)", space: "O(1)", note: "Works on unsorted lists; stops immediately on hit." },
       { algorithm: "Binary Search", week: 3, best: "O(1)", average: "O(log n)", worst: "O(log n)", space: "O(1)", note: "Requires sorted contiguous access." },
-      { algorithm: "Bubble Sort", week: 4, best: "O(n) (early stop)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place and stable; many swaps." },
-      { algorithm: "Selection Sort", week: 4, best: "O(n²)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place, at most n swaps, not sensitive to order." },
-      { algorithm: "Insertion Sort", week: 4, best: "O(n)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place and stable; fast on small or nearly sorted data." },
-      { algorithm: "Merge Sort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n)", note: "Stable divide-and-conquer; reliable worst case." },
-      { algorithm: "Quicksort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n²)", space: "O(log n) avg", note: "Fast in practice; bad pivots hit O(n²)." },
-      { algorithm: "Heapsort (via MinHeap)", week: 10, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n) new list", note: "n extract_min calls build sorted ascending output." },
+      { algorithm: "Bubble Sort", week: 4, extra: true, best: "O(n) (early stop)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "Optional Extra (W4). In-place; many swaps." },
+      { algorithm: "Selection Sort", week: 4, best: "O(n²)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place, at most n swaps; trace in Core." },
+      { algorithm: "Insertion Sort", week: 4, best: "O(n)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place; fast on small or nearly sorted data." },
+      { algorithm: "Merge Sort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n)", note: "Divide-and-conquer; traced by hand in Core." },
+      { algorithm: "Quicksort", week: 7, extra: true, best: "O(n log n)", average: "O(n log n)", worst: "O(n²)", space: "O(log n) avg", note: "Optional Extra (W7). Demo only." },
+      { algorithm: "Heapsort (via MinHeap)", week: 10, extra: true, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n) new list", note: "Optional Extra (W10). n extract_min calls build output." },
       { algorithm: "Breadth-First Search (BFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses FIFO queue; finds shortest unweighted path." },
-      { algorithm: "Depth-First Search (DFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses stack or recursion; explores one branch deeply." },
-      { algorithm: "Dijkstra Shortest Path", week: 11, best: "O((V + E) log V)", average: "O((V + E) log V)", worst: "O((V + E) log V)", space: "O(V)", note: "Uses heapq priority queue; requires non-negative weights." }
+      { algorithm: "Depth-First Search (DFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses stack; traced by hand in Core." },
+      { algorithm: "Dijkstra Shortest Path", week: 11, extra: true, best: "O((V + E) log V)", average: "O((V + E) log V)", worst: "O((V + E) log V)", space: "O(V)", note: "Optional Extra (W11). Requires non-negative weights." }
     ],
 
     glossary: [
@@ -301,15 +320,15 @@
       { term: "Algorithm", week: 1, def: "A finite, step-by-step, unambiguous procedure that transforms valid inputs into outputs.", diagram: "algorithm" },
       { term: "Big-O Notation", week: 2, def: "Describes how the step count scales as input size n grows large, dropping constant multipliers and lower-order terms.", diagram: "bigo" },
       { term: "Contiguous Array & Binary Search", week: 3, def: "Elements sit side-by-side in memory for O(1) index arithmetic; sorted arrays can be halved repeatedly with low, mid, and high bounds.", diagram: "bsearch" },
-      { term: "In-Place & Stable Sort", week: 4, def: "In-place uses O(1) extra memory; stable keeps equal-key items in their original relative order.", diagram: "sort" },
+      { term: "In-Place & Elementary Sort", week: 4, def: "In-place uses O(1) extra memory (Selection & Insertion sort in Core; Bubble sort & stability in Extra).", diagram: "sort" },
       { term: "Stack (LIFO) & Queue (FIFO)", week: 5, def: "Stack removes the newest item (last-in, first-out); queue removes the oldest item (first-in, first-out).", diagram: "stackqueue" },
-      { term: "Ring Buffer", week: 5, def: "Fixed-capacity array whose head and tail indices wrap from capacity - 1 back to 0 using modulo %.", diagram: "ring" },
+      { term: "Ring Buffer", week: 5, extra: true, def: "Optional Extra (W5). Fixed-capacity array whose head and tail indices wrap from capacity - 1 back to 0 using modulo %.", diagram: "ring" },
       { term: "Linked List Node", week: 6, def: "An object holding a value and a reference (next) to the following node, or None at the end.", diagram: "linked" },
       { term: "Recursion & Call Stack", week: 7, def: "A function that solves a smaller subproblem until reaching a base case; each active call waits in a stack frame.", diagram: "recursion" },
-      { term: "Hash Table & Collision", week: 8, def: "Maps keys to bucket indices with hash(key) % m; collisions occur when two distinct keys land in the same bucket.", diagram: "hash" },
+      { term: "Hash Table & Chaining", week: 8, def: "Maps keys to bucket indices with hash(key) % m; chaining stores colliding keys in a list inside that bucket. (Linear probing & resizing are Extra.)", diagram: "hash" },
       { term: "Binary Search Tree (BST)", week: 9, def: "A binary tree where every node's left subtree holds smaller keys and its right subtree holds larger keys.", diagram: "bst" },
       { term: "Binary Min-Heap", week: 10, def: "A complete binary tree stored in a list where every parent is less than or equal to its children.", diagram: "heap" },
-      { term: "Graph, BFS, DFS & Dijkstra", week: 11, def: "Vertices connected by edges; BFS explores layer-by-layer (queue), DFS dives deep (stack/recursion), Dijkstra finds cheapest weighted paths (priority queue).", diagram: "graph" }
+      { term: "Graph, BFS & DFS (Dijkstra Extra)", week: 11, def: "Vertices connected by edges; BFS explores layer-by-layer (queue), DFS dives deep (stack, traced only). Dijkstra weighted paths are Extra.", diagram: "graph" }
     ]
   };
 

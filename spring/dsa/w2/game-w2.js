@@ -244,8 +244,14 @@
 
   function mountAll() {
     if (!global.DSAGame) return;
-    var host = document.querySelector('[data-game="w2-deadline"]');
-    if (!host) return;
+    var hosts = document.querySelectorAll('[data-game="w2-deadline"]');
+    if (!hosts.length) return;
+    hosts.forEach(function (host) {
+      mountOne(host);
+    });
+  }
+
+  function mountOne(host) {
 
     global.DSAGame.mount(host, {
       week: 2,
@@ -342,10 +348,19 @@
           var btnRow = el("div", "btn-row");
           var bRun = el("button", "btn", "▶ Run Scaling Race (n → 2n → 4n)");
           var bNext = el("button", "btn btn-secondary", "Next Round →");
+          var bRestart = el("button", "btn btn-ghost", "↺ Restart Level");
           bNext.hidden = true;
           bRun.type = "button";
           bNext.type = "button";
-          btnRow.append(bRun, bNext);
+          bRestart.type = "button";
+          bRestart.addEventListener("click", function () {
+            clearTimer();
+            roundIdx = 0;
+            stars = 3;
+            roundFailedFirst = [false, false, false];
+            drawRound();
+          });
+          btnRow.append(bRun, bNext, bRestart);
           stage.appendChild(btnRow);
 
           var fb = el("div", "q-fb");

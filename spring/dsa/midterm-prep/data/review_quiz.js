@@ -1,218 +1,196 @@
+/* Midterm Review Pack — 12 Core-Only Questions (Weeks 1-6) */
 window.DSA_MIDTERM_REVIEW = [
   {
-    id: "mt-rev-1",
-    week: 1,
-    clo: "CLO3",
-    difficulty: "easy",
-    type: "output",
-    prompt: "Week 1 · Aliasing vs. Copy: What does this snippet print?",
-    code: "a = [12, 24, 36]\nb = a\nc = a.copy()\nb[1] = 99\nc[0] = 5\nprint(a[0], a[1])",
-    answer: "12 99",
-    verify: { mode: "stdout" },
-    hint: "b = a aliases the exact same list object as a; c = a.copy() makes an independent copy.",
-    explain: "b[1] = 99 updates a[1] too, whereas c[0] = 5 changes only c. Prints 12 99."
-  },
-  {
-    id: "mt-rev-2",
+    id: "mr-1",
     week: 1,
     clo: "CLO1",
-    difficulty: "medium",
-    type: "bug",
-    prompt: "Week 1 · Functions & None: Why does adding + 10 on line 6 raise a TypeError?",
-    code: "def scale(x):\n    y = x * 2\n    print(y)\n\nres = scale(5)\nout = res + 10",
-    options: [
-      "scale prints y instead of returning it, so res is None and None + 10 fails",
-      "Line 2 raises TypeError because 5 * 2 is a string",
-      "scale(5) mutates x in place",
-      "print(y) deletes res"
-    ],
-    answer: 0,
-    verify: { mode: "line_count" },
-    misconceptions: {
-      "1": "5 * 2 computes integer 10 cleanly.",
-      "2": "Integers are immutable and rebinding y does not affect 5.",
-      "3": "Functions without an explicit return statement automatically return None."
-    },
-    hint: "What does a Python function return when it reaches the end without a return statement?",
-    explain: "Without return y, scale(5) returns None; adding None + 10 raises TypeError."
+    difficulty: "easy",
+    type: "output",
+    prompt: "What does this aliasing snippet print?",
+    code: "a = [10, 20, 30]\nb = a\nc = a.copy()\nb[0] = 99\nc[2] = 5\nprint(a[0], a[2], c[0])",
+    answer: "99 30 10",
+    verify: { mode: "stdout" },
+    hint: "`b` shares the same list as `a`; `c` is an independent copy.",
+    explain: "Editing `b[0]` updates `a[0]` to `99`. Editing `c[2]` does not touch `a`, and `c[0]` stays `10`."
   },
   {
-    id: "mt-rev-3",
+    id: "mr-2",
+    week: 1,
+    clo: "CLO1",
+    difficulty: "easy",
+    type: "mcq",
+    prompt: "What value does a Python function return when it prints a result instead of using `return`?",
+    options: ["None", "0", "False", "An empty list []"],
+    answer: 0,
+    misconceptions: {
+      "1": "Python never automatically returns 0.",
+      "2": "Python never automatically returns False.",
+      "3": "Python never automatically returns an empty list."
+    },
+    hint: "Remember Week 1: printing shows text on screen, it does not send a value back.",
+    explain: "A function without a `return` statement always returns `None`."
+  },
+  {
+    id: "mr-3",
     week: 2,
     clo: "CLO2",
     difficulty: "easy",
     type: "mcq",
-    prompt: "Week 2 · Big-O Simplification: Which Big-O bound matches T(n) = 7n² + 45n + 300 after applying both simplification rules?",
-    options: [
-      "O(n²)",
-      "O(7n²)",
-      "O(n² + n)",
-      "O(n³)"
-    ],
+    prompt: "One `for i in range(n)` loop sits inside another `for j in range(n)` loop. What is the Big-O growth?",
+    options: ["O(n²)", "O(n)", "O(log n)", "O(1)"],
     answer: 0,
     misconceptions: {
-      "1": "Rule 2 drops constant multipliers like 7.",
-      "2": "Rule 1 drops lower-order terms like 45n and 300.",
-      "3": "The highest power present in 7n² + 45n + 300 is n², not n³."
+      "1": "A single loop is O(n); nested loops multiply n × n.",
+      "2": "O(log n) comes from halving the input size each step.",
+      "3": "O(1) means constant work regardless of n."
     },
-    hint: "Keep only the dominant term (n²), then drop its leading constant factor (7).",
-    explain: "Dropping constants and lower-order terms leaves O(n²)."
+    hint: "Count total inner steps when n = 10: 10 × 10 = 100.",
+    explain: "Two full loops over n run n × n steps, which is O(n²)."
   },
   {
-    id: "mt-rev-4",
+    id: "mr-4",
     week: 2,
     clo: "CLO2",
     difficulty: "medium",
     type: "numeric",
-    prompt: "Week 2 · Step Counting: How many total times does 'count = count + 1' run when n = 8?",
-    code: "n = 8\ncount = 0\nfor i in range(n):\n    for j in range(i + 1, n):\n        count = count + 1\nprint(count)",
-    answer: 28,
-    hint: "For i = 0..7, inner iterations are 7 + 6 + 5 + 4 + 3 + 2 + 1 + 0.",
-    explain: "Triangular pair count n * (n - 1) // 2 = 8 * 7 // 2 = 28."
+    prompt: "If a routine takes 50 µs per operation and executes n² operations, how many µs does it take for n = 4?",
+    answer: 800,
+    hint: "Compute 4² = 16, then multiply by 50 µs.",
+    explain: "16 × 50 µs = 800 µs."
   },
   {
-    id: "mt-rev-5",
+    id: "mr-5",
     week: 3,
-    clo: "CLO2",
-    difficulty: "medium",
+    clo: "CLO3",
+    difficulty: "easy",
     type: "mcq",
-    prompt: "Week 3 · Arrays vs. Shifting: Inserting an element at index 2 of a 10,000-element Python list costs O(n) primarily because:",
+    prompt: "Which requirement MUST hold before you can run binary search on a list?",
     options: [
-      "Elements at indices 2..9,999 must each shift right one slot in contiguous memory",
-      "Finding index 2 requires scanning 0 and 1 first",
-      "Python re-sorts the list on every insert()",
-      "append() triggers a hash table lookup"
+      "The list must be sorted",
+      "The list length must be odd",
+      "All numbers must be positive",
+      "The list must contain no numbers above 100"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Reaching slot [2] takes O(1) math, NOT a scan.",
-      "2": "insert() never sorts elements.",
-      "3": "Lists are contiguous arrays, not hash tables."
+      "1": "Binary search works for both even and odd lengths.",
+      "2": "Negative values work fine as long as the list is sorted.",
+      "3": "Any numeric range works if the list is sorted."
     },
-    hint: "Contiguous slots have no empty gaps in the middle, so everything from i onward must slide right.",
-    explain: "Inserting at index i shifts n - i existing items rightward in contiguous memory -> O(n)."
+    hint: "Binary search discards half the list by comparing target to `a[mid]`.",
+    explain: "Throwing away the left or right half is only safe when the list is sorted."
   },
   {
-    id: "mt-rev-6",
+    id: "mr-6",
     week: 3,
-    clo: "CLO1",
-    difficulty: "medium",
-    type: "output",
-    prompt: "Week 3 · Binary Search Midpoints: What does searching for target = 35 print?",
-    code: "a = [10, 20, 30, 40, 50, 60]\nlow = 0\nhigh = 5\nwhile low <= high:\n    mid = (low + high) // 2\n    print(mid)\n    if a[mid] == 35:\n        low = high + 1\n    elif a[mid] < 35:\n        low = mid + 1\n    else:\n        high = mid - 1",
-    answer: "2\n4\n3",
-    verify: { mode: "stdout" },
-    hint: "mid 0=(0+5)//2=2 (30<35 -> low=3); mid 1=(3+5)//2=4 (50>35 -> high=3); mid 2=(3+3)//2=3 (40>35 -> high=2).",
-    explain: "Binary search probes indices 2, then 4, then 3 before exiting with low=3 > high=2."
+    clo: "CLO2",
+    difficulty: "easy",
+    type: "mcq",
+    prompt: "What is the time cost of `a.insert(0, 99)` on an n-element Python list?",
+    options: ["O(n)", "O(1)", "O(log n)", "O(n²)"],
+    answer: 0,
+    misconceptions: {
+      "1": "Every existing item shifts right by one slot, so it cannot be O(1).",
+      "2": "Inserting at index 0 touches all n items, not log n.",
+      "3": "Each item moves once, so it is O(n), not O(n²)."
+    },
+    hint: "Count how many items move right when a new item arrives at index 0.",
+    explain: "All n existing elements shift right by one position, taking O(n) time."
   },
   {
-    id: "mt-rev-7",
+    id: "mr-7",
+    week: 4,
+    clo: "CLO4",
+    difficulty: "medium",
+    type: "trace",
+    prompt: "After pass `i = 0` of Selection Sort on `[40, 10, 30, 20]`, what is the list? Write like `[1, 2, 3, 4]`.",
+    answer: "[10, 40, 30, 20]",
+    hint: "The minimum in indices 0..3 is `10` at index 1. Swap index 0 and index 1.",
+    explain: "Selection Sort finds min `10` at index 1 and swaps it with `40` at index 0 -> `[10, 40, 30, 20]`."
+  },
+  {
+    id: "mr-8",
     week: 4,
     clo: "CLO4",
     difficulty: "easy",
     type: "mcq",
-    prompt: "Week 4 · Choosing Elementary Sorts: Which pair of properties is TRUE for standard Insertion Sort?",
-    options: [
-      "Stable and O(n) best case on already-sorted input",
-      "Unstable and always O(n²)",
-      "Always uses at most n - 1 array writes even on reversed data",
-      "Allocates an auxiliary length-n array during every pass"
-    ],
+    prompt: "Which core sort shifts elements right to insert `key` into the sorted left part?",
+    options: ["Insertion Sort", "Selection Sort", "Binary Search", "Linear Search"],
     answer: 0,
     misconceptions: {
-      "1": "Strict a[j] > key keeps Insertion Sort stable AND lets the inner while exit in 1 check on sorted data.",
-      "2": "Guaranteeing at most n - 1 writes describes Selection Sort, not Insertion Sort.",
-      "3": "Insertion Sort runs in-place with O(1) extra memory."
+      "1": "Selection Sort finds the minimum and swaps it into index `i`.",
+      "2": "Binary Search finds an index; it does not sort.",
+      "3": "Linear Search scans for a target; it does not sort."
     },
-    hint: "Compare strict > in Insertion Sort against long-range swaps in Selection Sort.",
-    explain: "Insertion Sort is in-place, stable (strict >), and O(n) on already/nearly sorted arrays."
+    hint: "Think of sorting playing cards in your hand one card at a time.",
+    explain: "Insertion Sort picks `key = a[i]` and shifts larger items in the left part one slot right."
   },
   {
-    id: "mt-rev-8",
-    week: 4,
-    clo: "CLO1",
-    difficulty: "medium",
-    type: "trace",
-    prompt: "Week 4 · Selection Sort Trace: What is the list state immediately after pass i = 1 of ascending Selection Sort on [50, 20, 40, 10, 30]?",
-    code: "a = [50, 20, 40, 10, 30]\nfor i in range(2):\n    m = i\n    for j in range(i + 1, len(a)):\n        if a[j] < a[m]:\n            m = j\n    t = a[i]\n    a[i] = a[m]\n    a[m] = t\nprint(a)",
-    answer: "[10, 20, 40, 50, 30]",
-    verify: { mode: "stdout" },
-    hint: "Pass 0 swaps 50 and 10 -> [10, 20, 40, 50, 30]. Pass 1 checks [20, 40, 50, 30]: 20 is already min.",
-    explain: "Pass 0 places 10 at [0], Pass 1 keeps 20 at [1] -> [10, 20, 40, 50, 30]."
-  },
-  {
-    id: "mt-rev-9",
+    id: "mr-9",
     week: 5,
-    clo: "CLO1",
-    difficulty: "medium",
-    type: "numeric",
-    prompt: "Week 5 · Circular Ring Buffer: A capacity-4 overwrite ring starts empty (head=0, tail=0, count=0). After pushing [7, 8, 9, 10, 11, 12], what index does head equal?",
-    answer: 2,
-    hint: "The 5th push overwrites slot 0 (head becomes 1); the 6th push overwrites slot 1 (head becomes 2).",
-    explain: "Two overwrites occurred after filling 4 slots, advancing head twice modulo 4: head = 2 (oldest active = 9)."
-  },
-  {
-    id: "mt-rev-10",
-    week: 5,
-    clo: "CLO7",
+    clo: "CLO3",
     difficulty: "easy",
-    type: "mcq",
-    prompt: "Week 5 · Queue Implementation: Why should a high-rate telemetry FIFO queue use collections.deque instead of Python list.pop(0)?",
-    options: [
-      "deque.popleft() runs in O(1) while list.pop(0) shifts remaining elements in O(n)",
-      "list.pop(0) removes from the right end by mistake",
-      "deque supports O(1) random middle indexing",
-      "list cannot store strings"
-    ],
-    answer: 0,
-    misconceptions: {
-      "1": "list.pop(0) removes from index 0 cleanly; the problem is shifting n - 1 neighbors.",
-      "2": "deque is optimized for both ends (O(1)), not random middle access.",
-      "3": "Both lists and deques hold arbitrary Python objects."
-    },
-    hint: "Think about removing element [0] from an array of 10,000 waiting items.",
-    explain: "collections.deque provides O(1) popleft() and append(), avoiding O(n) contiguous shifts."
+    type: "output",
+    prompt: "What does this `collections.deque` snippet print?",
+    code: "from collections import deque\nq = deque([\"A\", \"B\"])\nq.append(\"C\")\nprint(q.popleft(), q.popleft())",
+    answer: "A B",
+    verify: { mode: "stdout" },
+    hint: "A queue is FIFO: first in, first out.",
+    explain: "`A` arrived first and `B` second, so two `popleft()` calls return `A` then `B`."
   },
   {
-    id: "mt-rev-11",
-    week: 6,
+    id: "mr-10",
+    week: 5,
     clo: "CLO1",
     difficulty: "medium",
-    type: "order",
-    prompt: "Week 6 · Safe Pointer Order: Arrange the 3 lines to splice Node(99) right AFTER cur without losing cur.next:",
-    items: [
-      "new_node = Node(99)",
-      "new_node.next = cur.next",
-      "cur.next = new_node"
-    ],
-    answer: [
-      "new_node = Node(99)",
-      "new_node.next = cur.next",
-      "cur.next = new_node"
-    ],
-    hint: "Preserve the downstream tail inside new_node.next BEFORE redirecting cur.next.",
-    explain: "Setting new_node.next = cur.next first avoids dropping the remaining nodes."
+    type: "mcq",
+    prompt: "Which bracket string is balanced when checked with a stack?",
+    options: ["([()])", "([)]", "(([]", "]["],
+    answer: 0,
+    misconceptions: {
+      "1": "Closing `)` arrives while `[` is on top of the stack — mismatch.",
+      "2": "Two `(` remain on the stack at the end — unclosed.",
+      "3": "Closing `]` arrives when the stack is empty."
+    },
+    hint: "Push openers and pop only when the closer matches the TOP opener.",
+    explain: "`([()])` matches innermost `()` first, then `[]`, then outer `()`, ending with an empty stack."
   },
   {
-    id: "mt-rev-12",
+    id: "mr-11",
+    week: 6,
+    clo: "CLO3",
+    difficulty: "easy",
+    type: "order",
+    prompt: "Put the steps to insert `new_node` at the HEAD of a singly linked list in the right order:",
+    items: [
+      "new_node = Node(val)",
+      "new_node.next = head",
+      "head = new_node"
+    ],
+    answer: [0, 1, 2],
+    hint: "Link `new_node.next` to the existing list before moving `head`.",
+    explain: "Pointing `new_node.next = head` first keeps the rest of the list attached when `head = new_node` runs."
+  },
+  {
+    id: "mr-12",
     week: 6,
     clo: "CLO2",
-    difficulty: "medium",
+    difficulty: "easy",
     type: "mcq",
-    prompt: "Week 6 · Singly vs. Doubly Linked Tail Deletion: Even if a SINGLY linked list stores both head and tail pointers, deleting the last node still takes O(n) because:",
+    prompt: "On a singly linked list, what are the time costs of `insert` at head and `find(target)`?",
     options: [
-      "Singly linked nodes lack a .prev link, so finding the second-to-last node requires walking from head",
-      "Setting tail.next = None is O(n)",
-      "Deleting any node in a linked list requires copying the whole list",
-      "head changes during tail deletion"
+      "insert at head: O(1) · find: O(n)",
+      "insert at head: O(n) · find: O(1)",
+      "Both are O(1)",
+      "Both are O(log n)"
     ],
     answer: 0,
     misconceptions: {
-      "1": "tail.next is already None; you must set the PREDECESSOR's .next = None.",
-      "2": "No whole-list copy occurs; the O(n) cost comes solely from locating the predecessor.",
-      "3": "Deleting the tail of a 2+ node list leaves head unchanged."
+      "1": "Inserting at head only rewires 2 references (O(1)); finding a value walks from head (O(n)).",
+      "2": "`find` may need to visit every node.",
+      "3": "Linked lists cannot jump to the middle for binary search."
     },
-    hint: "To unlink the final node, whose .next pointer must become None, and how do you reach that node?",
-    explain: "Without a backward .prev pointer (found in doubly linked lists), finding the node right before tail requires an O(n) walk from head."
+    hint: "Does inserting at the front need a loop? Does searching for a value need a loop?",
+    explain: "Head insert needs no loop -> O(1). Searching walks `.next` links one by one -> O(n)."
   }
 ];

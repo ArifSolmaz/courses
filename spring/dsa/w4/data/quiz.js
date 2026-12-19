@@ -1,6 +1,7 @@
 window.DSA_QUIZ_W4 = [
   {
     id: "w4-q1",
+    extra: true,
     week: 4,
     clo: "CLO1",
     difficulty: "easy",
@@ -64,17 +65,17 @@ window.DSA_QUIZ_W4 = [
     clo: "CLO2",
     difficulty: "easy",
     type: "mcq",
-    prompt: "Which quadratic sorting algorithm achieves O(n) best-case time on an ALREADY SORTED list even without adding any extra flag variable?",
+    prompt: "Which sorting algorithm runs in O(n) steps on an ALREADY SORTED list?",
     options: [
       "Insertion Sort",
       "Selection Sort",
-      "Unmodified Bubble Sort without an early-exit flag",
-      "None of them; every sorting algorithm needs O(n²) steps on sorted input"
+      "Both Insertion Sort and Selection Sort",
+      "Neither; every sorting algorithm needs O(n²) steps on sorted input"
     ],
     answer: 0,
     misconceptions: {
       "1": "Selection Sort still scans the full remaining suffix on every pass, so it always takes O(n²) comparisons.",
-      "2": "Without a swapped flag, Bubble Sort runs all n - 1 passes and takes O(n²) comparisons.",
+      "2": "Selection Sort always scans the unsorted part, so only Insertion Sort finishes in O(n) on sorted input.",
       "3": "Insertion Sort checks a[j] > key once per i and immediately moves on when the list is already sorted."
     },
     hint: "Check how many iterations the inner while loop runs when a[i - 1] <= a[i] for every i.",
@@ -82,6 +83,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q6",
+    extra: true,
     week: 4,
     clo: "CLO4",
     difficulty: "easy",
@@ -104,6 +106,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q7",
+    extra: true,
     week: 4,
     clo: "CLO2",
     difficulty: "medium",
@@ -141,21 +144,21 @@ window.DSA_QUIZ_W4 = [
     clo: "CLO4",
     difficulty: "medium",
     type: "mcq",
-    prompt: "Writing sorted calibration samples to flash memory has a strict limit on write/swap cycles, and swaps are far more expensive than comparisons. Which Week 4 algorithm performs at most n - 1 swaps total?",
+    prompt: "Writing sorted calibration samples to flash memory has a strict limit on write/swap cycles, and swaps are far more expensive than comparisons. Which core Week 4 algorithm performs at most n - 1 swaps total?",
     options: [
       "Selection Sort",
-      "Bubble Sort",
       "Insertion Sort",
-      "All three always perform O(n²) swaps"
+      "Both always perform at most n - 1 writes",
+      "Both always perform O(n²) swaps"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Bubble Sort swaps on every inversion, up to n*(n-1)/2 swaps.",
-      "2": "Insertion Sort performs up to n*(n-1)/2 data shifts in the worst case.",
+      "1": "Insertion Sort performs up to n*(n-1)/2 data shifts in the worst case.",
+      "2": "Insertion Sort can shift many items per pass; only Selection Sort swaps at most once per pass.",
       "3": "Selection Sort makes only ONE swap per outer pass i = 0..n-2 (at most n - 1 swaps)."
     },
     hint: "Compare how many times elements actually move in memory in each outer loop pass.",
-    explain: "Selection Sort finds min_idx with comparisons and performs at most 1 swap per outer pass (at most n - 1 swaps, or O(n) writes total), whereas Bubble and Insertion Sort do O(n²) writes in worst case."
+    explain: "Selection Sort finds min_idx with comparisons and performs at most 1 swap per outer pass (at most n - 1 swaps, or O(n) writes total), whereas Insertion Sort does O(n²) shifts in worst case."
   },
   {
     id: "w4-q10",
@@ -172,6 +175,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q11",
+    extra: true,
     week: 4,
     clo: "CLO1",
     difficulty: "medium",
@@ -196,6 +200,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q12",
+    extra: true,
     week: 4,
     clo: "CLO1",
     difficulty: "hard",
@@ -301,6 +306,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q17",
+    extra: true,
     week: 4,
     clo: "CLO1",
     difficulty: "hard",
@@ -336,6 +342,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q19",
+    extra: true,
     week: 4,
     clo: "CLO2",
     difficulty: "hard",
@@ -351,17 +358,17 @@ window.DSA_QUIZ_W4 = [
     clo: "CLO4",
     difficulty: "medium",
     type: "mcq",
-    prompt: "A real-time robot controller receives 1 new sensor reading each tick into a sorted 20-element window (19 elements already sorted + 1 new item at the end). Which Week 4 algorithm integrates that 1 new item fastest?",
+    prompt: "A real-time robot controller receives 1 new sensor reading each tick into a sorted 20-element window (19 elements already sorted + 1 new item at the end). Which core Week 4 algorithm integrates that 1 new item fastest?",
     options: [
       "Insertion Sort — passes 1..18 exit after 1 check each, and pass 19 inserts the new item in O(n) total",
       "Selection Sort — always checks all pairs in 190 comparisons",
-      "Unoptimized Bubble Sort without early exit — scans 19 passes in 190 comparisons",
-      "All three run the exact same number of operations"
+      "Selection Sort — stops after 1 check on the sorted prefix",
+      "Both run the exact same number of operations"
     ],
     answer: 0,
     misconceptions: {
       "1": "Selection Sort still performs n*(n-1)/2 comparisons even when only the last item is out of place.",
-      "2": "Without an early-exit swapped flag, Bubble Sort runs all 19 passes.",
+      "2": "Selection Sort has no early stop on sorted prefixes; it still scans every remaining element.",
       "3": "Insertion Sort naturally skips the already-sorted prefix in 1 check per slot and finishes in linear time."
     },
     hint: "Which algorithm stops shifting as soon as a[j] <= key?",
@@ -369,6 +376,7 @@ window.DSA_QUIZ_W4 = [
   },
   {
     id: "w4-q21",
+    extra: true,
     week: 4,
     clo: "CLO1",
     difficulty: "medium",
@@ -391,19 +399,20 @@ window.DSA_QUIZ_W4 = [
       "It rearranges elements inside the input list using only O(1) extra memory variables (like temp, i, j, key)",
       "It never swaps two elements in the array",
       "It always sorts in O(n) steps",
-      "It preserves the order of duplicate values"
+      "It allocates a second list of length n"
     ],
     answer: 0,
     misconceptions: {
       "1": "In-place algorithms definitely swap or shift elements inside the original array!",
       "2": "In-place describes memory usage O(1), not time complexity.",
-      "3": "Preserving duplicate order is stability, not being in-place."
+      "3": "Allocating a second length-n list uses O(n) extra memory, which is not in-place."
     },
     hint: "Compare memory allocation: creating a brand new length-n output list vs. rearranging within the existing list using a few scalar variables.",
-    explain: "An algorithm is in-place when its auxiliary memory stays O(1) regardless of n — Bubble, Selection, and Insertion Sort all rearrange elements inside the existing list."
+    explain: "An algorithm is in-place when its auxiliary memory stays O(1) regardless of n — Selection and Insertion Sort both rearrange elements inside the existing list."
   },
   {
     id: "w4-q23",
+    extra: true,
     week: 4,
     clo: "CLO2",
     difficulty: "hard",

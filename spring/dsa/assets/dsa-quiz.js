@@ -41,9 +41,15 @@
 
   function mount(host, opts) {
     if (!host) return;
-    var bank = opts.bank || [];
+    var rawBank = opts.bank || [];
+    var bank = rawBank;
+    if (opts.filter === "core") {
+      bank = rawBank.filter(function (q) { return !q.extra; });
+    } else if (opts.filter === "extra") {
+      bank = rawBank.filter(function (q) { return Boolean(q.extra); });
+    }
     var weekNum = opts.week || 1;
-    var count = opts.count || 10;
+    var count = opts.count || 6;
     var lastIds = [];
 
     function renderSet() {
@@ -57,7 +63,7 @@
         el("h3", "", opts.title || ("Practice Quiz (" + currentSet.length + " drawn from " + bank.length + "-question bank)"))
       );
       if (!opts.hideRedraw) {
-        var redrawBtn = el("button", "btn btn-secondary", "↻ New 10-question set");
+        var redrawBtn = el("button", "btn btn-secondary", "↻ New " + currentSet.length + "-question set");
         redrawBtn.type = "button";
         redrawBtn.addEventListener("click", renderSet);
         head.appendChild(redrawBtn);

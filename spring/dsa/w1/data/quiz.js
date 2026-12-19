@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DSA Week 1 — Practice Question Bank (24 questions; 10 drawn per attempt)
+   DSA Week 1 — Practice Question Bank (24 questions: 18 core, 6 extra)
    Separated from page logic for offline file:// loading, reuse & translation.
    Strict Week 1 Python only. Every wrong MCQ option has targeted feedback;
    every typed/order question has a non-spoiling hint + full explanation.
@@ -115,6 +115,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q08",
+    extra: true,
     week: 1,
     clo: "CLO1",
     difficulty: "Stretch",
@@ -180,6 +181,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q12",
+    extra: true,
     week: 1,
     clo: "CLO7",
     difficulty: "Stretch",
@@ -222,6 +224,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q14",
+    extra: true,
     week: 1,
     clo: "CLO1",
     difficulty: "Core",
@@ -235,6 +238,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q15",
+    extra: true,
     week: 1,
     clo: "CLO1",
     difficulty: "Core",
@@ -248,6 +252,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q16",
+    extra: true,
     week: 1,
     clo: "CLO1",
     difficulty: "Stretch",
@@ -308,6 +313,7 @@ window.DSA_QUIZ_W1 = [
   },
   {
     id: "w1-q20",
+    extra: true,
     week: 1,
     clo: "CLO7",
     difficulty: "Core",

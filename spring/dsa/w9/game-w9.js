@@ -43,14 +43,26 @@
     head.append(title, stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlRow = el("div", "game-levels");
     var lvlBtns = levels.map(function (lv, idx) {
       var b = el("button", "btn btn-secondary", lv.title);
       b.type = "button";
       b.addEventListener("click", function () { startLevel(idx); });
-      lvlRow.appendChild(b);
+      if (allowed.indexOf(idx) !== -1) lvlRow.appendChild(b);
       return b;
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].title + " (Optional)");
+      lvlRow.innerHTML = "";
+      lvlRow.appendChild(chip);
+    }
     host.appendChild(lvlRow);
 
     var promptP = el("p", null, "");
@@ -181,7 +193,7 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   function initTraversalRunner(host) {
@@ -221,14 +233,26 @@
     head.append(title, stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlRow = el("div", "game-levels");
     var lvlBtns = levels.map(function (lv, idx) {
       var b = el("button", "btn btn-secondary", lv.title);
       b.type = "button";
       b.addEventListener("click", function () { startLevel(idx); });
-      lvlRow.appendChild(b);
+      if (allowed.indexOf(idx) !== -1) lvlRow.appendChild(b);
       return b;
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].title + " (Optional)");
+      lvlRow.innerHTML = "";
+      lvlRow.appendChild(chip);
+    }
     host.appendChild(lvlRow);
 
     var promptP = el("p", null, "");
@@ -339,13 +363,15 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var h1 = document.querySelector('[data-game="w9-plant-tree"]');
-    if (h1) initPlantTree(h1);
-    var h2 = document.querySelector('[data-game="w9-traversal-runner"]');
-    if (h2) initTraversalRunner(h2);
+    document.querySelectorAll('[data-game="w9-plant-tree"]').forEach(function (h1) {
+      initPlantTree(h1);
+    });
+    document.querySelectorAll('[data-game="w9-traversal-runner"]').forEach(function (h2) {
+      initTraversalRunner(h2);
+    });
   });
 })(window);

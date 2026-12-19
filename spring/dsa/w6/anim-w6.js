@@ -943,8 +943,12 @@
   function mountAll() {
     if (!global.DSAViz) return;
     ANIMS.forEach(function (spec) {
-      var host = global.document && global.document.querySelector('[data-anim="' + spec.id + '"]');
-      if (host) global.DSAViz.mount(host, spec);
+      var hosts = global.document && global.document.querySelectorAll('[data-anim="' + spec.id + '"]');
+      if (hosts) {
+        hosts.forEach(function (host) {
+          global.DSAViz.mount(host, spec);
+        });
+      }
     });
   }
 

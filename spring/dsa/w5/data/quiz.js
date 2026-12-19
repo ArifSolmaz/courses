@@ -58,6 +58,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q4",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "medium",
@@ -69,6 +70,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q5",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "medium",
@@ -126,6 +128,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q8",
+    extra: true,
     week: 5,
     clo: "CLO7",
     difficulty: "medium",
@@ -161,6 +164,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q10",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "medium",
@@ -218,6 +222,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q13",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "easy",
@@ -275,6 +280,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q16",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "hard",
@@ -286,6 +292,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q17",
+    extra: true,
     week: 5,
     clo: "CLO7",
     difficulty: "medium",
@@ -308,6 +315,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q18",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "medium",
@@ -354,6 +362,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q20",
+    extra: true,
     week: 5,
     clo: "CLO1",
     difficulty: "hard",
@@ -367,6 +376,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q21",
+    extra: true,
     week: 5,
     clo: "CLO2",
     difficulty: "medium",
@@ -416,7 +426,7 @@ window.DSA_QUIZ_W5 = [
     answer: 0,
     misconceptions: {
       "1": "append() writes at the end (no shifts, O(1) amortized), whereas pop(0) removes the front and shifts n - 1 elements (O(n)).",
-      "2": "You only get O(1) at both ends with a deque or a ring buffer, not a plain list.",
+      "2": "You only get O(1) at both ends with collections.deque, not a plain list.",
       "3": "A single pop(0) shifts n - 1 items -> O(n), not O(n²)."
     },
     hint: "Recall Week 3 insert/pop shifting from index 0 vs the tail.",
@@ -424,6 +434,7 @@ window.DSA_QUIZ_W5 = [
   },
   {
     id: "w5-q24",
+    extra: true,
     week: 5,
     clo: "CLO3",
     difficulty: "easy",

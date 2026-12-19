@@ -51,6 +51,13 @@
     head.appendChild(stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlBar = el("div", "game-levels");
     var lvlBtns = [];
     levels.forEach(function (lv, idx) {
@@ -58,8 +65,13 @@
       b.type = "button";
       b.addEventListener("click", function () { startLevel(idx); });
       lvlBtns.push(b);
-      lvlBar.appendChild(b);
+      if (allowed.indexOf(idx) !== -1) lvlBar.appendChild(b);
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].label + " (Optional)");
+      lvlBar.innerHTML = "";
+      lvlBar.appendChild(chip);
+    }
     host.appendChild(lvlBar);
 
     var svgWrap = el("div", "viz-stage");
@@ -215,7 +227,7 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   /* --------------------------------------------------------------------------
@@ -245,6 +257,13 @@
     head.appendChild(stats);
     host.appendChild(head);
 
+    var rawLv = host.getAttribute("data-levels");
+    var allowed = levels.map(function (_lv, idx) { return idx; });
+    if (rawLv) {
+      var parsed = rawLv.split(",").map(function (s) { return Number(s.trim()) - 1; }).filter(function (i) { return i >= 0 && i < levels.length; });
+      if (parsed.length) allowed = parsed;
+    }
+
     var lvlBar = el("div", "game-levels");
     var lvlBtns = [];
     levels.forEach(function (lv, idx) {
@@ -252,8 +271,13 @@
       b.type = "button";
       b.addEventListener("click", function () { startLevel(idx); });
       lvlBtns.push(b);
-      lvlBar.appendChild(b);
+      if (allowed.indexOf(idx) !== -1) lvlBar.appendChild(b);
     });
+    if (allowed.length === 1) {
+      var chip = el("span", "chip chip-accent", "Challenge " + levels[allowed[0]].label + " (Optional)");
+      lvlBar.innerHTML = "";
+      lvlBar.appendChild(chip);
+    }
     host.appendChild(lvlBar);
 
     var svgWrap = el("div", "viz-stage");
@@ -399,13 +423,15 @@
       render();
     }
 
-    startLevel(0);
+    startLevel(allowed[0]);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var hHost = document.querySelector('[data-game="w7-hanoi"]');
-    if (hHost) initHanoi(hHost);
-    var pHost = document.querySelector('[data-game="w7-partition"]');
-    if (pHost) initPartition(pHost);
+    document.querySelectorAll('[data-game="w7-hanoi"]').forEach(function (hHost) {
+      initHanoi(hHost);
+    });
+    document.querySelectorAll('[data-game="w7-partition"]').forEach(function (pHost) {
+      initPartition(pHost);
+    });
   });
 })(window);

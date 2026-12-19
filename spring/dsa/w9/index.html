@@ -25,59 +25,47 @@
     </nav>
 
     <section class="hero">
-      <p class="eyebrow">Week 9 · CLO1, CLO2, CLO5 · 3-Hour Session</p>
+      <p class="eyebrow">Week 9 · CLO1, CLO2, CLO5</p>
       <h1>Trees and Binary Search Trees</h1>
-      <p class="lede">
-        <strong>Scenario:</strong> A multi-joint robot arm is naturally a branching hierarchy: moving <code>base</code> rotates <code>arm</code>, which moves <code>wrist</code>, which carries both <code>left_finger</code> and <code>right_finger</code>. Meanwhile, our controller also needs fast sorted calibration lookup across threshold values (such as range queries <code>100 &lt;= mV &lt;= 200</code>) where Week 8's unordered hash tables fail. Today we learn <strong>binary trees</strong>, their four classic traversals, and the <strong>Binary Search Tree (BST)</strong>.
-      </p>
+      <p class="lede">A robot arm forms a <strong>tree</strong>: <code>base</code> &rarr; <code>arm</code> &rarr; <code>wrist</code> &rarr; two gripper fingers. A <strong>Binary Search Tree (BST)</strong> keeps numbers ordered so search and insert stay fast.</p>
+      <div class="meta-row">
+        <span class="chip chip-accent">Scenario: Robot arm link tree</span>
+        <span class="chip">Week 8 recap (3 questions)</span>
+        <span class="chip">2 core animations</span>
+        <span class="chip">Game: Plant the Tree (Lv 1–2)</span>
+      </div>
       <div class="btn-row">
         <a class="btn btn-secondary" href="worksheet.html">Hand-Trace Worksheet</a>
         <a class="btn btn-secondary" href="cheatsheet.html">Visual Cheat Sheet</a>
-        <a class="btn btn-secondary" href="assignment.html">Week 9 Assignment</a>
+        <a class="btn" href="assignment.html">Week 9 Assignment</a>
       </div>
     </section>
 
-    <!-- RECAP -->
     <section class="card" aria-labelledby="recap-h">
-      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 8 Recap — One Screen &amp; Five Recall Checks</h2>
-      <p>Last week we built O(1) average lookup tables using hashes, chaining, linear probing, and Python <code>dict</code>/<code>set</code>, and noted why unordered hashing struggles on sorted ranges.</p>
-      <svg viewBox="0 0 720 105" role="img" aria-label="One-screen visual summary of Week 8 hash tables" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;margin-bottom:0.85rem">
-        <rect x="12" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-active)"/>
-        <text x="121" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">Chaining vs. Probing</text>
-        <text x="121" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Bucket lists vs. flat slots</text>
-        <text x="121" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">No tombstones: stop on None</text>
-
-        <rect x="251" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-swap)"/>
-        <text x="360" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">Load Factor α = n / m</text>
-        <text x="360" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Rehash keys on resize</text>
-        <text x="360" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Keeps O(1) avg (O(n) worst)</text>
-
-        <rect x="490" y="12" width="218" height="80" rx="6" fill="var(--surface)" stroke="var(--sem-done)"/>
-        <text x="599" y="34" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">Python dict &amp; set</text>
-        <text x="599" y="54" text-anchor="middle" font-size="11" font-family="var(--font-sans)" fill="var(--heading)">Fast exact key lookup</text>
-        <text x="599" y="72" text-anchor="middle" font-size="10" font-family="var(--font-sans)" fill="var(--muted)">Unordered: BST brings order!</text>
-      </svg>
+      <h2 id="recap-h" style="margin-top:0;border:none;padding:0">Week 8 Recap</h2>
+      <p>Hash tables (<code>dict</code>, <code>set</code>) find exact keys in O(1) average time, but they are not sorted. Trees give us hierarchy and order.</p>
       <div id="w9-recap-host"></div>
     </section>
 
-    <section class="card" aria-labelledby="outcomes-h" style="margin-top:1rem">
-      <h2 id="outcomes-h" style="margin-top:0;border:none;padding:0">What You Will Be Able to Do</h2>
-      <ul style="margin-top:0.6rem">
-        <li>Identify binary-tree parts (root, parent, child, leaf, edge, depth, height, subtree) using a physical robot-link tree.</li>
-        <li>Implement and trace <strong>Pre-Order</strong>, <strong>In-Order</strong>, <strong>Post-Order</strong> (recursive DFS) and <strong>Level-Order</strong> (FIFO <code>deque</code> BFS) traversals.</li>
-        <li>Implement BST <strong>search</strong> and <strong>insert</strong> cleanly, and trace all three cases of <strong>BST deletion</strong> (leaf, 1 child, 2 children via in-order successor) by hand.</li>
-        <li>Contrast a <strong>balanced BST</strong> (O(log n) search) against a <strong>degenerate stick</strong> built from sorted input (O(n) search) and understand why production libraries use self-balancing trees.</li>
-      </ul>
-    </section>
-
     <div class="callout python-box">
-      <span class="callout-label">Python You Need This Week (Combining Classes, Recursion &amp; deque)</span>
+      <span class="callout-label">Python You Need This Week</span>
       <ul>
-        <li><strong>Binary tree node class:</strong> A <code>TreeNode</code> holds a payload <code>self.val</code> plus two object references: <code>self.left</code> and <code>self.right</code> (each defaulting to <code>None</code>), building directly on Week 5 classes and Week 6 references!</li>
-        <li><strong>Recursive tree helpers:</strong> Every recursive tree function checks <code>if node is None:</code> as its base case, then recurses onto <code>node.left</code> and/or <code>node.right</code>.</li>
-        <li><strong>FIFO queue for level-order:</strong> Reuse <code>from collections import deque</code> (Week 5) with <code>q.append(...)</code> and <code>q.popleft()</code> to visit nodes layer by layer.</li>
+        <li><strong><code>TreeNode</code> class:</strong> stores <code>self.val</code>, <code>self.left</code>, and <code>self.right</code> (default <code>None</code>).</li>
+        <li><strong>Tree words:</strong> <strong>root</strong> (top node), <strong>parent/child</strong>, <strong>leaf</strong> (no children), <strong>height</strong> (longest edge path down; <code>-1</code> if empty, <code>0</code> for 1 node).</li>
+        <li><strong>Level-order:</strong> uses <code>collections.deque</code> from Week 5.</li>
       </ul>
-      <pre data-py-example data-title="Try It · Building Our Articulated Robot Link Hierarchy" data-expected-output="Root link: base | wrist children: left_finger right_finger">class TreeNode:
+      <p style="margin-bottom:0"><strong>CP1 refresher:</strong> <a href="../../../fall/cp1/web/Week_09.html">Functions</a></p>
+    </div>
+
+    <!-- CORE 1: IN-ORDER & LEVEL-ORDER TRAVERSALS -->
+    <section id="sec-u2">
+      <h2><span class="step-tag">1</span>Tree Traversals: In-Order &amp; Level-Order</h2>
+      <p><strong>In-Order</strong> (Left &rarr; Node &rarr; Right) visits every BST key in <strong>sorted</strong> ascending order. <strong>Level-Order</strong> uses a FIFO <code>deque</code> to visit row by row.</p>
+      <p>Pre-Order and Post-Order are in Extra below.</p>
+
+      <div data-anim="w9-traversals" data-modes="inorder,levelorder"></div>
+
+      <pre data-py-example data-title="Example 1 · Robot Link Hierarchy" data-expected-output="Root link: base | wrist children: left_finger right_finger">class TreeNode:
     def __init__(self, val, left=None, right=None):
         self.val = val
         self.left = left
@@ -87,61 +75,141 @@ wrist = TreeNode("wrist", TreeNode("left_finger"), TreeNode("right_finger"))
 arm = TreeNode("arm", wrist, None)
 base = TreeNode("base", arm, None)
 print("Root link:", base.val, "| wrist children:", base.left.left.left.val, base.left.left.right.val)</pre>
-      <p style="margin-bottom:0"><strong>Need a refresher on recursive functions?</strong>
-        <a href="../../../fall/cp1/web/Week_09.html">CP1 W9: Functions</a>
-      </p>
-    </div>
 
-    <!-- UNIT 1 -->
-    <section id="sec-u1">
-      <h2>1. Tree Vocabulary &amp; Binary Trees (Robot Link Hierarchy)</h2>
-      <p>
-        <strong>Mechatronics situation:</strong> Every physical frame on our robot arm depends on the joint directly supporting it. A straight list loses which finger forks off the wrist; we need each node to branch downward into child links without cycles.
-      </p>
-      <p>
-        <strong>Plain definitions:</strong> A <strong>tree</strong> is a connected acyclic hierarchy starting from one top node called the <strong>root</strong> (with no parent). When node <code>A</code> links directly down via an <strong>edge</strong> to node <code>B</code>, <code>A</code> is the <strong>parent</strong> and <code>B</code> is its <strong>child</strong>; any node together with all of its descendants forms a <strong>subtree</strong>. A node with zero children (<code>left is None and right is None</code>) is a <strong>leaf</strong>. Every node's <strong>depth</strong> counts the number of edges from the root down to it (root depth = 0), while a tree's <strong>height</strong> is the maximum edge count downward from root to its deepest leaf (0 for a 1-node tree, -1 for an empty <code>None</code> tree). In a <strong>binary tree</strong>, each node has at most two children: <code>left</code> and <code>right</code>.
-      </p>
-
-      <div class="card" style="margin:0.85rem 0">
-        <svg viewBox="0 0 640 165" role="img" aria-label="Articulated robot tree showing root, parent, edge, subtree, and leaves" style="width:100%;height:auto;background:var(--bg-soft);border:1px solid var(--border);border-radius:6px">
-          <rect x="255" y="14" width="130" height="26" rx="6" fill="var(--sem-active-bg)" stroke="var(--sem-active)" stroke-width="1.8"/>
-          <text x="320" y="31" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-active)">base (root, depth 0)</text>
-
-          <line x1="320" y1="40" x2="320" y2="58" stroke="var(--border-strong)" stroke-width="1.8"/>
-          <rect x="255" y="58" width="130" height="24" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6"/>
-          <text x="320" y="74" text-anchor="middle" font-size="11" font-family="var(--font-mono)">arm (depth 1)</text>
-
-          <line x1="320" y1="82" x2="320" y2="98" stroke="var(--border-strong)" stroke-width="1.8"/>
-          <rect x="255" y="98" width="130" height="24" rx="6" fill="var(--sem-swap-bg)" stroke="var(--sem-swap)" stroke-width="1.8"/>
-          <text x="320" y="114" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-swap)">wrist (parent, d=2)</text>
-
-          <line x1="290" y1="122" x2="190" y2="136" stroke="var(--sem-done)" stroke-width="1.8"/>
-          <line x1="350" y1="122" x2="450" y2="136" stroke="var(--sem-done)" stroke-width="1.8"/>
-          <rect x="115" y="136" width="150" height="24" rx="6" fill="var(--sem-done-bg)" stroke="var(--sem-done)" stroke-width="1.8"/>
-          <text x="190" y="152" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">left_finger (leaf, d=3)</text>
-          <rect x="375" y="136" width="150" height="24" rx="6" fill="var(--sem-done-bg)" stroke="var(--sem-done)" stroke-width="1.8"/>
-          <text x="450" y="152" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--sem-done)">right_finger (leaf, d=3)</text>
-        </svg>
-        <p class="muted" style="margin:0.45rem 0 0;font-size:0.9rem">Height of this 5-link hierarchy = 3 edges (<code>base</code> &rarr; <code>arm</code> &rarr; <code>wrist</code> &rarr; <code>left_finger</code>).</p>
+      <div class="callout">
+        <span class="callout-label">Quick Check</span>
+        <p>For root <code>40</code> with left child <code>20</code> (children <code>10, 30</code>) and right child <code>60</code>, write the In-Order and Level-Order lists.</p>
       </div>
     </section>
 
-    <!-- UNIT 2 -->
-    <section id="sec-u2">
-      <h2>2. Four Classic Tree Traversals (DFS &amp; BFS)</h2>
-      <p>
-        Before reading or updating every joint or sensor node, we must choose a systematic order to visit them. Three recursive <strong>depth-first</strong> traversals vary only WHERE <code>order.append(node.val)</code> sits relative to the left and right recursive calls:
-      </p>
-      <ul>
-        <li><strong>Pre-Order (Node &rarr; Left &rarr; Right):</strong> process node first, before diving into children (used to serialize or clone a hierarchy).</li>
-        <li><strong>In-Order (Left &rarr; Node &rarr; Right):</strong> finish left subtree, record node, then right subtree (yields keys in sorted ascending order on any BST!).</li>
-        <li><strong>Post-Order (Left &rarr; Right &rarr; Node):</strong> wait for BOTH subtrees to finish first (ideal for height calculations and freeing child parts bottom-up).</li>
-        <li><strong>Level-Order (Breadth-First):</strong> use a FIFO <code>collections.deque</code> queue so every node at depth <code>d</code> visits before any node at depth <code>d + 1</code>.</li>
-      </ul>
-      <p>Switch between all four traversal modes below (every step matches Python's call stack and object links 1:1):</p>
-      <div data-anim="w9-traversals"></div>
+    <!-- CORE 2: BST INSERT & DELETE LEAF -->
+    <section id="sec-u3">
+      <h2><span class="step-tag">2</span>BST Search, Insert &amp; Deleting a Leaf</h2>
+      <p>In a <strong>BST</strong>, every key in the left subtree is smaller than <code>node.val</code>, and every key in the right subtree is larger.</p>
+      <p><strong>Insert</strong> follows the search path left or right until hitting <code>None</code>. To <strong>delete a leaf</strong> (no children), return <code>None</code> to its parent. One-child and two-child deletes are in Extra below.</p>
 
-      <pre data-py-example data-title="Run It · All Four Traversals on One 5-Node Binary Tree" data-expected-output="Pre-order:   [40, 20, 10, 30, 60]
+      <div data-anim="w9-bst-ops" data-modes="insert,delete_leaf"></div>
+
+      <pre data-py-example data-title="Example 2 · BST Search, Insert &amp; In-Order" data-expected-output="In-order after inserts: [10, 20, 25, 30, 40, 60]
+Search 25: True | Search 99: False">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+def bst_search(node, target):
+    cur = node
+    while cur is not None:
+        if target == cur.val:
+            return True
+        if target &lt; cur.val:
+            cur = cur.left
+        else:
+            cur = cur.right
+    return False
+
+def bst_insert(node, key):
+    if node is None:
+        return TreeNode(key)
+    if key &lt; node.val:
+        node.left = bst_insert(node.left, key)
+    elif key &gt; node.val:
+        node.right = bst_insert(node.right, key)
+    return node
+
+def collect_inorder(node, out):
+    if node is None:
+        return
+    collect_inorder(node.left, out)
+    out.append(node.val)
+    collect_inorder(node.right, out)
+
+root = None
+for k in [40, 20, 60, 10, 30, 25]:
+    root = bst_insert(root, k)
+res = []
+collect_inorder(root, res)
+print("In-order after inserts:", res)
+print("Search 25:", bst_search(root, 25), "| Search 99:", bst_search(root, 99))</pre>
+
+      <div class="callout">
+        <span class="callout-label">Quick Check</span>
+        <p>Where do you insert <code>55</code> into a BST with root <code>40</code>, right child <code>60</code>, and no left child under <code>60</code>?</p>
+      </div>
+    </section>
+
+    <!-- CORE 3: GAME -->
+    <section id="sec-game">
+      <h2><span class="step-tag">3</span>Game: Plant the Tree (Levels 1–2)</h2>
+      <p>Click the right empty left/right slot to insert each key into a valid BST. Level 3 and Traversal Runner are in Extra below.</p>
+      <div data-game="w9-plant-tree" data-levels="1,2"></div>
+    </section>
+
+    <!-- CORE 4: CORE EXERCISE & PRACTICE QUIZ -->
+    <section id="sec-practice">
+      <h2><span class="step-tag">4</span>Core Exercise &amp; Practice Quiz</h2>
+      <div data-py-exercise data-ex-id="ex1" data-level="Core" data-title="Core · Recursive Tree Height (tree_height)">
+        <p>Write <code>tree_height(root)</code> returning the height (edge count from root to deepest leaf): return <code>-1</code> for <code>None</code>, so a 1-node tree returns <code>0</code>.</p>
+        <script type="text/plain" class="ex-starter">class TreeNode:
+    def __init__(self, val, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+def tree_height(root):
+    return -999</script>
+        <script type="text/plain" class="ex-tests">if tree_height(None) == -1 and tree_height(TreeNode(10)) == 0:
+    print("PASS: empty (-1) and single node (0)")
+else:
+    print("FAIL: expected -1 for None and 0 for leaf")
+
+t1 = TreeNode(40, TreeNode(20, TreeNode(10), None), TreeNode(60))
+if tree_height(t1) == 2:
+    print("PASS: height 2 tree")
+else:
+    print("FAIL: expected height 2, got", tree_height(t1))
+
+stick = TreeNode(1, None, TreeNode(2, None, TreeNode(3, None, TreeNode(4))))
+if tree_height(stick) == 3:
+    print("PASS: degenerate right stick height 3")
+else:
+    print("FAIL: expected stick height 3, got", tree_height(stick))</script>
+        <div class="ex-hint"><p>Return <code>-1</code> when <code>root is None</code>; else <code>1 + max(left_h, right_h)</code> using an <code>if</code> check.</p></div>
+      </div>
+
+      <div id="w9-quiz-host" style="margin-top:1.5rem"></div>
+    </section>
+
+    <div class="grid-3" style="margin-top:1.5rem" aria-label="Week 9 links">
+      <article class="card">
+        <h3 style="margin-top:0">Worksheet</h3>
+        <p>One printable BST insert &amp; traversal page.</p>
+        <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Cheat Sheet</h3>
+        <p>BST rules, traversals, and common mistakes.</p>
+        <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
+      </article>
+      <article class="card">
+        <h3 style="margin-top:0">Assignment</h3>
+        <p>Part A hand trace (40) + Part B function (60) + bonus C.</p>
+        <a class="btn" href="assignment.html">Open Assignment</a>
+      </article>
+    </div>
+
+    <!-- EXTRA (OPTIONAL, NOT EXAMINED) -->
+    <details id="sec-extra" class="extra-section">
+      <summary>
+        <span>Extra (optional, not examined)</span>
+        <span class="extra-badge">Optional</span>
+      </summary>
+      <div class="extra-body">
+        <p>Pre-Order, Post-Order, BST search mode, 1-child and 2-child deletion, balanced vs. stick shape, Traversal Runner, Level 3 Plant the Tree, extra exercises, and extra quiz questions are optional and <strong>not</strong> examined.</p>
+
+        <h3>Extra A · Pre-Order &amp; Post-Order Traversals</h3>
+        <div data-anim="w9-traversals" data-modes="preorder,postorder"></div>
+        <pre data-py-example data-title="Run It · All Four Traversals on One 5-Node Binary Tree" data-expected-output="Pre-order:   [40, 20, 10, 30, 60]
 In-order:    [10, 20, 30, 40, 60]
 Post-order:  [10, 30, 20, 60, 40]
 Level-order: [40, 20, 60, 10, 30]">from collections import deque
@@ -179,7 +247,7 @@ def levelorder(root):
         return out
     q = deque()
     q.append(root)
-    while len(q) > 0:
+    while len(q) &gt; 0:
         cur = q.popleft()
         out.append(cur.val)
         if cur.left is not None:
@@ -200,161 +268,21 @@ print("In-order:   ", p2)
 print("Post-order: ", p3)
 print("Level-order:", levelorder(r))</pre>
 
-      <div class="callout try-box">
-        <span class="callout-label">Hand Trace Check 1</span>
-        <p style="margin:0">In <code>r</code> above, why does <code>20</code> appear BEFORE <code>30</code> in <code>In-order</code> (`[10, 20, 30, ...]`), yet AFTER <code>30</code> in <code>Post-order</code> (`[10, 30, 20, ...]`)? Because In-order appends <code>node.val</code> right between <code>node.left</code> and <code>node.right</code>, whereas Post-order waits until <code>node.right</code> returns.</p>
-      </div>
+        <h3>Extra B · BST Search, 1-Child &amp; 2-Child Delete</h3>
+        <div data-anim="w9-bst-ops" data-modes="search,delete_one_child,delete_two_children"></div>
 
-      <div class="section-done-bar">
-        <span>Can you trace Pre-order, In-order, Post-order, and Level-order?</span>
-        <button class="done-toggle" type="button" data-section-done="w9:u2">Mark unit done</button>
-      </div>
-    </section>
+        <h3>Extra C · Balanced O(log n) vs. Degenerate Stick O(n)</h3>
+        <div data-anim="w9-bst-shape"></div>
 
-    <!-- UNIT 3 -->
-    <section id="sec-u3">
-      <h2>3. Binary Search Trees (BST): Search, Insert &amp; Three-Case Delete</h2>
-      <p>
-        <strong>The BST property:</strong> A binary tree becomes a <strong>Binary Search Tree (BST)</strong> when at EVERY node <code>x</code>, <strong>all keys in <code>x</code>'s entire left subtree are strictly less than <code>x.val</code></strong>, and <strong>all keys in <code>x</code>'s entire right subtree are strictly greater than <code>x.val</code></strong>. (Checking only immediate children is a classic trap — ancestor bounds apply all the way down!)
-      </p>
-      <ul>
-        <li><strong>Search &amp; Insert:</strong> Start at <code>root</code>. Compare target against <code>cur.val</code>: go <code>left</code> if smaller, <code>right</code> if larger. Insert creates a new leaf where search hits <code>None</code>.</li>
-        <li><strong>Delete (three cases):</strong>
-          (1) <strong>Leaf (0 children):</strong> return <code>None</code> to parent;
-          (2) <strong>One child:</strong> bypass the node by returning its single non-<code>None</code> child;
-          (3) <strong>Two children:</strong> locate the node's <strong>in-order successor</strong> — the leftmost (smallest) node inside <code>node.right</code> — copy its value into <code>node.val</code>, and recursively delete that duplicate from <code>node.right</code> (which has zero left children, reducing cleanly to Case 1 or 2!).</li>
-      </ul>
-      <div data-anim="w9-bst-ops"></div>
+        <h3>Extra D · Games: Plant the Tree (Lv 3) &amp; Traversal Runner</h3>
+        <div data-game="w9-plant-tree" data-levels="3"></div>
+        <div style="height:1rem"></div>
+        <div data-game="w9-traversal-runner"></div>
 
-      <pre data-py-example data-title="Run It · Implementing BST Search &amp; Insert (Recursive Return)" data-expected-output="In-order after inserts: [10, 20, 25, 30, 40, 60]
-Search 25: True | Search 99: False">class TreeNode:
-    def __init__(self, val, left=None, right=None):
-        self.val = val
-        self.left = left
-        self.right = right
-
-def bst_search(node, target):
-    cur = node
-    while cur is not None:
-        if target == cur.val:
-            return True
-        if target < cur.val:
-            cur = cur.left
-        else:
-            cur = cur.right
-    return False
-
-def bst_insert(node, key):
-    if node is None:
-        return TreeNode(key)
-    if key < node.val:
-        node.left = bst_insert(node.left, key)
-    elif key > node.val:
-        node.right = bst_insert(node.right, key)
-    return node
-
-def collect_inorder(node, out):
-    if node is None:
-        return
-    collect_inorder(node.left, out)
-    out.append(node.val)
-    collect_inorder(node.right, out)
-
-root = None
-for k in [40, 20, 60, 10, 30, 25]:
-    root = bst_insert(root, k)
-res = []
-collect_inorder(root, res)
-print("In-order after inserts:", res)
-print("Search 25:", bst_search(root, 25), "| Search 99:", bst_search(root, 99))</pre>
-
-      <div class="callout try-box">
-        <span class="callout-label">Hand Trace Check 2</span>
-        <p style="margin:0">In the BST built above (<code>root = 40</code>), if you delete <code>20</code> (which has left child <code>10</code> and right child <code>30</code> with left child <code>25</code>), which key becomes <code>20</code>'s in-order successor? Walking to the leftmost node of <code>20.right (30)</code> stops at <strong><code>25</code></strong>!</p>
-      </div>
-
-      <div class="section-done-bar">
-        <span>Comfortable with BST search, insert, and all 3 deletion cases?</span>
-        <button class="done-toggle" type="button" data-section-done="w9:u3">Mark unit done</button>
-      </div>
-    </section>
-
-    <!-- UNIT 4 -->
-    <section id="sec-u4">
-      <h2>4. Tree Shape &amp; Complexity — Balanced vs. Degenerate Stick</h2>
-      <p>
-        Every root-to-leaf BST search, insert, or delete takes <strong>O(h)</strong> time where <code>h</code> is tree height. When keys arrive in balanced order, both sides hold roughly half the remaining nodes so <code>h</code> stays about <strong>log₂ n</strong>, giving <strong>O(log n)</strong> operations!
-      </p>
-      <p>
-        However, if already-sorted calibration readings (such as `[10, 20, 30, 40, 50]`) are inserted into a plain BST, every key attaches to the far right, collapsing the tree into a single linked-list-like <strong>degenerate stick</strong> of height <code>n - 1</code> — degrading search back to <strong>O(n)</strong>! Compare both shapes below:
-      </p>
-      <div data-anim="w9-bst-shape"></div>
-
-      <div class="table-wrap" style="margin-top:0.9rem">
-        <table>
-          <thead><tr><th>Case / Structure</th><th>Search</th><th>Insert</th><th>Delete</th><th>Extra Benefit</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Balanced BST</strong> (average / height O(log n))</td><td><strong>O(log n)</strong></td><td><strong>O(log n)</strong></td><td><strong>O(log n)</strong></td><td>Sorted in-order + range scans</td></tr>
-            <tr><td><strong>Degenerate Stick BST</strong> (sorted input)</td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td><strong>O(n)</strong></td><td>Same shape as singly linked list!</td></tr>
-            <tr><td>Hash Table (Week 8)</td><td>O(1) avg</td><td>O(1) avg</td><td>O(1) avg</td><td>No sorted order or range queries</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="muted" style="font-size:0.9rem">
-        <strong>Note on production systems:</strong> Because plain BSTs suffer O(n) worst-case sticks on sorted logs, real-world databases and standard libraries use <em>self-balancing trees</em> (such as AVL trees or Red-Black trees) that rotate subtrees after inserts/deletes to guarantee O(log n) height. We recognize that role without implementing rotations in this course.
-      </p>
-
-      <div class="section-done-bar">
-        <span>Clear on balanced O(log n) vs. degenerate O(n) sticks?</span>
-        <button class="done-toggle" type="button" data-section-done="w9:u4">Mark unit done</button>
-      </div>
-    </section>
-
-    <!-- SECTION 5: TWO GAMES -->
-    <section id="sec-game">
-      <h2>5. Interactive Games · "Plant the Tree" &amp; "Traversal Runner"</h2>
-      <p>Master both core skills interactively: first build valid BSTs by clicking the exact left/right child slots, then click nodes in exact In-Order, Pre-Order, and Post-Order sequences.</p>
-      <div data-game="w9-plant-tree"></div>
-      <div style="height:1rem"></div>
-      <div data-game="w9-traversal-runner"></div>
-    </section>
-
-    <!-- SECTION 6: CODING PRACTICE -->
-    <section id="sec-practice">
-      <h2>6. In-Page Coding Practice (Core · Stretch · Challenge)</h2>
-
-      <div data-py-exercise data-ex-id="ex1" data-title="Core · Recursive Tree Height (tree_height)">
-        <p>Write <code>tree_height(root)</code> returning the height (edge count from root to deepest leaf) of a binary tree using <code>node.left</code> and <code>node.right</code>: return <code>-1</code> when <code>root is None</code>, so a 1-node tree returns <code>0</code>.</p>
-        <script type="text/plain" class="ex-starter">class TreeNode:
-    def __init__(self, val, left=None, right=None):
-        self.val = val
-        self.left = left
-        self.right = right
-
-def tree_height(root):
-    return -999</script>
-        <script type="text/plain" class="ex-tests">if tree_height(None) == -1 and tree_height(TreeNode(10)) == 0:
-    print("PASS: empty (-1) and single node (0)")
-else:
-    print("FAIL: expected -1 for None and 0 for leaf")
-
-t1 = TreeNode(40, TreeNode(20, TreeNode(10), None), TreeNode(60))
-if tree_height(t1) == 2:
-    print("PASS: height 2 tree")
-else:
-    print("FAIL: expected height 2, got", tree_height(t1))
-
-stick = TreeNode(1, None, TreeNode(2, None, TreeNode(3, None, TreeNode(4))))
-if tree_height(stick) == 3:
-    print("PASS: degenerate right stick height 3")
-else:
-    print("FAIL: expected stick height 3, got", tree_height(stick))</script>
-        <div class="ex-hint"><p>If <code>root is None: return -1</code>. Otherwise compute <code>lh = tree_height(root.left)</code> and <code>rh = tree_height(root.right)</code> and return <code>1 + lh</code> if <code>lh >= rh</code> else <code>1 + rh</code>.</p></div>
-      </div>
-
-      <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Minimum &amp; Maximum in a Non-Empty BST (bst_min_max)">
-        <p>Write <code>bst_min_max(root)</code> returning a 2-element list <code>[min_val, max_val]</code> (NO tuples!) from a non-empty valid BST by walking leftmost and rightmost links.</p>
-        <script type="text/plain" class="ex-starter">class TreeNode:
+        <h3>Extra E · Stretch &amp; Challenge Exercises</h3>
+        <div data-py-exercise data-ex-id="ex2" data-level="Stretch" data-title="Stretch · BST Min &amp; Max (bst_min_max)">
+          <p>Write <code>bst_min_max(root)</code> returning <code>[min_val, max_val]</code> from a non-empty BST.</p>
+          <script type="text/plain" class="ex-starter">class TreeNode:
     def __init__(self, val, left=None, right=None):
         self.val = val
         self.left = left
@@ -362,7 +290,7 @@ else:
 
 def bst_min_max(root):
     return []</script>
-        <script type="text/plain" class="ex-tests">b1 = TreeNode(40, TreeNode(20, TreeNode(5), TreeNode(30)), TreeNode(60, None, TreeNode(95)))
+          <script type="text/plain" class="ex-tests">b1 = TreeNode(40, TreeNode(20, TreeNode(5), TreeNode(30)), TreeNode(60, None, TreeNode(95)))
 if bst_min_max(b1) == [5, 95]:
     print("PASS: balanced BST [5, 95]")
 else:
@@ -379,12 +307,12 @@ if bst_min_max(b3) == [7, 30]:
     print("PASS: left-skewed BST [7, 30]")
 else:
     print("FAIL: expected [7, 30], got", bst_min_max(b3))</script>
-        <div class="ex-hint"><p>Start <code>lo = root</code> and step <code>while lo.left is not None: lo = lo.left</code>; start <code>hi = root</code> and step <code>while hi.right is not None: hi = hi.right</code>; return <code>[lo.val, hi.val]</code>.</p></div>
-      </div>
+          <div class="ex-hint"><p>Walk leftmost for min and rightmost for max.</p></div>
+        </div>
 
-      <div data-py-exercise data-ex-id="ex3" data-title="Challenge · Pruned BST Range Collector (bst_range_collect)">
-        <p>Write <code>bst_range_collect(node, lo, hi, out)</code> that appends all BST keys satisfying <code>lo &lt;= val &lt;= hi</code> into <code>out</code> in <strong>ascending order</strong>, pruning branches that cannot contain keys in range.</p>
-        <script type="text/plain" class="ex-starter">class TreeNode:
+        <div data-py-exercise data-ex-id="ex3" data-level="Challenge" data-title="Challenge · Pruned BST Range Collector">
+          <p>Write <code>bst_range_collect(node, lo, hi, out)</code> collecting keys in <code>[lo, hi]</code> ascending.</p>
+          <script type="text/plain" class="ex-starter">class TreeNode:
     def __init__(self, val, left=None, right=None):
         self.val = val
         self.left = left
@@ -393,7 +321,7 @@ else:
 def bst_range_collect(node, lo, hi, out):
     out.append(-999)
     return None</script>
-        <script type="text/plain" class="ex-tests">root = TreeNode(40, TreeNode(20, TreeNode(10), TreeNode(30)), TreeNode(60, TreeNode(50), TreeNode(70)))
+          <script type="text/plain" class="ex-tests">root = TreeNode(40, TreeNode(20, TreeNode(10), TreeNode(30)), TreeNode(60, TreeNode(50), TreeNode(70)))
 o1 = []
 bst_range_collect(root, 20, 55, o1)
 if o1 == [20, 30, 40, 50]:
@@ -414,41 +342,13 @@ if o3 == []:
     print("PASS: None root safe")
 else:
     print("FAIL: expected [], got", o3)</script>
-        <div class="ex-hint"><p>Use pruned In-Order recursion: if <code>node.val > lo</code>, recurse left; if <code>lo <= node.val and node.val <= hi</code>, append <code>node.val</code>; if <code>node.val < hi</code>, recurse right.</p></div>
-      </div>
+          <div class="ex-hint"><p>Pruned In-Order: recurse left if <code>node.val &gt; lo</code>, append if in range, recurse right if <code>node.val &lt; hi</code>.</p></div>
+        </div>
 
-      <div class="section-done-bar">
-        <span>Completed all three coding exercises?</span>
-        <button class="done-toggle" type="button" data-section-done="w9:exercises">Mark section done</button>
+        <h3>Extra F · Extra Practice Quiz Questions</h3>
+        <div id="w9-quiz-extra-host"></div>
       </div>
-    </section>
-
-    <!-- SECTION 7: PRACTICE QUIZ -->
-    <section id="sec-quiz">
-      <h2>7. Practice Quiz (10 Drawn From a 24-Question Bank)</h2>
-      <div id="w9-quiz-host"></div>
-    </section>
-
-    <section aria-labelledby="h-next">
-      <h2 id="h-next">Worksheet, Cheat Sheet &amp; Weekly Assignment</h2>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Hand-Trace Worksheet</h3>
-          <p>Printable A4 tracing of all 4 traversals, 3 BST delete cases, tree shape height, and level-order deque.</p>
-          <a class="btn btn-secondary" href="worksheet.html">Open Worksheet</a>
-        </article>
-        <article class="card">
-          <h3>Visual Cheat Sheet</h3>
-          <p>One-page printable summary of BST invariants, 3 deletion cases, O(log n) vs. O(n) sticks, and common bugs.</p>
-          <a class="btn btn-secondary" href="cheatsheet.html">Open Cheat Sheet</a>
-        </article>
-        <article class="card">
-          <h3>Weekly Assignment</h3>
-          <p>Personalized Part A traversals &amp; root deletion + Part B tree validators/kth + Part C robot link tree BFS.</p>
-          <a class="btn" href="assignment.html">Open Assignment</a>
-        </article>
-      </div>
-    </section>
+    </details>
   </main>
 
   <script>
@@ -457,8 +357,8 @@ else:
         window.DSAQuiz.mount(document.getElementById("w9-recap-host"), {
           week: 9,
           bank: window.DSA_RECAP_W9,
-          count: 5,
-          title: "Week 8 Quick Recall (5 Questions)",
+          count: 3,
+          title: "Week 8 Quick Recall (3 Questions)",
           hideRedraw: true,
           saveScore: false
         });
@@ -467,7 +367,15 @@ else:
         window.DSAQuiz.mount(document.getElementById("w9-quiz-host"), {
           week: 9,
           bank: window.DSA_QUIZ_W9,
-          count: 10
+          filter: "core",
+          count: 6
+        });
+        window.DSAQuiz.mount(document.getElementById("w9-quiz-extra-host"), {
+          week: 9,
+          bank: window.DSA_QUIZ_W9,
+          filter: "extra",
+          count: 6,
+          title: "Extra Quiz (Optional Practice)"
         });
       }
     });

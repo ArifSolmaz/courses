@@ -106,6 +106,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q7",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -128,6 +129,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q8",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -141,6 +143,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q9",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -183,13 +186,13 @@ window.DSA_QUIZ_W7 = [
     prompt: "Why is Merge Sort O(n log n) in best, average, AND worst case?",
     options: [
       "It always splits the list into two halves (log₂ n tree levels), and merging each level visits all n elements once",
-      "It picks a random pivot that could leave 0 items on one side",
+      "It cuts the list into one item and n - 1 items each time",
       "It runs Insertion Sort on every level from 1 to n",
       "Merging two sorted halves takes O(n²)"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Unbalanced pivots describe Quicksort, whereas Merge Sort always cuts strictly at mid = len(arr) // 2.",
+      "1": "That unbalanced split would give O(n²) levels; Merge Sort always cuts strictly at mid = len(arr) // 2.",
       "2": "Standard Merge Sort recurses down to length <= 1 and merges linearly.",
       "3": "Because left and right are already sorted, merging takes O(n) total per level."
     },
@@ -220,6 +223,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q13",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -233,6 +237,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q14",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -244,6 +249,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q15",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -286,6 +292,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q17",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "bug",
@@ -309,6 +316,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q18",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "medium",
@@ -331,6 +339,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q19",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "output",
@@ -378,6 +387,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q22",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "medium",
@@ -413,6 +423,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q24",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "hard",

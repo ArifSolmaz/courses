@@ -1,4 +1,4 @@
-"""Visible self-checks for Week 2 assignment.
+"""Visible self-checks for Week 2 assignment (Core Part B + Optional Bonus Part C).
 Run with:
   macOS/Linux: python3 test_w2.py
   Windows:     python test_w2.py
@@ -20,26 +20,22 @@ def run_tests():
             print(f"[FAIL] {name}: expected {expected!r}, got {actual!r}")
             failed += 1
 
-    # Part B.1: count_close_pairs
-    check("B1 mixed pairs", s.count_close_pairs([10.0, 11.5, 18.0, 12.0], 2.0), 3)
-    check("B1 single item", s.count_close_pairs([5.0], 1.0), 0)
-    check("B1 empty list", s.count_close_pairs([], 1.0), 0)
+    # Part B (Core, 60 pts): count_close_pairs
+    check("B mixed pairs", s.count_close_pairs([10.0, 11.5, 18.0, 12.0], 2.0), 3)
+    check("B exact boundary diff == max_gap", s.count_close_pairs([1.0, 3.0, 5.0], 2.0), 2)
+    check("B single item", s.count_close_pairs([5.0], 1.0), 0)
+    check("B empty list", s.count_close_pairs([], 1.0), 0)
 
-    # Part B.2: steps_to_threshold
-    check("B2 base-2 halving", s.steps_to_threshold(32, 2, 1), 5)
-    check("B2 base-3 to target 4", s.steps_to_threshold(100, 3, 4), 3)
-    check("B2 already <= stop", s.steps_to_threshold(5, 2, 5), 0)
+    print(f"\nCore Summary: {passed} passed, {failed} failed.")
 
-    # Part B.3: max_sensors_in_budget
-    check("B3 linear 5*n <= 1000", s.max_sensors_in_budget(1000, "linear"), 200)
-    check("B3 quadratic n*n <= 1000", s.max_sensors_in_budget(1000, "quadratic"), 31)
-    check("B3 exponential 2**n <= 1000", s.max_sensors_in_budget(1000, "exponential"), 9)
-
-    # Part C: controller_feasibility_report
+    # Part C (Optional Bonus, up to +10 pts)
     batch = [4, 8, 20, 40, 100]
-    check("C small batch 1us/op, 1000us", s.controller_feasibility_report(batch, 1, 1000), [5, 3, 31])
+    rep = s.controller_feasibility_report(batch, 1, 1000)
+    if rep == [5, 3, 31]:
+        print("[PASS] Bonus C small batch")
+    else:
+        print(f"[SKIP/FAIL] Bonus C (optional): expected [5, 3, 31], got {rep!r}")
 
-    print(f"\nSummary: {passed} passed, {failed} failed.")
     if failed:
         sys.exit(1)
 

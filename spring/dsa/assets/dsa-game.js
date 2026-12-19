@@ -29,15 +29,24 @@
     var stage = el("div", "");
     host.appendChild(stage);
 
-    var currentLevel = 1;
+    var allLevels = (spec.levels || [1, 2, 3]).slice();
+    var lvAttr = (host.getAttribute("data-levels") || "").trim();
+    var shownLevels = allLevels;
+    if (lvAttr) {
+      var wanted = lvAttr.split(",").map(function (s) { return Number(s.trim()); }).filter(Boolean);
+      var f = allLevels.filter(function (lv) { return wanted.indexOf(lv) !== -1; });
+      if (f.length) shownLevels = f;
+    }
+
+    var currentLevel = shownLevels[0];
     var buttons = [];
 
     function selectLevel(lv) {
       currentLevel = lv;
-      buttons.forEach(function (b, i) {
-        b.setAttribute("aria-pressed", String(i + 1 === lv));
+      buttons.forEach(function (b) {
+        b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-lv")) === lv));
       });
-      statusChip.textContent = lv === 1 ? "Level 1 (Untimed)" : "Level " + lv;
+      statusChip.textContent = lv === 1 ? "Level 1 (Untimed)" : (lv === 3 ? "Challenge Level 3" : "Level " + lv);
       spec.renderLevel(stage, lv, function onWin(moves) {
         if (global.DSACore) {
           global.DSACore.saveGameLevel(spec.week, spec.id, lv, moves);
@@ -46,16 +55,22 @@
       });
     }
 
-    (spec.levels || [1, 2, 3]).forEach(function (lv, idx) {
-      var label = idx === 0 ? "Level 1 (Untimed)" : "Level " + (idx + 1);
-      var btn = el("button", "", label);
-      btn.type = "button";
-      btn.addEventListener("click", function () { selectLevel(idx + 1); });
-      buttons.push(btn);
-      lvWrap.appendChild(btn);
-    });
+    if (shownLevels.length > 1) {
+      shownLevels.forEach(function (lv) {
+        var label = lv === 1 ? "Level 1 (Untimed)" : "Level " + lv;
+        var btn = el("button", "", label);
+        btn.type = "button";
+        btn.setAttribute("data-lv", String(lv));
+        btn.addEventListener("click", function () { selectLevel(lv); });
+        buttons.push(btn);
+        lvWrap.appendChild(btn);
+      });
+    } else {
+      var soleBadge = el("span", "chip", "Challenge Level " + shownLevels[0] + " (Optional)");
+      lvWrap.appendChild(soleBadge);
+    }
 
-    selectLevel(1);
+    selectLevel(shownLevels[0]);
     return { selectLevel: selectLevel };
   }
 

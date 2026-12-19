@@ -47,8 +47,14 @@
 
   function mountAll() {
     if (!global.DSAGame) return;
-    var host = document.querySelector('[data-game="w5-train-shunting"]');
-    if (!host) return;
+    var hosts = document.querySelectorAll('[data-game="w5-train-shunting"]');
+    if (!hosts.length) return;
+    hosts.forEach(function (host) {
+      mountOne(host);
+    });
+  }
+
+  function mountOne(host) {
 
     global.DSAGame.mount(host, {
       week: 5,

@@ -64,7 +64,14 @@
   }
 
   function mountGame() {
-    var host = document.querySelector('[data-game="w1-gripper"]');
+    var hosts = document.querySelectorAll('[data-game="w1-gripper"]');
+    if (!hosts.length || !global.DSAGame) return;
+    hosts.forEach(function (host) {
+      mountGameInto(host);
+    });
+  }
+
+  function mountGameInto(host) {
     if (!host || !global.DSAGame) return;
 
     var L1_TRAY = [30, 10, 20];

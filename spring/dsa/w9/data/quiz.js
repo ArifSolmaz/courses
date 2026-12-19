@@ -10,13 +10,13 @@ window.DSA_QUIZ_W9 = [
       "Leaf nodes",
       "Root nodes",
       "Internal ancestors",
-      "In-order successors"
+      "Edge weights"
     ],
     answer: 0,
     misconceptions: {
       "1": "The root node sits at the top with zero parents; terminal nodes at the ends are leaves.",
-      "2": "An internal node has at least one child.",
-      "3": "An in-order successor is specifically the leftmost node in a node's right subtree."
+      "2": "An internal node has 1 or 2 children.",
+      "3": "Edge weights belong to weighted graphs, not tree node names."
     },
     hint: "Left and right fingers sit at the ends of branches with no further child links.",
     explain: "Any node whose left and right children are both None is a leaf (terminal) node."
@@ -56,6 +56,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q4",
+    extra: true,
     week: 9,
     clo: "CLO1",
     difficulty: "medium",
@@ -80,6 +81,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q6",
+    extra: true,
     week: 9,
     clo: "CLO1",
     difficulty: "medium",
@@ -113,11 +115,11 @@ window.DSA_QUIZ_W9 = [
       "A FIFO queue (`collections.deque`) enqueuing children with `.append()` and popping with `.popleft()`",
       "A LIFO stack popping with `.pop()`",
       "A hash set iterating keys randomly",
-      "Bubble Sort on node pointers"
+      "Sorting node values with Selection Sort"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Popping from a LIFO stack produces depth-first search (like Pre-order), not level-by-level breadth-first order.",
+      "1": "Popping from a LIFO stack goes deep along one branch first instead of visiting layer by layer.",
       "2": "Hash sets do not preserve depth ordering.",
       "3": "Sorting pointers does not walk tree edges."
     },
@@ -137,6 +139,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q10",
+    extra: true,
     week: 9,
     clo: "CLO5",
     difficulty: "medium",
@@ -159,6 +162,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q11",
+    extra: true,
     week: 9,
     clo: "CLO1",
     difficulty: "hard",
@@ -170,6 +174,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q12",
+    extra: true,
     week: 9,
     clo: "CLO2",
     difficulty: "easy",
@@ -181,6 +186,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q13",
+    extra: true,
     week: 9,
     clo: "CLO2",
     difficulty: "medium",
@@ -203,6 +209,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q14",
+    extra: true,
     week: 9,
     clo: "CLO5",
     difficulty: "hard",
@@ -239,6 +246,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q16",
+    extra: true,
     week: 9,
     clo: "CLO1",
     difficulty: "medium",
@@ -255,6 +263,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q17",
+    extra: true,
     week: 9,
     clo: "CLO5",
     difficulty: "medium",
@@ -266,6 +275,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q18",
+    extra: true,
     week: 9,
     clo: "CLO5",
     difficulty: "medium",
@@ -327,7 +337,7 @@ window.DSA_QUIZ_W9 = [
     clo: "CLO2",
     difficulty: "medium",
     type: "mcq",
-    prompt: "What is the time complexity of visiting every node once in ANY traversal (Pre-order, In-order, Post-order, or Level-order) of an n-node binary tree?",
+    prompt: "What is the time complexity of visiting every node once in In-order or Level-order traversal of an n-node binary tree?",
     options: [
       "O(n), because each node is visited once and each edge is crossed a constant number of times",
       "O(log n), because trees halve at each step",
@@ -381,6 +391,7 @@ window.DSA_QUIZ_W9 = [
   },
   {
     id: "w9-q24",
+    extra: true,
     week: 9,
     clo: "CLO5",
     difficulty: "medium",
