@@ -1,6 +1,7 @@
 window.DSA_QUIZ_W11 = [
   {
     id: "w11-q1",
+    extra: true,
     week: 11,
     clo: "CLO6",
     difficulty: "easy",

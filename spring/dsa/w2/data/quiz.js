@@ -73,6 +73,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q06",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Core",
@@ -103,7 +104,7 @@ window.DSA_QUIZ_W2 = [
     answer: "1",
     verify: { mode: "stdout" },
     hint: "The first check matches nums[0] == 104 and returns immediately.",
-    explain: "Best-case hit at index 0 triggers return after just 1 comparison."
+    explain: "Matching at index 0 triggers return after just 1 comparison."
   },
   {
     id: "w2-q08",
@@ -398,6 +399,7 @@ window.DSA_QUIZ_W2 = [
   },
   {
     id: "w2-q24",
+    extra: true,
     week: 2,
     clo: "CLO2",
     difficulty: "Core",

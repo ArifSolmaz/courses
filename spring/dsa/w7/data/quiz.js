@@ -186,13 +186,13 @@ window.DSA_QUIZ_W7 = [
     prompt: "Why is Merge Sort O(n log n) in best, average, AND worst case?",
     options: [
       "It always splits the list into two halves (log₂ n tree levels), and merging each level visits all n elements once",
-      "It picks a random pivot that could leave 0 items on one side",
+      "It cuts the list into one item and n - 1 items each time",
       "It runs Insertion Sort on every level from 1 to n",
       "Merging two sorted halves takes O(n²)"
     ],
     answer: 0,
     misconceptions: {
-      "1": "Unbalanced pivots describe Quicksort, whereas Merge Sort always cuts strictly at mid = len(arr) // 2.",
+      "1": "That unbalanced split would give O(n²) levels; Merge Sort always cuts strictly at mid = len(arr) // 2.",
       "2": "Standard Merge Sort recurses down to length <= 1 and merges linearly.",
       "3": "Because left and right are already sorted, merging takes O(n) total per level."
     },

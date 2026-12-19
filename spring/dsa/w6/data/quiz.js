@@ -15,7 +15,7 @@ window.DSA_QUIZ_W6 = [
     answer: 0,
     misconceptions: {
       "1": "Linked list nodes live at scattered memory addresses connected by references, not one contiguous array.",
-      "2": "A singly linked node points forward via next (only doubly linked nodes add prev).",
+      "2": "A singly linked node points forward via next (it has no prev pointer).",
       "3": "Key-value buckets describe hash tables (Week 8), not linked nodes."
     },
     hint: "Every waypoint node stores its coordinate/value plus a link to which node follows it.",
@@ -103,6 +103,7 @@ window.DSA_QUIZ_W6 = [
   },
   {
     id: "w6-q6",
+    extra: true,
     week: 6,
     clo: "CLO1",
     difficulty: "medium",

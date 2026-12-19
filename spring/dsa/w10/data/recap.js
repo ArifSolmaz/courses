@@ -19,7 +19,7 @@ window.DSA_RECAP_W10 = [
     answer: 0,
     misconceptions: {
       "1": "Level-by-level is Level-Order traversal (using deque).",
-      "2": "Root first is Pre-Order traversal.",
+      "2": "Visiting root first is not In-Order (In-Order visits the left subtree before the root).",
       "3": "Hash tables are unordered; BST In-Order is sorted."
     },
     explain: "In-Order visits Left, then Node, then Right, producing sorted ascending keys."

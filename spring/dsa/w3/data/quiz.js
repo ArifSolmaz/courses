@@ -13,18 +13,18 @@ window.DSA_QUIZ_W3 = [
     type: "mcq",
     prompt: "Why does reading calib[4500] from a 10,000-element Python list take O(1) time instead of O(n)?",
     options: [
-      "Elements sit in contiguous memory, so address = base + i * slot_size jumps straight to slot 4500",
+      "Elements sit side by side in memory, so Python jumps straight to slot 4500 in one step",
       "Python keeps a hidden binary search index for every list",
       "Python scans from the nearest end (-1 or 0)",
       "Reading slot 4500 only works on sorted lists"
     ],
     answer: 0,
     misconceptions: {
-      "1": "No search is needed; a single multiplication + addition computes the exact address.",
+      "1": "No search is needed; Python jumps straight to slot 4500 in one step.",
       "2": "Lists do not walk slot-by-slot from either end on a[i].",
       "3": "Direct indexing works in O(1) regardless of order."
     },
-    explain: "Contiguous layout allows constant-time address arithmetic: one arithmetic jump reaches any index."
+    explain: "Elements sit side by side in memory, so one direct jump reaches any index in O(1) time."
   },
   {
     id: "w3-q02",
@@ -49,7 +49,7 @@ window.DSA_QUIZ_W3 = [
     options: ["O(1)", "O(log n)", "O(n)", "O(n²)"],
     answer: 2,
     misconceptions: {
-      "0": "Appending at the BACK is O(1) amortized, but inserting at index 0 must shift all n items right.",
+      "0": "Appending at the back does not shift items, but inserting at index 0 must shift all n items right.",
       "1": "Shifting contiguous elements touches all n slots to the right of index 0, not log n.",
       "3": "A single insert shifts each of the n items once (O(n)), not n² times."
     },
@@ -210,7 +210,7 @@ window.DSA_QUIZ_W3 = [
       "1": "pop(0) shifts the remaining n - 1 elements left -> O(n).",
       "3": "Membership test on an unsorted list scans linearly -> O(n)."
     },
-    explain: "Direct index read/write a[5] uses base + offset arithmetic in O(1) time."
+    explain: "Direct index read/write a[5] jumps straight to slot 5 in O(1) time."
   },
   {
     id: "w3-q13",

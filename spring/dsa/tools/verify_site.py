@@ -10,7 +10,28 @@ from pathlib import Path
 DSA_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = DSA_ROOT.parents[1]
 STAGING_RAW = json.loads((DSA_ROOT / "tools/python_staging.json").read_text())
+EXTRA_TERMS = json.loads((DSA_ROOT / "tools/extra_terms.json").read_text())
 PRIVATE_MARKER = "INSTRUCTOR" + "-ONLY"
+
+
+def find_extra_hits(q, week):
+    terms = EXTRA_TERMS.get(str(week), [])
+    if not terms:
+        return []
+    parts = [
+        q.get("prompt", ""),
+        q.get("hint", ""),
+        q.get("explain", ""),
+        q.get("code", ""),
+        " ".join(str(x) for x in q.get("options", [])),
+        " ".join(str(x) for x in q.get("items", [])),
+        " ".join(str(v) for v in (q.get("misconceptions") or {}).values()),
+    ]
+    blob = " \n ".join(parts).lower()
+    hits = [t for t in terms if t.lower() in blob]
+    if week == 1 and q.get("code") and "while " in q["code"].lower():
+        hits.append("while (code)")
+    return hits
 
 
 def resolve_staging(week):
@@ -251,7 +272,18 @@ def main():
                     cwd=REPO_ROOT,
                     text=True,
                 )
-                for q in json.loads(bank_json):
+                bank_items = json.loads(bank_json)
+                if bank_file.stem == "quiz":
+                    core_qs = [q for q in bank_items if not q.get("extra")]
+                    assert len(core_qs) >= 12, f"Week {w} quiz has only {len(core_qs)} core questions (need >= 12)"
+                    for q in core_qs:
+                        hits = find_extra_hits(q, w)
+                        assert not hits, f"Week {w} core quiz question {q['id']} mentions Extra term(s) {hits}"
+                elif bank_file.stem == "recap" and w > 1:
+                    for q in bank_items:
+                        hits = find_extra_hits(q, w - 1)
+                        assert not hits, f"Week {w} recap question {q['id']} mentions Week {w - 1} Extra term(s) {hits}"
+                for q in bank_items:
                     if q.get("code"):
                         check_ast_for_week(q["code"], w, f"w{w} {bank_file.stem}:{q['id']}")
 
