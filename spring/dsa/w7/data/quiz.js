@@ -106,6 +106,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q7",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -128,6 +129,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q8",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -141,6 +143,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q9",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -220,6 +223,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q13",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -233,6 +237,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q14",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "medium",
@@ -244,6 +249,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q15",
+    extra: true,
     week: 7,
     clo: "CLO2",
     difficulty: "medium",
@@ -286,6 +292,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q17",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "bug",
@@ -309,6 +316,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q18",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "medium",
@@ -331,6 +339,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q19",
+    extra: true,
     week: 7,
     clo: "CLO1",
     difficulty: "output",
@@ -378,6 +387,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q22",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "medium",
@@ -413,6 +423,7 @@ window.DSA_QUIZ_W7 = [
   },
   {
     id: "w7-q24",
+    extra: true,
     week: 7,
     clo: "CLO4",
     difficulty: "hard",

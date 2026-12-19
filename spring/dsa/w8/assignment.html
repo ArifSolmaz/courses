@@ -18,53 +18,40 @@
     </nav>
 
     <section class="hero">
-      <p class="eyebrow">Week 8 Assignment · ~2–3 Hours · Due Before Week 9</p>
-      <h1>Hash Tables, Linear Probing &amp; CAN-Bus Error Analysis</h1>
-      <p class="lede">Download the starter files below, enter your personalized Part A trace variables, complete Parts B and C using Week 1–8 Python only, and run the self-checks with Python 3.</p>
+      <p class="eyebrow">Week 8 Assignment · ~60–90 Minutes · Due Before Week 9</p>
+      <h1>Chaining Trace &amp; Duplicate CAN IDs</h1>
+      <p class="lede">Complete Parts A and B inside <code>starter/w8_starter.py</code>. Part C is an optional bonus (up to +10 points; total score capped at 100). Test with <code>python3 test_w8.py</code> (macOS/Linux) or <code>python test_w8.py</code> (Windows).</p>
       <div class="btn-row">
+        <a class="btn btn-secondary" href="index.html">← Back to Week 8</a>
         <a class="btn" href="starter/w8_starter.py" download>Download w8_starter.py</a>
         <a class="btn btn-secondary" href="starter/test_w8.py" download>Download test_w8.py</a>
-        <a class="btn btn-secondary" href="starter/data/can_bus_log_w8.txt" download>Download can_bus_log_w8.txt</a>
+        <a class="btn btn-ghost" href="starter/data/can_bus_log_w8.txt" download>Download can_bus_log_w8.txt</a>
       </div>
     </section>
 
-    <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part A · Personalized Hand Trace (25 Points)</h2>
-      <p>Let <code>d1, d2, d3, d4</code> be the last four digits of your <code>STUDENT_ID</code>. Build the 5-key insertion list in order:</p>
+    <section class="card">
+      <h2 style="margin-top:0">Part A · Personalized Chaining Trace (40 pts)</h2>
+      <p>Let <code>d1, d2, d3, d4</code> be the last 4 digits of your <code>STUDENT_ID</code>. Insert these 5 keys into <code>m = 7</code> empty buckets using <code>h(k) = k % 7</code>:</p>
       <pre><code>keys = [7 + d1, 14 + d2, 21 + d1, 8 + d3, 15 + d4]</code></pre>
-      <p>Using capacity <code>m = 7</code> and hash function <code>h(k) = k % 7</code>:</p>
-      <ol>
-        <li>Trace inserting all 5 keys into an empty 7-bucket <strong>chaining</strong> table. Record the final list of keys in bucket <code>[(7 + d1) % 7]</code> in insertion order as <code>PART_A_CHAIN_BUCKET</code>.</li>
-        <li>Start from an empty 7-slot <strong>linear probing</strong> array <code>[None] * 7</code> (wrap with <code>(idx + 1) % 7</code>, insert &amp; search only). Insert all 5 keys in order and record the final 7-slot list as <code>PART_A_PROBE_SLOTS</code> plus the total probe count needed when calling <code>search(21 + d1)</code> as <code>PART_A_SEARCH_PROBES</code>.</li>
-      </ol>
+      <p>Record <code>PART_A_BUCKET_INDEX = (7 + d1) % 7</code> and <code>PART_A_CHAIN_BUCKET</code> (the final list of keys in that bucket, in insertion order).</p>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part B · Hash, Dict &amp; Set Functions (45 Points)</h2>
-      <ul>
-        <li><code>has_duplicate_can_id(ids)</code> — return <code>True</code> if any CAN ID appears more than once, else <code>False</code>, using a <code>set</code> in O(n) average time (no nested loops or sorting).</li>
-        <li><code>invert_unique_handlers(id_to_handler)</code> — return a NEW dict mapping each distinct handler name back to its integer CAN ID (iterate using <code>for k in id_to_handler:</code>; no tuples).</li>
-        <li><code>LinearProbeTable(cap)</code> — open-addressing hash table supporting <code>put(key)</code> (ignore duplicates, raise <code>ValueError</code> if full, return placed/existing slot index) and <code>search(key)</code> (return a 2-element list <code>[found_bool, probes_checked]</code>, stopping early at <code>None</code>; insert and search only).</li>
-      </ul>
-      <p><em>Important:</em> Use only Week 1–8 Python constructs (no tuples, comprehensions, <code>sorted()</code>, <code>.sort()</code>, <code>sum()</code>, <code>min()</code>, or <code>max()</code>).</p>
+      <h2 style="margin-top:0">Part B · One Core Function (60 pts)</h2>
+      <p>Implement <strong>one</strong> function in <code>w8_starter.py</code> (about 8 lines, using a <code>set</code>):</p>
+      <p><code>has_duplicate_can_id(ids)</code> — return <code>True</code> if any CAN ID appears more than once in <code>ids</code>, else <code>False</code>. Do not use nested loops or sorting.</p>
+      <pre><code>has_duplicate_can_id([10, 20, 30, 10])  # -&gt; True</code></pre>
     </section>
 
     <section class="card" style="margin-top:1rem">
-      <h2 style="margin-top:0">Part C · CAN-Bus Error &amp; Unknown-ID Analyzer (30 Points)</h2>
-      <p>Using <code>can_bus_log_w8.txt</code> (pairs of <code>[can_id, status]</code> frames on an industrial bus):</p>
-      <ul>
-        <li><code>analyze_can_log(frames, known_ids)</code> — scan <code>frames</code> (each item a 2-element list <code>[can_id, status]</code>) and return a <code>dict</code> with:
-          <ul>
-            <li><code>"error_counts"</code>: dict mapping each <code>can_id</code> that had at least one <code>"ERR"</code> frame to its total error count;</li>
-            <li><code>"unknown_ids"</code>: list of distinct <code>can_id</code> values NOT in <code>known_ids</code>, in order of first sighting.</li>
-          </ul>
-        </li>
-      </ul>
-      <p><strong>Run visible tests from your folder:</strong><br>
-        macOS / Linux: <code>python3 test_w8.py</code> &nbsp;|&nbsp; Windows: <code>python test_w8.py</code>
-      </p>
-      <p style="margin-bottom:0;color:var(--muted);font-size:0.9rem">Submit only <code>w8_starter.py</code> with <code>STUDENT_ID</code> set. You may be asked to explain your own submission.</p>
+      <h2 style="margin-top:0">Part C · Optional Bonus: CAN-Bus Log Analyzer <span class="extra-badge">Bonus +10 pts</span></h2>
+      <p>Optional (total capped at 100). Implement <code>analyze_can_log(frames, known_ids)</code> returning <code>{"error_counts": ..., "unknown_ids": ...}</code> (optional helper stubs <code>invert_unique_handlers</code> and <code>LinearProbeTable</code> included).</p>
     </section>
+
+    <div class="callout" style="margin-top:1rem">
+      <span class="callout-label">How to Check &amp; Submit</span>
+      <p>Run <code>python3 test_w8.py</code> (macOS/Linux) or <code>python test_w8.py</code> (Windows) in <code>starter/</code>. Hidden edge cases run during grading, and you may be asked to explain your own submission.</p>
+    </div>
   </main>
 </body>
 </html>
