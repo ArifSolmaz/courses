@@ -152,10 +152,11 @@ sim({id:'lever',grp:G1,title:'2 · Torque on a beam: does it turn or balance?',t
   const MM=slider(L,T('beam mass $M$','kiriş kütlesi $M$'),0,60,1,20,'kg',null,0),pp=slider(L,T('pivot at $p$','destek konumu $p$'),0.55,3.45,0.05,2,'m',null,2), /* p = 0.5 m or 3.5 m would let an end only graze the ground at 90° */
    m1=slider(L,'$m_1$',0,80,1,30,'kg',null,0),x1=slider(L,T('$x_1$ (from the left end)','$x_1$ (sol uçtan)'),0,4,0.01,0.5,'m',null,2),
    m2=slider(L,'$m_2$',1,80,1,25,'kg',null,0),x2=slider(L,'$x_2$',0,4,0.01,3.6,'m',()=>x2Ex=null,2);
-  let th=0,w=0,run=false,landed=false;const lev=()=>{th=0;w=0;run=false;landed=false;};[MM,pp,m1,x1,m2,x2].forEach(s=>s.el.addEventListener('input',()=>{lev();msg='';}));
+  const balanceStatus=document.createElement('p');balanceStatus.setAttribute('role','status');balanceStatus.setAttribute('aria-live','polite');balanceStatus.style.cssText='margin:8px 0 0;padding:7px 9px;border-left:3px solid #c77d00;background:#fff8e8;color:#744000;font-size:13px;line-height:1.4';balanceStatus.hidden=true;L.appendChild(balanceStatus);const showBalanceStatus=s=>{balanceStatus.textContent=s;balanceStatus.hidden=!s;};
+  let th=0,w=0,run=false,landed=false;const lev=()=>{th=0;w=0;run=false;landed=false;msg='';showBalanceStatus('');};[MM,pp,m1,x1,m2,x2].forEach(s=>s.el.addEventListener('input',lev));
   buttons(L,[[T('▶ release','▶ bırak'),()=>{lev();run=true;}], /* a balanced beam stays put: bal keeps the reaction drawn */[T('↺ level','↺ yatay'),lev],
    [T('balance it with $x_2$','$x_2$ ile dengele'),()=>{const p=pp.v,X=p+(m1.v*(p-x1.v)+MM.v*(p-LB/2))/m2.v;lev();
-     if(X>=0&&X<=LB){x2.v=X;x2Ex=X;msg='';}else msg=T('no point on the beam balances it: change $m_2$ or the pivot','kirişte dengeleyen nokta yok: $m_2$\'yi ya da desteği değiştirin');}]]);
+     if(X>=0&&X<=LB){x2.v=X;x2Ex=X;}else{msg=T('no balance point lies on the beam','kiriş üzerinde dengeleyen konum yok');showBalanceStatus(T('Required balance position: ','Denge için gereken konum: ')+fx(X,2)+T(' m is outside the 0–4 m beam. Change the second mass or the pivot.',' m, 0–4 m kirişin dışında. İkinci kütleyi değiştirin veya desteği taşıyın.'));}}]]);
   const ro=readout(Rt);
   return {save:()=>({x2Ex,th,w,run,landed,msg}),load:o=>{({x2Ex,th,w,run,landed,msg}=o);if(x2Ex!==null)x2.v=x2Ex;},step(dt){const p=pp.v,X1=x1.v,X2=x2Ex??x2.v,M=MM.v,g=G;
    const t1=m1.v*g*(p-X1),t2=m2.v*g*(p-X2),tb=M*g*(p-LB/2),tau=t1+t2+tb;
