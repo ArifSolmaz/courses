@@ -204,6 +204,43 @@
     return m ? parseFloat(m[0]) : NaN;
   }
 
+  // Opt-in PHY102 grading. Never evaluate student-supplied code.
+  function physicsNumber(raw, unit) {
+    var s = String(raw).trim().replace(/−/g, "-").replace(/[μµ]/g, "u");
+    var powers = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+    s = s.replace(/([×x*])\s*10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, function (_, op, exponent) {
+      return "e" + Array.from(exponent, function (c) {
+        return c === "⁻" ? "-" : c === "⁺" ? "+" : powers.indexOf(c);
+      }).join("");
+    }).replace(/\s*[×x*]\s*10\s*\^\s*([+-]?\d+)/, "e$1").replace(/\s+e([+-]?\d+)/, "e$1");
+    // A single comma followed by three digits can mean two different values.
+    if (/^[+-]?[1-9]\d{0,2},\d{3}(?![\d.,])/.test(s)) return NaN;
+    var m = s.match(/^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?)\s*(.*)$/i);
+    if (!m) return NaN;
+    var value = Number(m[1].replace(",", "."));
+    if (!Number.isFinite(value)) return NaN;
+    if (!m[2]) return value;
+    if (unit === "×10¹⁰ electrons") return m[2] === "electrons" ? value / 1e10 : NaN;
+    function decompose(u) {
+      u = u.replace(/[μµ]/g,"u").replace(/\^2/g,"²").replace(/[⋅*]/g,"·").replace(/\s+/g,"");
+      var parts = u.match(/^([pnumckMG]?)(N·m²\/C|N\/C|V\/m|W\/m²|A\/m²|m\/s|Hz|Ω|V|A|N|J|T|F|m|s|C|W|H)$/);
+      if (!parts) return null;
+      var scale = {"":1,p:1e-12,n:1e-9,u:1e-6,m:1e-3,c:0.01,k:1e3,M:1e6,G:1e9};
+      return [parts[2] === "V/m" ? "N/C" : parts[2], scale[parts[1]]];
+    }
+    var from = decompose(m[2]), to = decompose(unit);
+    return from && to && from[0] === to[0] ? value * from[1] / to[1] : NaN;
+  }
+
+  function physicsText(s) {
+    var t = normText(s).replace(/−/g,"-").replace(/τ/g,"tau").replace(/π/g,"pi").replace(/°/g," degrees");
+    var compact = t.replace(/\s/g,"");
+    if (/^-(?:1\/(?:tau|\(tau\)|rc|\(r[·*×]?c\)|\(c[·*×]?r\))|(?:tau|\(r[·*×]?c\))(?:⁻¹|\^-1))$/.test(compact)) return "-1/tau";
+    if (compact === "pi/2") return compact;
+    return t;
+  }
+
+
   function normText(s) {
     return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
   }
@@ -248,7 +285,7 @@
           input.type = "text";
           input.autocomplete = "off";
           input.className = type === "text" ? "sc-input sc-text-input" : "sc-input";
-          if (type === "numeric") input.inputMode = "decimal";
+          if (type === "numeric" && !box.hasAttribute("data-physics")) input.inputMode = "decimal";
           input.placeholder = item.getAttribute("data-placeholder") || (type === "numeric" ? "Enter number" : "Enter answer");
           input.setAttribute("aria-label", "Answer for question " + (idx + 1));
           row.appendChild(input);
@@ -313,7 +350,7 @@
           } else if (type === "numeric") {
             userVal = input ? input.value.trim() : "";
             hasInput = userVal.length > 0;
-            var got = parseNumber(userVal);
+            var got = box.hasAttribute("data-physics") ? physicsNumber(userVal, unit) : parseNumber(userVal);
             var exp = parseNumber(answer);
             if (!isNaN(got) && !isNaN(exp)) {
               var absTol = rec.tol != null && !isNaN(rec.tol)
@@ -327,7 +364,7 @@
             userVal = input ? input.value.trim() : "";
             hasInput = userVal.length > 0;
             var accepted = answer.split("|").map(normText).filter(Boolean);
-            var gotNorm = normText(userVal);
+            var gotNorm = box.hasAttribute("data-physics") ? physicsText(userVal) : normText(userVal);
             if (hasInput && accepted.length) {
               ok = accepted.some(function (cand) {
                 return matchMode === "contains" ? gotNorm.indexOf(cand) >= 0 : gotNorm === cand;
@@ -353,7 +390,9 @@
             var displayAns = type === "mcq"
               ? answer.toUpperCase()
               : answer.split("|")[0] + (unit ? " " + unit : "");
-            fb.textContent = "Not quite — expected " + displayAns;
+            fb.textContent = type === "numeric" && box.hasAttribute("data-physics") && isNaN(got)
+              ? "Check the number and unit. Use a decimal point, no thousands separator, and e notation if needed." + (unit ? " Expected unit: " + unit : " Enter a pure number.")
+              : "Not quite — expected " + displayAns;
           }
 
           if (sol) {

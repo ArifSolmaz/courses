@@ -116,6 +116,17 @@ with sync_playwright() as p:
                         examples=page.locator(".worked-example")
                         for i in range(examples.count()):
                             examples.nth(i).screenshot(path=str(OUT/f"example-{rel.split('/')[0]}-{i+1}.png"),timeout=30000)
+                    if rel in ("exam-prep/midterm.html", "week-08/index.html"):
+                        cases = [
+                            (7,"59.4 A",False), (7,"59.4/1000",False), (7,"0.0594 A",True),
+                            (1,"2×10³",True), (1,"2,000",False), (7,"59,4 mA",True)
+                        ] if rel.startswith("exam") else [(5,"−1/τ",True),(5,"-1 / (R*C)",True),(5,"+1/RC",False)]
+                        for idx, entry, correct in cases:
+                            item = page.locator(".sc-item").nth(idx)
+                            item.locator("input.sc-input").fill(entry)
+                            item.locator(".sc-check-btn").click()
+                            if item.evaluate("el => el.classList.contains('is-correct')") != correct:
+                                fail(rel,width,"grading",entry)
                     if rel=="week-08/index.html":
                         page.locator("#sec-meters").screenshot(path=str(OUT/"meters-desktop.png"),timeout=30000)
                     if rel=="print.html":
