@@ -52,7 +52,10 @@ for n,title in enumerate(titles,1):
             try:
                 from IPython.core.inputtransformer2 import TransformerManager
                 src=TransformerManager().transform_cell(src)
-            except ImportError: pass
+            except ImportError:
+                # The static check can parse ordinary code plus the one inline backend directive.
+                # Full execution remains mandatory in check_notebooks.py.
+                src=re.sub(r"(?m)^%matplotlib inline[ \t]*$", "", src)
             ast.parse(src)
     if n in (1,2,6,7,8,12,13):
         exec("".join(nb["cells"][3]["source"]),{})
@@ -101,3 +104,32 @@ for p in pages:
 assert len(re.findall(r'class="project-card"', (ROOT / "sims/index.html").read_text())) == 27
 assert 'Optional Project Practice' not in (ROOT / "syllabus.html").read_text()
 print('PASS official assessment weights and archival notices.')
+
+# The current catalogue, embedded labs and student-facing badges must agree.
+catalogue = (ROOT/"sims/index.html").read_text()
+pairs = re.findall(r'class="project-num">Sim \d+ · Week (\d+)</span>.*?class="btn btn-sm project-link" href="([^"]+)"', catalogue, re.S)
+assert len(set(f for _, f in pairs)) == 27
+for w, filename in pairs:
+    badge = "W6–7" if filename == "sensor-voltage-divider.html" else f"W{int(w)}"
+    assert f'class="wk">{badge}<' in (ROOT/"sims"/filename).read_text(), filename
+    assert f'src="../sims/{filename}"' in (ROOT/f"week-{w}/index.html").read_text(), filename
+for n in range(1,15):
+    lesson = (ROOT/f"week-{n:02d}/index.html").read_text()
+    assert all(int(x) == n for x in re.findall(r"Figure (\d+)\.\d+",lesson)), n
+    assert lesson.count("data-answer=") >= 6 and "data-physics" in lesson, n
+    for level in ("basic","standard","challenge"):
+        assert lesson.count(f'data-level="{level}"') >= 3, (n,level)
+    nb = json.loads((ROOT/f"notebooks/Teaching_Week_{n:02d}.ipynb").read_text())
+    assert "notebooks/Week_" not in str(nb) and len(nb["cells"]) >= 20, n
+    if n in (1,2,6,7,12,13):
+        env = {}
+        for cell in nb["cells"]:
+            if cell["cell_type"] == "code":
+                exec("".join(cell["source"]),env)
+        env["plt"].close("all")
+for name, problems, questions in (("midterm",10,12),("final",11,13)):
+    page = (ROOT/f"exam-prep/{name}.html").read_text()
+    assert page.count("data-level=") == problems and page.count("data-answer=") == questions
+    assert f"{problems} worked exam problems" in page and f"{questions} Questions" in page
+    assert 'data-level="challenge"' in page and "data-physics" in page
+print("PASS current lab badges, embeds, figure references, notebook investigations, exercise levels and mock counts")
