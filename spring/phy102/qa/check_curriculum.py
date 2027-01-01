@@ -133,3 +133,14 @@ for name, problems, questions in (("midterm",10,12),("final",11,13)):
     assert f"{problems} worked exam problems" in page and f"{questions} Questions" in page
     assert 'data-level="challenge"' in page and "data-physics" in page
 print("PASS current lab badges, embeds, figure references, notebook investigations, exercise levels and mock counts")
+
+for n in range(1,15):
+    cells=json.loads((ROOT/f"notebooks/Teaching_Week_{n:02d}.ipynb").read_text())["cells"]
+    content="\n".join("".join(c["source"]) for c in cells)
+    assert all(int(w)==n for w in re.findall(r"Week (\d+) setup complete", content)), n
+    assert all(int(w)==n+1 for w in re.findall(r"Next week \(Week (\d+)\)", content)), n
+    if n==14:
+        assert "Bridge to Next Week" not in content
+    assert "Check your explanation" in (ROOT/f"week-{n:02d}/index.html").read_text()
+assert (ROOT/"print.html").read_text().count("Check your explanation")==14
+print("PASS teaching sequence, final investigation and print concept checks")
