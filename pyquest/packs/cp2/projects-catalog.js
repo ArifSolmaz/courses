@@ -18,6 +18,8 @@
   const PROJECTS = deepFreeze([
   {
     "slug": "motor-current",
+    "practiceConfig": {"min_current_a": 0.0, "max_current_a": 40.0, "min_voltage_v": 0.0, "max_voltage_v": 36.0, "max_rpm": 6000.0, "min_temp_c": -10.0, "max_temp_c": 150.0, "overload_a": 10.0, "stall_rpm_max": 400.0, "zscore_limit": 3.0, "warn_temp_c": 75.0, "voltage_sag_v": 21.5},
+    "practiceBoundary": {"name": "boundary_overload", "csv_text": "timestamp_s,motor_id,current_a,voltage_v,rpm,temp_c,mode\n0,M1,10,24,1000,30,RUN"},
     "number": 1,
     "title": "Motor Current Anomaly Reporter",
     "course_id": "cp2",
@@ -506,6 +508,8 @@
   },
   {
     "slug": "printer-3d",
+    "practiceConfig": {"min_nozzle_c": 10.0, "max_nozzle_c": 320.0, "min_bed_c": 10.0, "max_bed_c": 130.0, "max_nozzle_err_c": 6.0, "max_bed_err_c": 4.0, "slow_layer_iqr_mult": 1.5},
+    "practiceBoundary": {"name": "boundary_error", "csv_text": "elapsed_s,layer,nozzle_c,nozzle_target_c,bed_c,bed_target_c,fan_pct,state\n0,1,216,210,60,60,40,PRINT"},
     "number": 2,
     "title": "3D Printer Temperature and Layer-Time Analyzer",
     "course_id": "cp2",
@@ -974,6 +978,8 @@
   },
   {
     "slug": "cnc-gcode",
+    "practiceConfig": {"x_limits_mm": [0.0, 300.0], "y_limits_mm": [0.0, 200.0], "z_limits_mm": [-50.0, 80.0], "rapid_mm_per_min": 3000.0, "default_feed_mm_per_min": 300.0, "start_pos_mm": [0.0, 0.0, 0.0], "safe_z_mm": 2.0},
+    "practiceBoundary": {"name": "triangle_345", "gcode_text": "G21\nG90\nG1 X3 Y4 Z0 F120"},
     "number": 3,
     "title": "CNC G-Code Statistics and Toolpath Plotter",
     "course_id": "cp2",
@@ -1432,6 +1438,8 @@
   },
   {
     "slug": "line-follower",
+    "practiceConfig": {"sensor_weights": [-2.0, -1.0, 0.0, 1.0, 2.0], "adc_max": 1023, "pwm_limit": 255, "min_line_sum": 200, "wheel_radius_m": 0.032, "ticks_per_rev": 360, "sharp_pos_limit": 1.0},
+    "practiceBoundary": {"name": "right_edge", "csv_text": "time_ms,lap,s0,s1,s2,s3,s4,left_pwm,right_pwm,enc_left,enc_right\n0,1,0,0,0,0,900,120,120,0,0"},
     "number": 4,
     "title": "Line-Follower Robot Run Analyzer",
     "course_id": "cp2",
@@ -1900,6 +1908,8 @@
   },
   {
     "slug": "battery-discharge",
+    "practiceConfig": {"min_voltage_v": 0.0, "max_voltage_v": 20.0, "min_current_a": 0.0, "max_current_a": 30.0, "min_temp_c": 0.0, "max_temp_c": 90.0, "min_soh_pass_pct": 80.0, "max_temp_warn_c": 55.0, "max_rint_ohm": 0.25},
+    "practiceBoundary": {"name": "const_2A_1800s", "data": {"pack_id": "PACK-3S-014", "rated_ah": 2.2, "cutoff_v": 9.0, "samples": [{"t_s": 0, "voltage_v": 12, "current_a": 2, "temp_c": 25}, {"t_s": 1800, "voltage_v": 12, "current_a": 2, "temp_c": 25}]}},
     "number": 5,
     "title": "Battery Discharge Test Report",
     "course_id": "cp2",
@@ -2398,6 +2408,8 @@
   },
   {
     "slug": "conveyor-jam",
+    "practiceConfig": {"max_belt_mps": 5.0, "max_load_pct": 150.0, "jam_block_s": 4.0, "stall_speed_mps": 0.1, "stall_load_pct": 85.0, "throughput_window_s": 60.0},
+    "practiceBoundary": {"name": "zero_jam", "csv_text": "timestamp_s,zone,entry_beam,exit_beam,belt_mps,motor_load_pct\n0,Z1,0,0,1,30\n10,Z1,0,0,1,30"},
     "number": 6,
     "title": "Conveyor Throughput and Jam Detector",
     "course_id": "cp2",
@@ -2876,6 +2888,8 @@
   },
   {
     "slug": "greenhouse-log",
+    "practiceConfig": {"min_temp_c": -15.0, "max_temp_c": 65.0, "max_par": 2500.0, "day_par_threshold": 20.0, "vpd_warn_kpa": 1.6},
+    "practiceBoundary": {"name": "vpd_100rh", "data": {"bay": "BAY-NORTH-2", "setpoints": {"temp_min": 18.0, "temp_max": 26.0, "rh_min": 55.0, "rh_max": 75.0}, "records": [{"ts": "2026-04-12T12:00", "temp_c": 22, "rh_pct": 100, "soil_pct": 40, "par": 250, "fan": 0, "mist": 0, "heater": 0}]}},
     "number": 7,
     "title": "Greenhouse Controller Log Analyzer",
     "course_id": "cp2",
@@ -3354,6 +3368,8 @@
   },
   {
     "slug": "imu-vibration",
+    "practiceConfig": {"accel_rail_mps2": 160.0, "min_temp_c": -10.0, "max_temp_c": 140.0, "warning_rms_mps2": 4.5, "alert_rms_mps2": 8.0, "bearing_warn_c": 75.0, "apply_hann_window": false},
+    "practiceBoundary": {"name": "severity_boundary", "csv_text": "sample_idx,t_s,ax_mps2,ay_mps2,az_mps2,bearing_temp_c\n0,0.0,4.5,0,9.81,41\n1,0.005,-4.5,0,9.81,41\n2,0.01,4.5,0,9.81,41\n3,0.015,-4.5,0,9.81,41\n4,0.02,4.5,0,9.81,41\n5,0.025,-4.5,0,9.81,41\n6,0.03,4.5,0,9.81,41\n7,0.035,-4.5,0,9.81,41"},
     "number": 8,
     "title": "IMU Vibration Report",
     "course_id": "cp2",
@@ -3367,7 +3383,7 @@
       "Graded in PyQuest"
     ],
     "publicSample": "sample_idx,t_s,ax_mps2,ay_mps2,az_mps2,bearing_temp_c\n0,0.000,0.12,-0.08,9.84,42.1\n1,0.005,2.45,0.35,10.12,42.1\n2,0.010,3.82,0.52,10.28,42.2\n3,0.015,2.30,0.28,10.05,42.2\n4,0.020,-0.15,-0.12,9.78,42.2\n5,0.025,-2.55,-0.41,9.48,42.3\n6,0.030,-3.90,-0.55,9.32,42.3\n7,0.035,NaN,-0.30,9.55,42.3\n8,0.040,0.18,-0.05,9.82,42.4\n9,0.045,2.50,0.38,10.10,42.4\n10,0.050,245.00,0.50,10.25,42.4\n12,0.060,-0.10,-0.14,9.80,42.5\n13,0.065,-2.48,-0.39,9.50,42.5\n14,0.070,-3.84,-0.51,9.35,42.5\n15,0.075,-2.35,-0.29,9.58,42.6\n16,0.080,0.09,-0.06,9.81,42.6",
-    "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report (starter skeleton).\"\"\"\n\nimport csv\nimport numpy as np\nimport matplotlib.pyplot as plt\n\nREQUIRED_COLUMNS = (\n    \"sample_idx\", \"t_s\", \"ax_mps2\", \"ay_mps2\", \"az_mps2\", \"bearing_temp_c\",\n)\n\nCONFIG = {\n    \"accel_rail_mps2\": 160.0,\n    \"min_temp_c\": -10.0,\n    \"max_temp_c\": 140.0,\n    \"warning_rms_mps2\": 4.5,\n    \"alert_rms_mps2\": 8.0,\n    \"bearing_warn_c\": 75.0,\n    \"apply_hann_window\": False,\n}\n\n\ndef read_imu_csv(csv_path):\n    \"\"\"Read raw IMU CSV rows and verify all REQUIRED_COLUMNS exist.\"\"\"\n    # TODO (Week 05): Read rows via csv.DictReader and check required columns.\n    raise NotImplementedError(\"Implement read_imu_csv in Week 05\")\n\n\ndef clean_imu_samples(raw_rows, config):\n    \"\"\"Validate rows, reject NaN/rail spikes, and count dropped sample gaps.\n\n    Returns:\n        Tuple (arrays_dict for t_s/ax/ay/az/temp, audit_counts_dict).\n    \"\"\"\n    # TODO (Weeks 05-06): Parse rows, check bounds/order, count packet gaps.\n    raise NotImplementedError(\"Implement clean_imu_samples in Weeks 05-06\")\n\n\ndef remove_dc_offset(arrays):\n    \"\"\"Return new dict with mean (gravity/DC) subtracted from ax, ay, az.\"\"\"\n    # TODO (Week 06): Subtract axis means without mutating caller arrays.\n    raise NotImplementedError(\"Implement remove_dc_offset in Week 06\")\n\n\ndef compute_time_domain_metrics(ac_arrays, config):\n    \"\"\"Compute X-axis RMS, crest factor (zero-RMS safe), and OK/WARNING/ALERT.\"\"\"\n    # TODO (Week 07): Vectorize rms_ax_mps2 and classify OK/WARNING/ALERT.\n    # Optional extension: per-axis peak-to-peak and 3-axis resultant RMS.\n    raise NotImplementedError(\"Implement compute_time_domain_metrics in Week 07\")\n\n\ndef compute_fft_spectrum(t_s, signal, apply_hann=False):\n    \"\"\"Compute single-sided FFT freqs (Hz), amplitudes, and dominant peak.\"\"\"\n    # TODO (Week 07): Estimate dt = np.median(np.diff(t_s)); use rfft/rfftfreq\n    # and skip index 0 (DC) when picking peak_freq_hz. Optional: apply_hann.\n    raise NotImplementedError(\"Implement compute_fft_spectrum in Week 07\")\n\n\ndef plot_vibration_report(ac_arrays, fft_result, metrics, output_png):\n    \"\"\"Save 2-panel chart: AC acceleration waveform and FFT amplitude spectrum.\"\"\"\n    # TODO (Week 08): Plot waveform + spectrum with peak annotation and units.\n    raise NotImplementedError(\"Implement plot_vibration_report in Week 08\")\n\n\ndef format_vibration_summary(metrics, fft_result, audit):\n    \"\"\"Format a plain-text machine vibration condition report.\"\"\"\n    # TODO (Week 08): Report severity (OK/WARNING/ALERT), RMS, peak Hz, gaps.\n    raise NotImplementedError(\"Implement format_vibration_summary in Week 08\")\n\n\ndef run_pipeline(csv_path, output_png, config):\n    \"\"\"Coordinate all IMU vibration analysis stages cleanly without duplicating math.\"\"\"\n    # TODO (Weeks 03-11): Connect stages cleanly and return report string.\n    raise NotImplementedError(\"Wire stages in run_pipeline\")\n\n\nif __name__ == \"__main__\":\n    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().\n    # Optional extension: add CLI flags with argparse.\n    print(\"Starter skeleton loaded. Implement stages week by week.\")\n\n# --- PyQuest Entry Point ---\ndef run_step(dataset):\n    \"\"\"Entry point invoked by PyQuest Project Lab on your variant dataset.\"\"\"\n    # TODO: Implement and return the output dict for your active weekly milestone step.\n    raise NotImplementedError(\"Implement run_step(dataset) for your current project step\")\n",
+    "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report (starter skeleton).\"\"\"\n\nimport csv\nimport numpy as np\nimport matplotlib.pyplot as plt\n\nREQUIRED_COLUMNS = (\n    \"sample_idx\", \"t_s\", \"ax_mps2\", \"ay_mps2\", \"az_mps2\", \"bearing_temp_c\",\n)\n\nCONFIG = {\n    \"accel_rail_mps2\": 160.0,\n    \"min_temp_c\": -10.0,\n    \"max_temp_c\": 140.0,\n    \"warning_rms_mps2\": 4.5,\n    \"alert_rms_mps2\": 8.0,\n    \"bearing_warn_c\": 75.0,\n    \"apply_hann_window\": False,\n}\n\n\ndef read_imu_csv(csv_path):\n    \"\"\"Read raw IMU CSV rows and verify all REQUIRED_COLUMNS exist.\"\"\"\n    # TODO (Week 05): Read rows via csv.DictReader and check required columns.\n    raise NotImplementedError(\"Implement read_imu_csv in Week 05\")\n\n\ndef clean_imu_samples(raw_rows, config):\n    \"\"\"Validate rows, reject NaN/rail spikes, and count dropped sample gaps.\n\n    Returns:\n        Tuple (arrays_dict for t_s/ax/ay/az/temp, audit_counts_dict).\n    \"\"\"\n    # TODO (Weeks 05-06): Parse rows, check bounds/order, count packet gaps.\n    raise NotImplementedError(\"Implement clean_imu_samples in Weeks 05-06\")\n\n\ndef remove_dc_offset(arrays):\n    \"\"\"Return new dict with mean (gravity/DC) subtracted from ax, ay, az.\"\"\"\n    # TODO (Week 06): Subtract axis means without mutating caller arrays.\n    raise NotImplementedError(\"Implement remove_dc_offset in Week 06\")\n\n\ndef compute_time_domain_metrics(ac_arrays, config):\n    \"\"\"Compute X-axis RMS, crest factor (zero-RMS safe), and OK/WARNING/ALERT.\"\"\"\n    # TODO (Week 07): Vectorize rms_ax_mps2 and classify OK/WARNING/ALERT.\n    # Optional extension: per-axis peak-to-peak and 3-axis resultant RMS.\n    raise NotImplementedError(\"Implement compute_time_domain_metrics in Week 07\")\n\n\ndef compute_fft_spectrum(t_s, signal, apply_hann=False):\n    \"\"\"Compute single-sided FFT freqs (Hz), amplitudes, and dominant peak.\"\"\"\n    # TODO (Week 07): Check uniform sampling before estimating dt and using rfft/rfftfreq\n    # and skip index 0 (DC) when picking peak_freq_hz. Optional: apply_hann.\n    raise NotImplementedError(\"Implement compute_fft_spectrum in Week 07\")\n\n\ndef plot_vibration_report(ac_arrays, fft_result, metrics, output_png):\n    \"\"\"Save 2-panel chart: AC acceleration waveform and FFT amplitude spectrum.\"\"\"\n    # TODO (Week 08): Plot waveform + spectrum with peak annotation and units.\n    raise NotImplementedError(\"Implement plot_vibration_report in Week 08\")\n\n\ndef format_vibration_summary(metrics, fft_result, audit):\n    \"\"\"Format a plain-text machine vibration condition report.\"\"\"\n    # TODO (Week 08): Report severity (OK/WARNING/ALERT), RMS, peak Hz, gaps.\n    raise NotImplementedError(\"Implement format_vibration_summary in Week 08\")\n\n\ndef run_pipeline(csv_path, output_png, config):\n    \"\"\"Coordinate all IMU vibration analysis stages cleanly without duplicating math.\"\"\"\n    # TODO (Weeks 03-11): Connect stages cleanly and return report string.\n    raise NotImplementedError(\"Wire stages in run_pipeline\")\n\n\nif __name__ == \"__main__\":\n    # TODO (Week 11): Set input/output file paths from CONFIG and call run_pipeline().\n    # Optional extension: add CLI flags with argparse.\n    print(\"Starter skeleton loaded. Implement stages week by week.\")\n\n# --- PyQuest Entry Point ---\ndef run_step(dataset):\n    \"\"\"Entry point invoked by PyQuest Project Lab on your variant dataset.\"\"\"\n    # TODO: Implement and return the output dict for your active weekly milestone step.\n    raise NotImplementedError(\"Implement run_step(dataset) for your current project step\")\n",
     "outputSchema": {
       "w03_plan": [
         {
@@ -3651,7 +3667,7 @@
         "week": 7,
         "due_week": 8,
         "order_idx": 3,
-        "prompt": "Weeks 07–08 · Compute with NumPy & plot with Matplotlib Required core: Compute DC-removed X-axis RMS, severity (OK / WARNING / ALERT), peak bearing temperature, and dominant frequency via the 4-line np.fft.rfft Formula Card. Save a two-panel Matplotlib PNG showing time waveforms and FFT frequency spectrum with dominant peak marker. (Optional extension: resultant 3-axis RMS and peak-to-peak amplitude.)",
+        "prompt": "Weeks 07–08 · Compute with NumPy & plot with Matplotlib Required core: Compute DC-removed X-axis RMS, severity (OK / WARNING / ALERT), peak bearing temperature, and dominant frequency via the uniform-sampling FFT card (flag gaps and use the longest uninterrupted segment for the engineering report). Save a two-panel Matplotlib PNG showing time waveforms and FFT frequency spectrum with dominant peak marker. (Optional extension: resultant 3-axis RMS and peak-to-peak amplitude.)",
         "outputKeys": [
           {
             "key": "valid_count",
@@ -3689,7 +3705,7 @@
             "desc": "Vibration severity class: 'OK', 'WARNING', or 'ALERT'"
           }
         ],
-        "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report\nMilestone: w07_numpy_plot — Weeks 7–8: Compute with NumPy & plot with Matplotlib\nStarter skeleton only — implement your pipeline functions and return all required keys.\n\"\"\"\n\nimport csv\nimport io\nimport numpy as np\n\n# Dataset keys: dataset[\"csv_text\"] (CSV string -> io.StringIO), dataset[\"config\"] (dict of limits)\n# DC removal & RMS: ax_ac = ax - np.mean(ax); rms_ax_mps2 = np.sqrt(np.mean(ax_ac ** 2)); severity: 'ALERT' / 'WARNING' / 'OK' (using rms_ax_mps2)\n# 4-line FFT: dt = np.median(np.diff(t_s)); freqs = np.fft.rfftfreq(len(ax_ac), d=dt); amps = np.abs(np.fft.rfft(ax_ac)); peak_freq_hz = freqs[1 + np.argmax(amps[1:])]\n\ndef run_step(dataset):\n    \"\"\"Run w07_numpy_plot on your assigned PyQuest variant dataset.\n\n    Args:\n        dataset: dict loaded by PyQuest for your fixed variant.\n    Returns:\n        dict with the exact keys listed below for server grading.\n    \"\"\"\n    # TODO (w07_numpy_plot): Replace None values with your computed results.\n    return {\n        \"valid_count\": None,  # int: Clean IMU samples\n        \"rejected_count\": None,  # int: Rejected rows\n        \"dropped_samples\": None,  # int: Missing sample_idx gap count\n        \"rms_ax_mps2\": None,  # float: DC-removed X-axis RMS acceleration in m/s² (4dp)\n        \"peak_freq_hz\": None,  # float: Dominant FFT frequency on X-axis in Hz (4dp)\n        \"peak_temp_c\": None,  # float: Peak bearing temperature in °C (4dp)\n        \"severity\": None,  # str: Vibration severity class: 'OK', 'WARNING', or 'ALERT'\n    }\n"
+        "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report\nMilestone: w07_numpy_plot — Weeks 7–8: Compute with NumPy & plot with Matplotlib\nStarter skeleton only — implement your pipeline functions and return all required keys.\n\"\"\"\n\nimport csv\nimport io\nimport numpy as np\n\n# Dataset keys: dataset[\"csv_text\"] (CSV string -> io.StringIO), dataset[\"config\"] (dict of limits)\n# DC removal & RMS: ax_ac = ax - np.mean(ax); rms_ax_mps2 = np.sqrt(np.mean(ax_ac ** 2)); severity: 'ALERT' / 'WARNING' / 'OK' (using rms_ax_mps2)\n# Uniform samples only. For gaps, label this graded calculation a compressed-time estimate, not a measured frequency. See the project brief.\n# FFT: dt = np.median(np.diff(t_s)); freqs = np.fft.rfftfreq(len(ax_ac), d=dt); amps = np.abs(np.fft.rfft(ax_ac)); peak_freq_hz = freqs[1 + np.argmax(amps[1:])]\n\ndef run_step(dataset):\n    \"\"\"Run w07_numpy_plot on your assigned PyQuest variant dataset.\n\n    Args:\n        dataset: dict loaded by PyQuest for your fixed variant.\n    Returns:\n        dict with the exact keys listed below for server grading.\n    \"\"\"\n    # TODO (w07_numpy_plot): Replace None values with your computed results.\n    return {\n        \"valid_count\": None,  # int: Clean IMU samples\n        \"rejected_count\": None,  # int: Rejected rows\n        \"dropped_samples\": None,  # int: Missing sample_idx gap count\n        \"rms_ax_mps2\": None,  # float: DC-removed X-axis RMS acceleration in m/s² (4dp)\n        \"peak_freq_hz\": None,  # float: Dominant FFT frequency on X-axis in Hz (4dp)\n        \"peak_temp_c\": None,  # float: Peak bearing temperature in °C (4dp)\n        \"severity\": None,  # str: Vibration severity class: 'OK', 'WARNING', or 'ALERT'\n    }\n"
       },
       {
         "step_id": "w09_tests",
@@ -3817,7 +3833,7 @@
             "desc": "Peak |ax_ac| divided by rms_ax_mps2 (4dp)"
           }
         ],
-        "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report\nMilestone: w12_extend — Weeks 12–14: Extend & final live presentation\nStarter skeleton only — implement your pipeline functions and return all required keys.\n\"\"\"\n\nimport csv\nimport io\nimport numpy as np\n\n# Dataset keys: dataset[\"csv_text\"] (CSV string -> io.StringIO), dataset[\"config\"] (dict of limits)\n# DC removal & RMS: ax_ac = ax - np.mean(ax); rms_ax_mps2 = np.sqrt(np.mean(ax_ac ** 2)); severity: 'ALERT' / 'WARNING' / 'OK' (using rms_ax_mps2)\n# 4-line FFT: dt = np.median(np.diff(t_s)); freqs = np.fft.rfftfreq(len(ax_ac), d=dt); amps = np.abs(np.fft.rfft(ax_ac)); peak_freq_hz = freqs[1 + np.argmax(amps[1:])]\n\ndef run_step(dataset):\n    \"\"\"Run w12_extend on your assigned PyQuest variant dataset.\n\n    Args:\n        dataset: dict loaded by PyQuest for your fixed variant.\n    Returns:\n        dict with the exact keys listed below for server grading.\n    \"\"\"\n    # TODO (w12_extend): Replace None values with your computed results.\n    return {\n        \"valid_count\": None,  # int: Clean IMU samples\n        \"rejected_count\": None,  # int: Rejected rows\n        \"dropped_samples\": None,  # int: Dropped sample_idx gaps\n        \"rms_ax_mps2\": None,  # float: DC-removed X-axis RMS acceleration (4dp)\n        \"peak_freq_hz\": None,  # float: Dominant FFT frequency in Hz (4dp)\n        \"peak_temp_c\": None,  # float: Peak bearing temperature in °C (4dp)\n        \"severity\": None,  # str: Severity classification under active RMS thresholds\n        \"bearing_warn_count\": None,  # int: Clean samples with bearing_temp_c >= bearing_warn_c\n        \"crest_factor\": None,  # float: Peak |ax_ac| divided by rms_ax_mps2 (4dp)\n    }\n"
+        "starterCode": "\"\"\"CP2 Project 08: IMU Vibration Report\nMilestone: w12_extend — Weeks 12–14: Extend & final live presentation\nStarter skeleton only — implement your pipeline functions and return all required keys.\n\"\"\"\n\nimport csv\nimport io\nimport numpy as np\n\n# Dataset keys: dataset[\"csv_text\"] (CSV string -> io.StringIO), dataset[\"config\"] (dict of limits)\n# DC removal & RMS: ax_ac = ax - np.mean(ax); rms_ax_mps2 = np.sqrt(np.mean(ax_ac ** 2)); severity: 'ALERT' / 'WARNING' / 'OK' (using rms_ax_mps2)\n# Uniform samples only. For gaps, label this graded calculation a compressed-time estimate, not a measured frequency. See the project brief.\n# FFT: dt = np.median(np.diff(t_s)); freqs = np.fft.rfftfreq(len(ax_ac), d=dt); amps = np.abs(np.fft.rfft(ax_ac)); peak_freq_hz = freqs[1 + np.argmax(amps[1:])]\n\ndef run_step(dataset):\n    \"\"\"Run w12_extend on your assigned PyQuest variant dataset.\n\n    Args:\n        dataset: dict loaded by PyQuest for your fixed variant.\n    Returns:\n        dict with the exact keys listed below for server grading.\n    \"\"\"\n    # TODO (w12_extend): Replace None values with your computed results.\n    return {\n        \"valid_count\": None,  # int: Clean IMU samples\n        \"rejected_count\": None,  # int: Rejected rows\n        \"dropped_samples\": None,  # int: Dropped sample_idx gaps\n        \"rms_ax_mps2\": None,  # float: DC-removed X-axis RMS acceleration (4dp)\n        \"peak_freq_hz\": None,  # float: Dominant FFT frequency in Hz (4dp)\n        \"peak_temp_c\": None,  # float: Peak bearing temperature in °C (4dp)\n        \"severity\": None,  # str: Severity classification under active RMS thresholds\n        \"bearing_warn_count\": None,  # int: Clean samples with bearing_temp_c >= bearing_warn_c\n        \"crest_factor\": None,  # float: Peak |ax_ac| divided by rms_ax_mps2 (4dp)\n    }\n"
       }
     ],
     "stages": [
@@ -3832,6 +3848,8 @@
   },
   {
     "slug": "energy-meter",
+    "practiceConfig": {"min_voltage_v": 150.0, "max_voltage_v": 270.0, "max_current_a": 200.0, "pf_penalty_limit": 0.85, "min_pf_load_a": 2.0, "tariff_rates_per_kwh": {"OFF_PEAK": 0.1, "STANDARD": 0.18, "PEAK": 0.3}},
+    "practiceBoundary": {"name": "exact_1kwh", "csv_text": "timestamp,machine_id,voltage_v,current_a,power_factor,interval_min,tariff\n2026-04-15T06:00,M1,200,10,1,30,STANDARD"},
     "number": 9,
     "title": "Energy Meter Summary",
     "course_id": "cp2",
@@ -4310,6 +4328,8 @@
   },
   {
     "slug": "drone-flight",
+    "practiceConfig": {"min_alt_m": -2.0, "max_alt_m": 500.0, "min_batt_v": 8.0, "max_batt_v": 26.0, "max_glitch_speed_mps": 35.0, "low_batt_warn_v": 14.4, "max_safe_tilt_deg": 35.0, "min_gps_sats": 6, "geofence_radius_m": 120.0},
+    "practiceBoundary": {"name": "square_10x10", "csv_text": "t_s,x_m,y_m,alt_m,batt_v,tilt_deg,gps_sats,mode\n0,0,0,10,15,0,10,AUTO\n1,10,0,10,15,0,10,AUTO\n2,10,10,10,15,0,10,AUTO\n3,0,10,10,15,0,10,AUTO\n4,0,0,10,15,0,10,AUTO"},
     "number": 10,
     "title": "Drone Flight Log Summarizer",
     "course_id": "cp2",
@@ -4788,6 +4808,8 @@
   },
   {
     "slug": "pid-tuning",
+    "practiceConfig": {"settle_band_frac": 0.02, "steady_tail_frac": 0.1, "saturation_pct": 100.0, "max_allowed_overshoot_pct": 15.0, "score_weights": {"settling_time_s": 1.0, "overshoot_pct": 0.08, "iae": 0.05, "steady_error": 0.5}},
+    "practiceBoundary": {"name": "exact_10pct_os", "data": {"plant": "DC_SERVO_SPEED_RPM", "setpoint": 100.0, "runs": [{"run_id": "TEST", "kp": 1, "ki": 0, "kd": 0, "t_s": [0, 1, 2, 3, 4, 5, 6, 7], "y": [0, 80, 110, 100, 100, 100, 100, 100]}]}},
     "number": 11,
     "title": "PID Tuning Comparison",
     "course_id": "cp2",
@@ -5266,6 +5288,8 @@
   },
   {
     "slug": "elevator-log",
+    "practiceConfig": {"min_floor": 0, "max_floor": 10, "max_sensor_load_kg": 2000.0, "rated_load_kg": 800.0, "long_wait_s": 45.0},
+    "practiceBoundary": {"name": "exact_wait_15s", "csv_text": "timestamp_s,event_id,car_id,event_type,floor,load_kg,fault_code\n0,E1,HALL,CALL,0,0,NONE\n15,E2,C1,ARRIVE,0,0,NONE\n16,E3,C1,DOOR_OPEN,0,0,NONE"},
     "number": 12,
     "title": "Elevator Event Log Analyzer",
     "course_id": "cp2",

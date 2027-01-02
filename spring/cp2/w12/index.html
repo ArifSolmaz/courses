@@ -225,7 +225,7 @@ def clean_records(raw_rows, min_val=0.0, max_val=150.0):
             continue
         try:
             val = float(row.get("value", ""))
-        except ValueError:
+        except (TypeError, ValueError):
             rejected.append((row, "non-numeric value"))
             continue
         if not (min_val &lt;= val &lt;= max_val):
@@ -366,7 +366,7 @@ def clean_records(raw_rows, min_val, max_val):
         status = (row.get("status") or "").strip().upper()
         try:
             val = float(row.get("value", ""))
-        except ValueError:
+        except (TypeError, ValueError):
             rejected.append(row)
             continue
         if sid and ts and (min_val &lt;= val &lt;= max_val):
@@ -593,10 +593,10 @@ assert sensor_spans([{"sensor_id": "S1", "value": 20.0}, {"sensor_id": "S1", "va
         st = (r.get("status") or "").strip().upper()
         try:
             v = float(r.get("value", ""))
-        except ValueError:
+        except (TypeError, ValueError):
             rej.append(r)
             continue
-        if st in allowed and min_val &lt;= v &lt;= max_val:
+        if (r.get("sensor_id") or "").strip() and st in allowed and min_val &lt;= v &lt;= max_val:
             valid.append({"sensor_id": r["sensor_id"], "value": v, "status": st})
         else:
             rej.append(r)

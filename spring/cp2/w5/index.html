@@ -730,6 +730,7 @@ assert len(skip) == 1</code></pre>
             <pre><code>import json
 
 def validate_batch_json(text):
+    import math
     try:
         obj = json.loads(text)
     except json.JSONDecodeError as err:
@@ -741,9 +742,10 @@ def validate_batch_json(text):
         errors.append("batch_id must be a non-empty string")
     readings = obj.get("readings")
     if not isinstance(readings, list) or not all(
-        isinstance(x, (int, float)) and not isinstance(x, bool) for x in readings
+        isinstance(x, (int, float)) and not isinstance(x, bool)
+        and (isinstance(x, int) or math.isfinite(x)) for x in readings
     ):
-        errors.append("readings must be a list of numbers")
+        errors.append("readings must be a list of finite numbers")
     return (obj, []) if not errors else (None, errors)
 
 ok_obj, errs = validate_batch_json('{"batch_id": "B01", "readings": [1.2, 3.4]}')
@@ -775,7 +777,7 @@ assert bad_obj is None and len(bad_errs) == 1</code></pre>
           <div class="sc-solution"><p>CSV stores plain text without type metadata, so <code>csv.DictReader</code> returns every value as a <code>str</code>. Your validation stage must explicitly convert numeric columns with <code>float()</code> or <code>int()</code>.</p></div>
         </div>
 
-        <div class="sc-item" data-type="text" data-answer="json.loads|loads|loads()" data-placeholder="function name">
+        <div class="sc-item" data-type="text" data-answer="json.loads|json.loads()|loads|loads()" data-placeholder="function name">
           <p class="sc-prompt"><span class="sc-num">Q2.</span> Which function in the <code>json</code> module parses a JSON-formatted Python <em>string</em> into a Python dictionary or list?</p>
           <div class="sc-solution"><p><code>json.loads(text)</code> parses a JSON string (the trailing <code>s</code> stands for <em>string</em>). <code>json.load(file_obj)</code> reads from an open file object.</p></div>
         </div>
@@ -807,7 +809,7 @@ assert bad_obj is None and len(bad_errs) == 1</code></pre>
           <div class="sc-solution"><p>Catch <code>json.JSONDecodeError</code> explicitly (a subclass of <code>ValueError</code>) so you can report the exact line and column of the syntax error without hiding unrelated bugs.</p></div>
         </div>
 
-        <div class="sc-item" data-type="text" data-answer="stringio|io.stringio" data-placeholder="standard library class">
+        <div class="sc-item" data-type="text" data-answer="stringio|io.stringio|stringio()|io.stringio()" data-placeholder="standard library class">
           <p class="sc-prompt"><span class="sc-num">Q6.</span> Which class in Python's <code>io</code> module wraps a plain string so <code>csv.DictReader</code> can read it like an open file during unit tests?</p>
           <div class="sc-solution"><p><code>io.StringIO</code> creates an in-memory text stream from a string, letting you test CSV reading and writing functions without touching disk files.</p></div>
         </div>

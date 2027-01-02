@@ -147,7 +147,7 @@ else:
         <p>When a nearby contactor or solenoid switches off, electromagnetic interference often injects a single-sample spike onto a thermistor ADC channel. A moving average smears that spike across adjacent samples and can trigger a false thermal shutdown, whereas a 3-point median filter drops the isolated spike while preserving genuine motor warm-up trends.</p>
       </div>
 
-      <p>Run Cell 13.1 to compare both filters on a signal containing a single EMI spike and verify the CONFIG dispatch pattern.</p>
+      <p>For an even window, take one more reading to the right than to the left. For example, with width 2, use the current and next reading. At the final sample, use that sample alone. PyQuest asks for results rounded to two decimals. Keep full precision for plots. Run Cell 13.1 to compare both filters on a signal containing a single EMI spike and verify the CONFIG dispatch pattern.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 13.1: Moving average vs. median filter + CONFIG dispatch">
         <pre><code>def moving_average(values, window=3):
@@ -158,7 +158,7 @@ else:
     half = window // 2
     out = []
     for i in range(n):
-        lo = max(0, i - half)
+        lo = max(0, i - (window - 1) // 2)
         hi = min(n, i + half + 1)
         out.append(sum(values[lo:hi]) / (hi - lo))
     return out
@@ -172,7 +172,7 @@ def median_filter(values, window=3):
     half = window // 2
     out = []
     for i in range(n):
-        lo = max(0, i - half)
+        lo = max(0, i - (window - 1) // 2)
         hi = min(n, i + half + 1)
         win = sorted(values[lo:hi])
         m = len(win) // 2
@@ -223,15 +223,15 @@ import matplotlib.pyplot as plt
 
 def moving_average_np(arr, window=5):
     half = window // 2
-    padded = np.pad(arr, half, mode="edge")
-    return np.convolve(padded, np.ones(window) / window, mode="valid")
+    return np.array([np.mean(arr[max(0, i - (window - 1) // 2):i + half + 1])
+                     for i in range(len(arr))])
 
 
 def median_filter_1d(arr, window=5):
     n = len(arr)
     half = window // 2
     return np.array([
-        np.median(arr[max(0, i - half):min(n, i + half + 1)])
+        np.median(arr[max(0, i - (window - 1) // 2):min(n, i + half + 1)])
         for i in range(n)
     ])
 
@@ -286,9 +286,9 @@ print(f"Detected {len(alerts)} spike alert(s) at t = {alerts.tolist()} s (thresh
     <!-- SECTION 13.3 -->
     <section id="hardening">
       <h2><span class="sec-num">13.3</span>Edge-Case Hardening &amp; Expanded Test Suite</h2>
-      <p>Every new feature in v2.1 needs matching tests: empty lists, single values, windows wider than the list, even windows, invalid smoother names in <code>CONFIG</code>, and immutability checks. Run Cell 13.3 to execute a 12-test hardening suite for v2.1.</p>
+      <p>Every new feature in v2.1 needs matching tests: empty lists, single values, windows wider than the list, even windows, invalid smoother names in <code>CONFIG</code>, and immutability checks. Run Cell 13.3 to execute a 13-test hardening suite for v2.1.</p>
 
-      <div class="py-cell" data-py-cell data-title="Cell 13.3: Expanded 12-test v2.1 regression and edge-case suite">
+      <div class="py-cell" data-py-cell data-title="Cell 13.3: Expanded 13-test v2.1 regression and edge-case suite">
         <pre><code>import math
 
 
@@ -296,7 +296,7 @@ def moving_average(values, window=3):
     if window &lt; 1:
         raise ValueError("window must be &gt;= 1")
     n, half = len(values), window // 2
-    return [sum(values[max(0, i - half):min(n, i + half + 1)]) / (min(n, i + half + 1) - max(0, i - half)) for i in range(n)]
+    return [sum(values[max(0, i - (window - 1) // 2):min(n, i + half + 1)]) / (min(n, i + half + 1) - max(0, i - (window - 1) // 2)) for i in range(n)]
 
 
 def median_filter(values, window=3):
@@ -305,7 +305,7 @@ def median_filter(values, window=3):
     n, half = len(values), window // 2
     out = []
     for i in range(n):
-        w = sorted(values[max(0, i - half):min(n, i + half + 1)])
+        w = sorted(values[max(0, i - (window - 1) // 2):min(n, i + half + 1)])
         m = len(w) // 2
         out.append(float(w[m]) if len(w) % 2 == 1 else (w[m - 1] + w[m]) / 2.0)
     return out
@@ -338,6 +338,9 @@ def assert_raises(exc_type, fn, *args, **kwargs):
 
 def run_v21_tests():
     tests = []
+    for fn in (moving_average, median_filter):
+        assert fn([1, 2, 9], 2) == [1.5, 5.5, 9.0]
+    tests.append("even_width")
     # 1-4: Moving average edge cases
     assert moving_average([], 3) == []; tests.append("ma_empty")
     assert moving_average([9.0], 5) == [9.0]; tests.append("ma_single")
@@ -362,7 +365,7 @@ def run_v21_tests():
 
 
 passed = run_v21_tests()
-print(f"v2.1 hardening suite: {len(passed)}/12 tests passed -> {', '.join(passed)}")
+print(f"v2.1 hardening suite: {len(passed)}/13 tests passed -> {', '.join(passed)}")
 </code></pre>
       </div>
     </section>

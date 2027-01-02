@@ -196,6 +196,15 @@
   }
 
   /* ---------- Self-Check Quiz Engine ---------- */
+  function courseNumber(raw, unit) {
+    if (!/\/spring\/cp2\//.test(location.pathname)) return parseNumber(raw);
+    var value = String(raw).trim().replace(/−/g, "-");
+    if (unit && value.endsWith(unit)) value = value.slice(0, -unit.length).trim();
+    if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)) return NaN;
+    var n = Number(value.replace(",", "."));
+    return Number.isFinite(n) ? n : NaN;
+  }
+
   function parseNumber(raw) {
     if (!raw) return NaN;
     var cleaned = String(raw).trim().replace(/,/g, ".").replace(/\u2212/g, "-");
@@ -350,7 +359,7 @@
           } else if (type === "numeric") {
             userVal = input ? input.value.trim() : "";
             hasInput = userVal.length > 0;
-            var got = box.hasAttribute("data-physics") ? physicsNumber(userVal, unit) : parseNumber(userVal);
+            var got = box.hasAttribute("data-physics") ? physicsNumber(userVal, unit) : courseNumber(userVal, unit);
             var exp = parseNumber(answer);
             if (!isNaN(got) && !isNaN(exp)) {
               var absTol = rec.tol != null && !isNaN(rec.tol)

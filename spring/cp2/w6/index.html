@@ -745,10 +745,13 @@ assert "norm" not in recs[0]</code></pre>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>def clean_pressure_stream(raw_tokens, lo_kpa=80.0, hi_kpa=150.0):
+    import math
     clean, dropped, clipped = [], 0, 0
     for tok in raw_tokens:
         try:
             val = float(str(tok).strip())
+            if not math.isfinite(val):
+                raise ValueError("Non-finite pressure")
         except (ValueError, TypeError):
             dropped += 1
             continue

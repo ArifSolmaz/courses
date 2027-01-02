@@ -91,11 +91,26 @@
           <li><strong>Dropped packet gaps:</strong> <code>dropped_samples = sum(max(0, sample_idx[i] - sample_idx[i - 1] - 1))</code> across consecutive clean rows.</li>
           <li><strong>X-axis RMS vibration (m/s&sup2; &mdash; average vibration strength):</strong> <code>rms_ax_mps2 = np.sqrt(np.mean(ax_ac ** 2))</code>.</li>
           <li><strong>Severity classification (based on <code>rms_ax_mps2</code>):</strong> <code>"ALERT"</code> if <code>rms_ax_mps2 &gt;= alert_rms_mps2</code>, else <code>"WARNING"</code> if <code>rms_ax_mps2 &gt;= warning_rms_mps2</code>, else <code>"OK"</code>.</li>
+          <li><strong>Check the time axis first.</strong> A median interval does not restore missing samples. Keep a count of missing packet IDs separately from rows rejected during cleaning. The sample skips ID 11 and also rejects IDs 7 and 10, leaving three missing positions in the cleaned stream. For the PyQuest field <code>dropped_samples</code>, count all three.</li>
+          <li><strong>Engineering report.</strong> Split on missing indices or irregular time steps. Use the longest uniform segment, breaking ties in favor of the earliest. Subtract that segment’s mean again. With fewer than four samples or no variation, report no reliable peak. Report frequency resolution as <code>1 / (N * dt)</code>. For example, a 20 Hz signal sampled at 200 Hz can appear at 26.67 Hz if every fourth sample is discarded and the remaining readings are treated as contiguous.</li>
+          <li><strong>PyQuest compatibility.</strong> If the task requests the four-line calculation on all cleaned rows, keep that result separate. Label it a compressed-time estimate when gaps exist. Use the uniform segment for your physical interpretation.</li>
           <li><strong>Dominant vibration frequency (Hz &mdash; 4-line documented NumPy recipe):</strong><br>
-            <code>dt = np.median(np.diff(t_s))</code> <em>(median step ignores dropped-packet gaps!)</em><br>
+            <code>dt = np.median(np.diff(t_s))</code> <em>(Only use this as the sampling interval after checking uniform spacing.)</em><br>
             <code>freqs = np.fft.rfftfreq(len(ax_ac), d=dt)</code><br>
             <code>amps = np.abs(np.fft.rfft(ax_ac))</code><br>
             <code>peak_freq_hz = freqs[1 + np.argmax(amps[1:])]</code> <em>(skip index 0 = 0 Hz DC average; add <code>+1</code> back when indexing <code>freqs</code>!)</em></li>
+          <li><strong>Check your segment selection.</strong> Supply sorted sample indices, timestamps in seconds and X readings as NumPy arrays. The nominal interval comes from the logger settings.
+            <pre><code>def uniform_peak(indices, times, x, dt):
+    if dt &lt;= 0 or not np.isfinite(dt):
+        raise ValueError("Invalid sampling interval")
+    gaps = (np.diff(indices) != 1) | ~np.isclose(np.diff(times), dt)
+    runs = np.split(x, np.flatnonzero(gaps) + 1)
+    segment = max(runs, key=len)
+    if len(segment) &lt; 4 or np.ptp(segment) == 0:
+        return None
+    ac = segment - np.mean(segment)
+    bins = np.fft.rfftfreq(len(ac), d=dt)
+    return bins[1 + np.argmax(np.abs(np.fft.rfft(ac))[1:])]</code></pre></li>
           <li><strong>Week 12 extended metrics:</strong> <code>crest_factor = np.max(np.abs(ax_ac)) / rms_ax_mps2</code> (or <code>0.0</code> if <code>rms_ax_mps2 == 0</code>; measures bearing impact spikiness) and <code>bearing_warn_count = count(bearing_temp_c &gt;= bearing_warn_c)</code>.</li>
         </ul>
       </div>
@@ -322,7 +337,7 @@ def compute_time_domain_metrics(ac_arrays, config):
 
 def compute_fft_spectrum(t_s, signal, apply_hann=False):
     """Compute single-sided FFT freqs (Hz), amplitudes, and dominant peak."""
-    # TODO (Week 07): Estimate dt = np.median(np.diff(t_s)); use rfft/rfftfreq
+    # TODO (Week 07): Check uniform sampling before estimating dt and using rfft/rfftfreq
     # and skip index 0 (DC) when picking peak_freq_hz. Optional: apply_hann.
     raise NotImplementedError("Implement compute_fft_spectrum in Week 07")
 
