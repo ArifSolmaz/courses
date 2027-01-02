@@ -251,12 +251,13 @@ window.DSA_QUIZ_W9 = [
     clo: "CLO1",
     difficulty: "medium",
     type: "order",
+    answer: [0, 1, 2, 3],
     prompt: "Put the 4 steps of BST Case 3 deletion (deleting node `target` that has BOTH left and right children) into the correct execution order.",
     items: [
       "Locate `target` by walking left/right down the BST",
       "Start at `succ = target.right` and walk left (`succ = succ.left`) until `succ.left is None`",
       "Overwrite `target.val = succ.val`",
-      "Recursively delete `succ.val` from `target.right` (which has at most a right child)"
+      "Recursively delete `succ.val` from `target.right` (the successor has no left child)"
     ],
     hint: "You find the smallest value in the right subtree, copy its value up, then clean up the old copy below.",
     explain: "Copying the in-order successor preserves order, and the old successor node has no left child so removing it is Case 1 or 2."

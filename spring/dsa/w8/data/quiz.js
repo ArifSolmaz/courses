@@ -241,6 +241,7 @@ window.DSA_QUIZ_W8 = [
     clo: "CLO1",
     difficulty: "medium",
     type: "order",
+    answer: [0, 1, 2, 3],
     prompt: "Put the 4 stages of resizing and rehashing a chaining hash table in the exact order they must execute.",
     items: [
       "Detect that load factor (count + 1) / cap exceeds threshold (e.g. 0.70)",

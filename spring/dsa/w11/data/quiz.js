@@ -166,7 +166,8 @@ window.DSA_QUIZ_W11 = [
     clo: "CLO7",
     difficulty: "medium",
     type: "bug",
-    prompt: "Look at the BFS function below on a graph that CONTAINS A CYCLE (`0-1-2-0`). Why does the loop never stop or re-visit nodes forever?\n```python\nq = deque([0])\nwhile len(q) > 0:\n    u = q.popleft()\n    for v in adj[u]:\n        q.append(v)\n```",
+    prompt: "Look at the BFS function below on a graph that CONTAINS A CYCLE (`0-1-2-0`). Why does the queue never empty?",
+    code: "q = deque([0])\nwhile len(q) > 0:\n    u = q.popleft()\n    for v in adj[u]:\n        q.append(v)",
     options: [
       "There is NO `visited` set tracking already-discovered vertices, so cycle edges re-enqueue nodes endlessly",
       "`deque.popleft()` does not remove `u` from `q`",
@@ -402,7 +403,8 @@ window.DSA_QUIZ_W11 = [
     clo: "CLO7",
     difficulty: "hard",
     type: "bug",
-    prompt: "Spot the subtle Dijkstra initialization bug in this code for source `s = 0` on nodes `0..3`:\n```python\ndist = {0: 0, 1: 0, 2: 0, 3: 0}\npq = [(0, 0)]\n```",
+    prompt: "Spot the subtle Dijkstra initialization bug in this code for source `s = 0` on nodes `0..3`:",
+    code: "dist = {0: 0, 1: 0, 2: 0, 3: 0}\npq = [(0, 0)]",
     options: [
       "Non-source nodes start at distance `0` instead of `float('inf')`, so `cand < dist[v]` is NEVER true for positive weights!",
       "`pq` should start empty `[]` instead of `[(0, 0)]`",
