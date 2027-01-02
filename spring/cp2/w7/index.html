@@ -751,6 +751,10 @@ assert out.shape == (7,) and out[-1] &lt; 30.0</code></pre>
 def angular_velocity_np(t_s, theta_rad):
     t = np.asarray(t_s, dtype=float)
     th = np.asarray(theta_rad, dtype=float)
+    if t.ndim != 1 or t.shape != th.shape or t.size &lt; 2:
+        raise ValueError("Supply at least two matching time and angle samples")
+    if not (np.isfinite(t).all() and np.isfinite(th).all()):
+        raise ValueError("Samples must be finite")
     dt = np.diff(t)
     if np.any(dt &lt;= 0):
         raise ValueError("Timestamps must be strictly increasing")

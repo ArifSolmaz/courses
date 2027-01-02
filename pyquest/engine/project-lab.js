@@ -357,6 +357,34 @@
     };
   }
 
+  // Public practice only. Never transform server-issued student variants here.
+  function practiceDataset(project, step) {
+    const sample = parsePublicSampleToDataset(project);
+    if (!sample || project.course_id !== "cp2" || !step || !project.practiceBoundary) return sample;
+    const config = project.practiceConfig;
+    const field = Object.keys(project.practiceBoundary).find(key => key !== "name");
+    const input = field === "data" ? JSON.parse(project.publicSample) : project.publicSample;
+    const payload = { ...sample, config, [field]: input };
+    if (step.step_id === "w03_plan") {
+      const stages = project.stages.slice();
+      // A small practice graph with two independent outputs.
+      const edges = stages.slice(1).map((stage, i) => [
+        stages[Math.min(i, stages.length - 3)], stage
+      ]);
+      return { preview: true, stages, edges, orchestrator: "run_pipeline" };
+    }
+    if (step.step_id === "w09_tests") {
+      return { preview: true, config, cases: [
+        { name: "public_sample", [field]: input, config },
+        { ...project.practiceBoundary, config }
+      ] };
+    }
+    if (step.step_id === "w10_modules") {
+      payload.modules = ["loader", "cleaner", "analyzer", "reporter"];
+    }
+    return payload;
+  }
+
   function formatDatasetPreview(payload, expanded) {
     if (payload === null || payload === undefined) return "(empty dataset)";
     let txt = "";
@@ -717,7 +745,7 @@
 
       let inspectCard = null;
       if (selectedProj) {
-        const sampleData = parsePublicSampleToDataset(selectedProj);
+        const sampleData = practiceDataset(selectedProj, activeStep);
         const starter = (activeStep && activeStep.starterCode) || selectedProj.starterCode || "# Practice on DATASET below\ndef run_step(dataset):\n    return {}\n";
         const ed = PQ.Editor({
           value: starter,
@@ -803,6 +831,9 @@
           sampleData
             ? h("div.stack", { style: { gap: "4px" } },
                 h("div.eyebrow", "Public practice sample (DATASET)"),
+                selectedProj.course_id === "cp2" && activeStep && activeStep.step_id === "w03_plan"
+                  ? h("p.small", "A → B means B needs A. First list stages with no incoming arrows. Choose the alphabetically first one, cross out its outgoing arrows and repeat. Try read → clean → plot on paper first.")
+                  : h("p.small", "Practice inputs illustrate this step. Your assigned dataset may use different values."),
                 h("pre.pq-proj-pre", formatDatasetPreview(sampleData, false))
               )
             : null,

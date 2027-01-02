@@ -180,31 +180,34 @@ def read_rows(csv_text):
 
 
 def clean_rows(raw_rows, min_val, max_val):
-    """Validate float values and split valid vs rejected rows."""
+    """Reject incomplete or corrupt records without modifying the source."""
     valid, rejected = [], []
-    for r in raw_rows:
+    for row in raw_rows:
+        sid = (row.get("sensor_id") or "").strip()
+        status = (row.get("status") or "").strip().upper()
         try:
-            v = float(r.get("value", ""))
-        except ValueError:
-            rejected.append(r)
+            t = int(row.get("timestamp"))
+            v = float(row.get("value"))
+        except (ValueError, TypeError):
+            rejected.append(row)
             continue
-        if min_val &lt;= v &lt;= max_val:
-            valid.append({"t": int(r["timestamp"]), "sensor_id": r["sensor_id"], "value": v})
+        if sid and status in ("OK", "WARN") and t &gt;= 0 and min_val &lt;= v &lt;= max_val:
+            valid.append({"t": t, "sensor_id": sid, "value": v})
         else:
-            rejected.append(r)
+            rejected.append(row)
     return valid, rejected
 
 
 def moving_average(vals, window):
     n, h = len(vals), window // 2
-    return [sum(vals[max(0, i - h):min(n, i + h + 1)]) / (min(n, i + h + 1) - max(0, i - h)) for i in range(n)]
+    return [sum(vals[max(0, i - (window - 1) // 2):min(n, i + h + 1)]) / (min(n, i + h + 1) - max(0, i - (window - 1) // 2)) for i in range(n)]
 
 
 def median_filter(vals, window):
     n, h = len(vals), window // 2
     out = []
     for i in range(n):
-        w = sorted(vals[max(0, i - h):min(n, i + h + 1)])
+        w = sorted(vals[max(0, i - (window - 1) // 2):min(n, i + h + 1)])
         m = len(w) // 2
         out.append(float(w[m]) if len(w) % 2 == 1 else (w[m - 1] + w[m]) / 2.0)
     return out
@@ -231,7 +234,21 @@ def summarize(vals, limit_c):
     }
 
 
+def validate_config(cfg):
+    """Validate the settings before reading the file."""
+    if not isinstance(cfg, dict) or cfg.get("smoother") not in ("mean", "median"):
+        raise ValueError("Choose mean or median")
+    if type(cfg.get("window")) is not int or cfg["window"] &lt; 1:
+        raise ValueError("Choose a positive integer window")
+    for key in ("min_val", "max_val", "warn_limit_c"):
+        if type(cfg.get(key)) not in (int, float) or not math.isfinite(cfg[key]):
+            raise ValueError(f"Invalid {key}")
+    if cfg["min_val"] &gt;= cfg["max_val"]:
+        raise ValueError("Invalid measurement range")
+
+
 def run_demo(csv_text, cfg):
+    validate_config(cfg)
     timings = {}
     t0 = time.perf_counter()
     raw = read_rows(csv_text)
@@ -242,31 +259,40 @@ def run_demo(csv_text, cfg):
     timings["clean"] = (time.perf_counter() - t0) * 1000.0
 
     t0 = time.perf_counter()
-    raw_vals = [r["value"] for r in valid]
-    sm_vals = smooth_values(raw_vals, cfg)
-    stats = summarize(sm_vals, cfg["warn_limit_c"])
+    channels = {}
+    for row in valid:
+        channels.setdefault(row["sensor_id"], []).append(row)
+    results = {}
+    for sid, rows in channels.items():
+        ordered = sorted(rows, key=lambda row: row["t"])
+        times = [row["t"] for row in ordered]
+        values = [row["value"] for row in ordered]
+        filtered = smooth_values(values, cfg)
+        results[sid] = (times, values, filtered, summarize(filtered, cfg["warn_limit_c"]))
     timings["process"] = (time.perf_counter() - t0) * 1000.0
-
     assert len(valid) + len(rejected) == len(raw)
-    return valid, rejected, raw_vals, sm_vals, stats, timings
+    return results, rejected, timings
 
 
-valid, rejected, raw_vals, sm_vals, stats, timings = run_demo(FRESH_CSV, CONFIG)
-times = [r["t"] for r in valid]
-
+mixed = "timestamp,sensor_id,value,status\n2,A,20,OK\n1,B,100,OK\n0,A,20,OK\n3,A"
+check, bad, _ = run_demo(mixed, CONFIG)
+assert check["A"][0] == [0, 2] and check["B"][2] == [100] and len(bad) == 1
+results, rejected, timings = run_demo(FRESH_CSV, CONFIG)
 fig, ax = plt.subplots(figsize=(7.2, 3.6))
-ax.plot(times, raw_vals, "o--", color="#64748b", alpha=0.75, label="Cleaned raw")
-ax.plot(times, sm_vals, "o-", color="#2f6f1b", linewidth=2.2, label=f"Smoothed ({CONFIG['smoother']}, w={CONFIG['window']})")
+for sid, (times, values, filtered, stats) in results.items():
+    line, = ax.plot(times, filtered, "o-", label=f"{sid} filtered")
+    ax.plot(times, values, ".--", color=line.get_color(), alpha=0.5, label=f"{sid} raw")
+    print(sid, stats)
 ax.axhline(CONFIG["warn_limit_c"], color="#b91c1c", linestyle="--", label=f"Warn limit ({CONFIG['warn_limit_c']} C)")
 ax.set_title("Sensor Log Analyzer v2.1 — Live Final Demo")
-ax.set_xlabel("Sample Index")
+ax.set_xlabel("Timestamp (sample number)")
 ax.set_ylabel("Temperature (C)")
 ax.grid(True, alpha=0.35)
 ax.legend()
 fig.tight_layout()
 plt.show()
 
-print(f"Summary (smoother={CONFIG['smoother']}): {stats} | rejected={len(rejected)}")
+print("Rejected rows:", len(rejected))
 print("Stage timings (ms):", {k: round(v, 3) for k, v in timings.items()})
 </code></pre>
       </div>
@@ -325,7 +351,7 @@ print("Stage timings (ms):", {k: round(v, 3) for k, v in timings.items()})
         <p>Writing <code>try: read_sensor_csv("") except: pass</code> catches <em>everything</em>&mdash;including typos (<code>NameError</code>), missing arguments (<code>TypeError</code>), and keyboard interrupts. Always catch the exact expected exception (e.g., <code>except ValueError:</code>) and verify that it was actually raised when expected.</p>
       </div>
 
-      <p>Run Cell 14.2 to inspect a docstring &amp; source-code quality auditor, and Cell 14.3 to generate a formatted final test coverage report.</p>
+      <p>Run Cell 14.2 to inspect a docstring &amp; source-code quality auditor, and Cell 14.3 to generate a pass/fail report for the normalization stage.</p>
 
       <div class="py-cell" data-py-cell data-title="Cell 14.2: Automated docstring and explicit-exception auditor">
         <pre><code>def audit_docstrings(func_list):
@@ -363,7 +389,7 @@ print("Bare excepts in good_source :", count_bare_excepts(good_source))
 </code></pre>
       </div>
 
-      <div class="py-cell" data-py-cell data-title="Cell 14.3: Final test-coverage report generator">
+      <div class="py-cell" data-py-cell data-title="Cell 14.3: Normalization regression tests">
         <pre><code>def run_test_report(named_tests):
     """Execute (category, fn) pairs and return structured pass/fail report."""
     results = []
@@ -379,26 +405,36 @@ print("Bare excepts in good_source :", count_bare_excepts(good_source))
     return results, passed, len(results)
 
 
+def normalize_channel(values):
+    """Scale one sensor channel after checking its readings."""
+    import math
+    if not values:
+        return []
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("Non-finite reading")
+    lo, hi = min(values), max(values)
+    if hi == lo:
+        return [0.0] * len(values)
+    return [(v - lo) / (hi - lo) for v in values]
+
+
 def t_empty_input():
-    assert len([]) == 0
+    assert normalize_channel([]) == []
 
 def t_zero_range():
-    lo, hi = 42.0, 42.0
-    assert (0.0 if hi == lo else (42.0 - lo) / (hi - lo)) == 0.0
+    assert normalize_channel([42, 42]) == [0.0, 0.0]
 
 def t_explicit_value_error():
-    raised = False
     try:
-        float("N/A")
+        normalize_channel([1, float("nan")])
     except ValueError:
-        raised = True
-    assert raised
+        return
+    raise AssertionError("Accepted a missing reading")
 
 def t_purity():
-    src = [{"v": 1.0}]
-    copy = [dict(r) for r in src]
-    copy[0]["v"] = 9.0
-    assert src[0]["v"] == 1.0
+    src = [50, 20, 80]
+    assert normalize_channel(src) == [0.5, 0.0, 1.0]
+    assert src == [50, 20, 80]
 
 
 rows, ok_count, total = run_test_report([
@@ -664,7 +700,7 @@ assert res["equal"] is True and res["speedup"] &gt; 0</code></pre>
             <span class="level-badge level-challenge">Challenge</span>
             <h3 class="exercise-title">Exercise 9: Full Exam-Style 6-Function Battery Pack Pipeline</h3>
           </div>
-          <p>From scratch, write a 6-function pipeline processing cell voltage CSV lines <code>cell,volts</code>: (1) parse CSV, (2) reject invalid/out-of-range voltages outside <code>[2.5, 4.3]</code>, (3) compute pack total voltage and imbalance <code>max - min</code>, (4) classify pack as <code>"BALANCED"</code> (imbalance &lt;= 0.05 V) or <code>"REBALANCE"</code>, (5) format summary, (6) wire in <code>analyze_pack(csv_text)</code> + 4 assertions.</p>
+          <p>From scratch, write a 6-function pipeline processing cell voltage CSV lines <code>cell,volts</code>: (1) parse CSV, (2) reject invalid/out-of-range voltages outside <code>[2.5, 4.3]</code>, (3) compute pack total voltage and imbalance <code>max - min</code>, (4) classify pack as <code>"BALANCED"</code> (imbalance &lt;= 0.05 V) or <code>"IMBALANCED"</code>, returning <code>"EMPTY"</code> if no cells survive. (5) format the summary and (6) connect the stages in <code>analyze_pack(csv_text)</code>. Add four assertions.</p><p>Compare the original decimal readings before rounding for display. This exercise uses two columns. The separate PyQuest CSV task also checks status and specifies rounding before classification.</p>
           <details class="solution-toggle">
             <summary>Show solution</summary>
             <pre><code>import csv, io, math
@@ -673,39 +709,46 @@ def parse_pack_csv(text):
     return list(csv.DictReader(io.StringIO(text.strip()))) if text.strip() else []
 
 def clean_cells(rows, lo=2.5, hi=4.3):
+    from decimal import Decimal, InvalidOperation
     valid, rej = [], []
     for r in rows:
+        name = (r.get("cell") or "").strip()
         try:
-            v = float(r["volts"])
-        except (ValueError, KeyError):
-            rej.append(r); continue
-        if lo &lt;= v &lt;= hi:
-            valid.append((r["cell"].strip(), v))
+            v = Decimal((r.get("volts") or "").strip())
+        except InvalidOperation:
+            rej.append(r)
+            continue
+        if name and v.is_finite() and Decimal(str(lo)) &lt;= v &lt;= Decimal(str(hi)):
+            valid.append((name, v))
         else:
             rej.append(r)
     return valid, rej
 
 def pack_metrics(valid):
     if not valid:
-        return {"total_v": 0.0, "imbalance_v": 0.0}
+        return {"total_v": 0, "imbalance_v": 0}
     vs = [v for _, v in valid]
-    return {"total_v": round(sum(vs), 3), "imbalance_v": round(max(vs) - min(vs), 3)}
+    return {"total_v": sum(vs), "imbalance_v": max(vs) - min(vs)}
 
 def pack_status(imbalance_v, max_imbalance=0.05):
-    return "BALANCED" if imbalance_v &lt;= max_imbalance else "REBALANCE"
+    from decimal import Decimal
+    return "BALANCED" if imbalance_v &lt;= Decimal(str(max_imbalance)) else "IMBALANCED"
 
 def format_pack(metrics, status, valid_n, rej_n):
-    return f"[{status}] cells={valid_n} (rej={rej_n}) total={metrics['total_v']:.2f}V imb={metrics['imbalance_v']:.3f}V"
+    return f"[{status}] cells={valid_n} (rej={rej_n}) total={metrics['total_v']:.2f}V imb={metrics['imbalance_v']}V"
 
 def analyze_pack(csv_text):
     raw = parse_pack_csv(csv_text)
     valid, rej = clean_cells(raw)
     m = pack_metrics(valid)
-    st = pack_status(m["imbalance_v"])
+    st = pack_status(m["imbalance_v"]) if valid else "EMPTY"
     return format_pack(m, st, len(valid), len(rej))
 
 out = analyze_pack("cell,volts\nC1,3.70\nC2,3.72\nC3,ERR\nC4,3.71")
-assert "[BALANCED]" in out and "cells=3 (rej=1)" in out</code></pre>
+assert "[BALANCED]" in out and "cells=3 (rej=1)" in out
+assert "[EMPTY]" in analyze_pack("cell,volts\nA\nB,ERR")
+assert "[BALANCED]" in analyze_pack("cell,volts\nA,3.6\nB,3.65")
+assert "[IMBALANCED]" in analyze_pack("cell,volts\nA,3.6\nB,3.6504")</code></pre>
           </details>
         </article>
       </section>
