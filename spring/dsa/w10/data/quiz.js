@@ -249,6 +249,7 @@ window.DSA_QUIZ_W10 = [
     clo: "CLO1",
     difficulty: "medium",
     type: "order",
+    answer: [0, 1, 2, 3],
     prompt: "Put the 4 phases of `extract_min()` on a non-empty min-heap `h` in exact execution order.",
     items: [
       "Save the root minimum value `min_val = h[0]`",

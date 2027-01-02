@@ -289,13 +289,18 @@
 
   function enhanceExercise(host) {
     var exId = host.getAttribute("data-ex-id") || "ex";
-    var weekNum = Number(host.getAttribute("data-week") || "1");
+    var weekNum = Number(host.getAttribute("data-week") || document.body.dataset.week || "1");
     var level = host.getAttribute("data-level") || "Core";
     var title = host.getAttribute("data-title") || "Exercise";
+    var prefix = title.match(/^(Core|Stretch|Challenge)(?: Exercise)? · /);
+    if (prefix) {
+      level = host.getAttribute("data-level") || prefix[1];
+      title = title.slice(prefix[0].length);
+    }
     var starter = (host.querySelector("script.ex-starter")?.textContent || "").replace(/^\n+|\n+$/g, "");
     var tests = (host.querySelector("script.ex-tests")?.textContent || "").replace(/^\n+|\n+$/g, "");
     var hint = host.querySelector(".ex-hint")?.innerHTML || "";
-    var promptHtml = host.querySelector(".ex-prompt")?.innerHTML || "";
+    var promptHtml = (host.querySelector(".ex-prompt") || host.querySelector(":scope > p"))?.innerHTML || "";
 
     host.className = "py-box";
     host.innerHTML =
@@ -310,7 +315,7 @@
       '<div class="py-panes">' +
       '<div class="py-editor-wrap"><pre class="py-gutter" aria-hidden="true">1</pre>' +
       '<textarea class="py-editor" spellcheck="false" aria-label="' + title + ' code editor"></textarea></div>' +
-      '<pre class="py-output" aria-live="polite">Write your Python function on the left, then click "Run & Check".</pre>' +
+      '<pre class="py-output" aria-live="polite">Write your Python function in the editor, then click "Run & Check".</pre>' +
       '</div>' +
       '<ul class="py-checks"></ul>' +
       '<p class="py-status" role="status"></p>' +

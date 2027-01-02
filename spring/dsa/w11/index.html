@@ -128,11 +128,11 @@ print("Shortest path 0 to 4:", route)</pre>
     <!-- UNIT 3 -->
     <section id="sec-u3">
       <h2>3. Depth-First Search (DFS — Traced Only)</h2>
-      <p><strong>Depth-First Search (DFS)</strong> uses a LIFO <code>list</code> stack instead of a queue. It dives down one path until a dead end, then backs up. DFS runs in <strong>O(V + E)</strong>. It checks reachability, but does <strong>not</strong> guarantee the fewest steps.</p>
+      <p><strong>Depth-First Search (DFS)</strong> uses a LIFO <code>list</code> stack instead of a queue. It dives down one path until a dead end, then backs up. Marking a vertex on pop can leave duplicate entries on the stack. Skip them when popped. Allow O(V + E) auxiliary space for this version. DFS runs in <strong>O(V + E)</strong>. It checks reachability, but does <strong>not</strong> guarantee the fewest steps.</p>
 
       <div data-anim="w11-dfs" data-modes="iterative_stack"></div>
 
-      <pre data-py-example data-title="Example 3 · Iterative DFS (Trace by Hand)" data-expected-output="Iterative pop order: [0, 2, 4, 1, 3]">def dfs_iterative(adj, start):
+      <pre data-py-example data-title="Example 3 · Iterative DFS (Trace by Hand)" data-expected-output="DFS first-visit order: [0, 2, 4, 1, 3]">def dfs_iterative(adj, start):
     stack = [start]
     visited = set()
     order = []
@@ -147,7 +147,7 @@ print("Shortest path 0 to 4:", route)</pre>
     return order
 
 adj = {0: [1, 2], 1: [0, 3], 2: [0, 4], 3: [1], 4: [2]}
-print("Iterative pop order:", dfs_iterative(adj, 0))</pre>
+print("DFS first-visit order:", dfs_iterative(adj, 0))</pre>
 
       <div class="callout try-box">
         <span class="callout-label">Hand Trace Check 3</span>
@@ -315,6 +315,7 @@ print("Cheapest route 0 to 3:", route)</pre>
         <h3>Game Level 3 · Congested Floor (Dijkstra)</h3>
         <div data-game="w11-warehouse-robot" data-levels="3"></div>
 
+        <p>When a shorter route appears, this implementation pushes another heap entry. Older entries can remain until popped, so allow O(V + E) auxiliary space. The time bound above assumes a simple graph.</p>
         <h3>Extra Coding Exercises</h3>
         <div data-py-exercise data-ex-id="ex2" data-title="Stretch · Fewest-Hop BFS Distance (bfs_shortest_distance)">
           <p>Write <code>bfs_shortest_distance(adj, start, target)</code> using <code>collections.deque</code> to return the minimum number of edges between <code>start</code> and <code>target</code> (<code>0</code> when <code>start == target</code>), or <code>-1</code> if unreachable.</p>
@@ -389,13 +390,13 @@ else:
           week: 11,
           bank: window.DSA_QUIZ_W11,
           count: 6,
-          extra: false
+          filter: "core"
         });
         window.DSAQuiz.mount(document.getElementById("w11-extra-quiz-host"), {
           week: 11,
           bank: window.DSA_QUIZ_W11,
-          count: 11,
-          extra: true,
+          count: 12,
+          filter: "extra",
           title: "Extra Questions (Matrix, Recursive DFS & Dijkstra)",
           saveScore: false,
           hideRedraw: true

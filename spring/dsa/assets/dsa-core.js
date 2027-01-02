@@ -205,6 +205,66 @@
 
   global.DSACore = api;
 
+  // Restore the fit control when an animation replaces its SVG.
+  function prepareDiagram(stage) {
+    var svg = stage.querySelector("svg");
+    if (!svg || stage.dataset.zoomReady) return;
+    stage.dataset.zoomReady = "true";
+    stage.tabIndex = 0;
+    stage.setAttribute("aria-label", "Diagram. Scroll horizontally to explore.");
+    var width = svg.viewBox.baseVal.width || 620;
+    stage.style.setProperty("--diagram-width", width + "px");
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-secondary diagram-toggle";
+    button.textContent = "Fit diagram to panel";
+    button.addEventListener("click", function () {
+      var fit = stage.classList.toggle("fit-diagram");
+      button.textContent = fit ? "Enlarge diagram" : "Fit diagram to panel";
+      stage.scrollLeft = 0;
+    });
+    button.style.position = "sticky";
+    button.style.left = "0";
+    function attach() {
+      var current = stage.querySelector("svg");
+      if (!current || stage.contains(button)) return;
+      width = current.viewBox.baseVal.width || 620;
+      stage.style.setProperty("--diagram-width", width + "px");
+      stage.insertBefore(button, stage.firstChild);
+      resize();
+    }
+    attach();
+    new MutationObserver(attach).observe(stage, {childList: true});
+    function resize() { button.hidden = stage.clientWidth >= width + 18; }
+    resize();
+    if (global.ResizeObserver) new ResizeObserver(resize).observe(stage);
+    else global.addEventListener("resize", resize);
+  }
+
+  global.addEventListener("load", function () {
+    document.querySelectorAll(".viz-stage").forEach(prepareDiagram);
+    document.querySelectorAll("[data-game]").forEach(function (game) {
+      function prepareGame() {
+        game.querySelectorAll("svg[viewBox]").forEach(function (svg) {
+          if (svg.closest(".viz-stage") || svg.viewBox.baseVal.width < 250) return;
+          var panel = document.createElement("div");
+          panel.className = "viz-stage";
+          svg.parentNode.insertBefore(panel, svg);
+          panel.appendChild(svg);
+        });
+        game.querySelectorAll(".viz-stage").forEach(prepareDiagram);
+      }
+      prepareGame();
+      new MutationObserver(function (changes) {
+        if (changes.some(function (change) {
+          return Array.from(change.addedNodes).some(function (node) {
+            return node.nodeType === 1 && (node.matches("svg") || node.querySelector("svg"));
+          });
+        })) prepareGame();
+      }).observe(game, {childList: true, subtree: true});
+    });
+  });
+
   initTheme();
   document.addEventListener("DOMContentLoaded", function () {
     buildChrome();

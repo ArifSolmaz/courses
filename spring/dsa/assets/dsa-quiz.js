@@ -39,6 +39,14 @@
       .replace(/\s*([,\[\]()])\s*/g, "$1");
   }
 
+  function formatText(node, text) {
+    node.textContent = "";
+    String(text).split(/(`[^`]+`)/g).forEach(function (part, i) {
+      node.appendChild(i % 2 ? el("code", "", part.slice(1, -1)) : document.createTextNode(part));
+    });
+    return node;
+  }
+
   function mount(host, opts) {
     if (!host) return;
     var rawBank = opts.bank || [];
@@ -81,7 +89,7 @@
         card.appendChild(
           el("div", "q-meta", "Q" + (idx + 1) + " · Week " + q.week + " · " + q.clo + " · " + q.difficulty + " · " + q.type.toUpperCase())
         );
-        var prompt = el("p", "", q.prompt);
+        var prompt = formatText(el("p", ""), q.prompt);
         prompt.style.fontWeight = "600";
         card.appendChild(prompt);
 
@@ -104,7 +112,7 @@
             radio.type = "radio";
             radio.name = "q_" + q.id + "_" + idx;
             radio.value = String(entry.origIdx);
-            lab.append(radio, el("span", "", entry.label));
+            lab.append(radio, formatText(el("span", ""), entry.label));
             optsWrap.appendChild(lab);
           });
           card.appendChild(optsWrap);
@@ -119,7 +127,7 @@
             orderList.innerHTML = "";
             items.forEach(function (itemText, pos) {
               var row = el("div", "q-order-item");
-              row.appendChild(el("span", "", (pos + 1) + ". " + itemText));
+              row.appendChild(formatText(el("span", ""), (pos + 1) + ". " + itemText));
               var btns = el("div", "q-order-btns");
               var up = el("button", "", "↑");
               up.type = "button";
@@ -146,8 +154,8 @@
           card.appendChild(orderList);
           getAnswer = function () { return items.slice(); };
         } else {
-          var inEl = el("input", "");
-          inEl.type = "text";
+          var inEl = el(q.type === "numeric" ? "input" : "textarea", "");
+          if (inEl.tagName === "TEXTAREA") inEl.rows = 3;
           inEl.placeholder = q.placeholder || (q.type === "numeric" ? "Enter number" : "Enter exact output");
           inEl.style.cssText = "width:100%;padding:0.55rem;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);margin:0.4rem 0;";
           inEl.setAttribute("aria-label", "Answer for question " + (idx + 1));
@@ -171,7 +179,7 @@
         revealBtn.addEventListener("click", function () {
           fb.hidden = false;
           fb.className = "q-fb bad";
-          fb.textContent = "Explanation: " + (q.explain || "");
+          formatText(fb, "Explanation: " + (q.explain || ""));
         });
 
         function evaluate() {
@@ -207,7 +215,7 @@
           fb.hidden = false;
           if (ok) {
             fb.className = "q-fb ok";
-            fb.textContent = "✓ Correct! " + (q.explain || "");
+            formatText(fb, "✓ Correct! " + (q.explain || ""));
             revealBtn.hidden = true;
             return true;
           }
@@ -216,10 +224,10 @@
           revealBtn.hidden = false;
           if (wrongAttempts === 1) {
             fb.className = "q-fb hint";
-            fb.textContent = "? Hint: " + hintMsg;
+            formatText(fb, "? Hint: " + hintMsg);
           } else {
             fb.className = "q-fb bad";
-            fb.textContent = "✕ " + hintMsg + " — " + (q.explain || "");
+            formatText(fb, "✕ " + hintMsg + " — " + (q.explain || ""));
           }
           return false;
         }

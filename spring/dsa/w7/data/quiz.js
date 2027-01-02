@@ -242,7 +242,7 @@ window.DSA_QUIZ_W7 = [
     clo: "CLO1",
     difficulty: "medium",
     type: "numeric",
-    prompt: "In the Lomuto partition above on a = [40, 15, 30, 10, 25], what index does partition(a, 0, 4) return (where pivot 25 lands)?",
+    prompt: "Using Lomuto partition with the last element as pivot on a = [40, 15, 30, 10, 25], what index does partition(a, 0, 4) return (where pivot 25 lands)?",
     answer: 2,
     hint: "How many items in [40, 15, 30, 10] are <= 25?",
     explain: "Two elements (15 and 10) satisfy <= 25, filling indices 0 and 1, so pivot 25 swaps into index i + 1 = 2."

@@ -289,29 +289,29 @@
     bigOStructures: [
       { structure: "Python list (Dynamic Array)", readPeek: "Index a[i]: O(1)", search: "O(n)", insert: "Back: O(1) amort. / Front: O(n)", remove: "Back: O(1) / Front: O(n)", space: "O(n)", note: "Contiguous cells; front or middle edits shift neighbors." },
       { structure: "Sorted list (Static Table)", readPeek: "Index a[i]: O(1)", search: "O(log n)", insert: "O(n) (keeps order)", remove: "O(n) (keeps order)", space: "O(n)", note: "Ideal for fixed calibration lookup tables." },
-      { structure: "Stack (list tail / deque)", readPeek: "Top peek: O(1)", search: "O(n)", insert: "Push: O(1)", remove: "Pop: O(1)", space: "O(n)", note: "LIFO; used for bracket matching, undo, and recursion calls." },
+      { structure: "Stack (list tail / deque)", readPeek: "Top peek: O(1)", search: "O(n)", insert: "Push: O(1) amortized", remove: "Pop: O(1)", space: "O(n)", note: "LIFO; used for bracket matching, undo, and recursion calls." },
       { structure: "Queue (collections.deque)", readPeek: "Front peek: O(1)", search: "O(n)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(n)", note: "FIFO; list.pop(0) is O(n) so use deque instead." },
       { structure: "Ring Buffer (Fixed Capacity k)", extra: true, readPeek: "Head / Tail: O(1)", search: "O(k)", insert: "Enqueue: O(1)", remove: "Dequeue: O(1)", space: "O(k)", note: "Optional Extra (W5). Bounded memory; wraps with modulo %." },
       { structure: "Singly Linked List (head only)", readPeek: "Head: O(1) / Index i: O(n)", search: "O(n)", insert: "Head: O(1) (middle: Extra)", remove: "Head: O(1) (middle: Extra)", space: "O(n)", note: "Extra next reference per node; no shifting at head." },
-      { structure: "Hash Table (dict / set)", readPeek: "Lookup key: O(1) avg / O(n) worst", search: "Key in table: O(1) avg", insert: "O(1) avg", remove: "Chaining: O(1) avg", space: "O(n)", note: "Core uses chaining; linear probing & resize are Extra (W8)." },
+      { structure: "Hash Table (dict / set)", readPeek: "Lookup key: O(1) avg / O(n) worst", search: "Key in table: O(1) avg", insert: "O(1) avg", remove: "O(1) avg", space: "O(n)", note: "CPython uses open addressing. Our separate chaining example stores collisions in bucket lists." },
       { structure: "Binary Search Tree (BST)", readPeek: "Min/Max: O(h)", search: "O(log n) bal / O(n) stick", insert: "O(log n) bal / O(n) stick", remove: "Leaf delete core; 3-case Extra", space: "O(n)", note: "Tree height h sets cost; in-order yields sorted keys." },
       { structure: "Binary Min-Heap (heapq)", readPeek: "Min peek: O(1)", search: "O(n)", insert: "Push: O(log n)", remove: "Extract-min: O(log n) (traced)", space: "O(n)", note: "Complete tree packed into a contiguous list." },
-      { structure: "Graph (Adjacency List, V & E)", readPeek: "Edge check (u,v): O(deg(u))", search: "Scan neighbors(u): O(deg(u))", insert: "Vertex or edge: O(1)", remove: "Edge (u,v): O(deg(u))", space: "O(V + E)", note: "Preferred for sparse warehouse grids and road networks." },
+      { structure: "Graph (Adjacency List, V & E)", readPeek: "Edge check (u,v): O(deg(u))", search: "Scan neighbors(u): O(deg(u))", insert: "Append neighbor: O(1) amortized without duplicate checks", remove: "Edge (u,v): O(deg(u))", space: "O(V + E)", note: "Preferred for sparse warehouse grids and road networks." },
       { structure: "Graph (Adjacency Matrix, V²)", extra: true, readPeek: "Edge check (u,v): O(1)", search: "Scan row u: O(V)", insert: "Set edge: O(1)", remove: "Clear edge: O(1)", space: "O(V²)", note: "Optional Extra (W11). Fast edge check, quadratic memory." }
     ],
 
     bigOAlgorithms: [
       { algorithm: "Linear Search", week: 3, best: "O(1)", average: "O(n)", worst: "O(n)", space: "O(1)", note: "Works on unsorted lists; stops immediately on hit." },
-      { algorithm: "Binary Search", week: 3, best: "O(1)", average: "O(log n)", worst: "O(log n)", space: "O(1)", note: "Requires sorted contiguous access." },
+      { algorithm: "Binary Search", week: 3, best: "O(1)", average: "O(log n)", worst: "O(log n)", space: "O(1)", note: "Requires sorted data and constant-time indexing." },
       { algorithm: "Bubble Sort", week: 4, extra: true, best: "O(n) (early stop)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "Optional Extra (W4). In-place; many swaps." },
       { algorithm: "Selection Sort", week: 4, best: "O(n²)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place, at most n swaps; trace in Core." },
       { algorithm: "Insertion Sort", week: 4, best: "O(n)", average: "O(n²)", worst: "O(n²)", space: "O(1)", note: "In-place; fast on small or nearly sorted data." },
       { algorithm: "Merge Sort", week: 7, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n)", note: "Divide-and-conquer; traced by hand in Core." },
-      { algorithm: "Quicksort", week: 7, extra: true, best: "O(n log n)", average: "O(n log n)", worst: "O(n²)", space: "O(log n) avg", note: "Optional Extra (W7). Demo only." },
+      { algorithm: "Quicksort", week: 7, extra: true, best: "O(n log n)", average: "O(n log n)", worst: "O(n²)", space: "O(log n) average, O(n) worst", note: "Unbalanced partitions can produce a linear recursion depth." },
       { algorithm: "Heapsort (via MinHeap)", week: 10, extra: true, best: "O(n log n)", average: "O(n log n)", worst: "O(n log n)", space: "O(n) new list", note: "Optional Extra (W10). n extract_min calls build output." },
       { algorithm: "Breadth-First Search (BFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses FIFO queue; finds shortest unweighted path." },
-      { algorithm: "Depth-First Search (DFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V)", note: "Uses stack; traced by hand in Core." },
-      { algorithm: "Dijkstra Shortest Path", week: 11, extra: true, best: "O((V + E) log V)", average: "O((V + E) log V)", worst: "O((V + E) log V)", space: "O(V)", note: "Optional Extra (W11). Requires non-negative weights." }
+      { algorithm: "Depth-First Search (DFS)", week: 11, best: "O(V + E)", average: "O(V + E)", worst: "O(V + E)", space: "O(V + E)", note: "Marking on pop permits duplicate stack entries. Recursive DFS uses O(V) space." },
+      { algorithm: "Dijkstra Shortest Path", week: 11, extra: true, best: "O((V + E) log V)", average: "O((V + E) log V)", worst: "O((V + E) log V)", space: "O(V + E)", note: "Nonnegative weights, simple graph. Lazy heap entries can accumulate. An indexed heap needs O(V) space." }
     ],
 
     glossary: [

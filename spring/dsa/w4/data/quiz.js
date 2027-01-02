@@ -111,7 +111,7 @@ window.DSA_QUIZ_W4 = [
     clo: "CLO2",
     difficulty: "medium",
     type: "mcq",
-    prompt: "Why does the swap-based Selection Sort below fail to be stable in general?",
+    prompt: "Why does the selection sort that swaps the first minimum into position fail to be stable in general?",
     options: [
       "A swap moves a[i] over a long distance, potentially jumping it past another equal-key element",
       "It always puts the largest item at the front first",

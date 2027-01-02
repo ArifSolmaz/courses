@@ -285,13 +285,14 @@
           return;
         }
         var old = costs[r][c];
-        costs[r][c] = old === 0 ? 1 : 0;
+        costs[r][c] = old === 0 ? (levels[lvIdx].costs[r][c] || 1) : 0;
         if (!solveGrid(costs, "bfs")) {
           costs[r][c] = old;
           recordMistake("Blocking (" + r + "," + c + ") cuts off ALL paths to Goal!");
           return;
         }
         playerPath = [[0, 0]];
+        algoPathSet = {};
         fb.className = "q-fb hint";
         fb.textContent = "Updated obstacle at (" + r + "," + c + ") and reset route to S.";
         render();
